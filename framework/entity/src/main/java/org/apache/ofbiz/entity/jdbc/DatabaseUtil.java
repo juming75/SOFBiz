@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -1136,9 +1137,11 @@ public class DatabaseUtil {
             Map<String, Map<String, ColumnCheckInfo>> colInfo = new HashMap<>();
             try {
                 String lookupSchemaName = getSchemaName(dbData);
+                boolean storesLowerCase = false;
                 boolean needsUpperCase = false;
                 try {
-                    needsUpperCase = dbData.storesLowerCaseIdentifiers() || dbData.storesMixedCaseIdentifiers();
+                    storesLowerCase = dbData.storesLowerCaseIdentifiers();
+                    needsUpperCase = storesLowerCase || dbData.storesMixedCaseIdentifiers();
                 } catch (SQLException e) {
                     String message = "Error getting identifier case information... Error was:" + e.toString();
                     Debug.logError(message, MODULE);
@@ -1224,7 +1227,11 @@ public class DatabaseUtil {
                         Debug.logInfo("Searching in " + tableNames.size() + " tables for primary key fields ...", MODULE);
                         for (String curTable : tableNames) {
                             curTable = curTable.substring(curTable.indexOf('.') + 1); //cut off schema name
-                            try (ResultSet rsPks = dbData.getPrimaryKeys(null, lookupSchemaName, curTable)) {
+                            // DatabaseMetaData lookups match identifiers case-sensitively: databases that
+                            // store identifiers in lower case (e.g. PostgreSQL) must be queried with the
+                            // physical table name, not the normalized upper-case one used for internal maps.
+                            String metadataTableName = storesLowerCase ? curTable.toLowerCase(Locale.ROOT) : curTable;
+                            try (ResultSet rsPks = dbData.getPrimaryKeys(null, lookupSchemaName, metadataTableName)) {
                                 pkCount += checkPrimaryKeyInfo(rsPks, lookupSchemaName, needsUpperCase, colInfo, messages);
                             } catch (Exception e1) {
                                 Debug.logInfo("Error getting primary key info from database with % tableName." + e1.toString(), MODULE);
