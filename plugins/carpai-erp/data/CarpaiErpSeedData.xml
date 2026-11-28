@@ -1,0 +1,509 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!-- 四业态 M1 种子数据：纸箱/线缆/传感器/钢材 -->
+<entity-engine-xml>
+    <UomType uomTypeId="QUANTITY_MEASURE" description="数量计量" hasTable="N"/>
+    <Uom uomId="UOM_PIECE" uomTypeId="QUANTITY_MEASURE" abbreviation="pcs" description="个/件"/>
+    <Uom uomId="UOM_KPCS" uomTypeId="QUANTITY_MEASURE" abbreviation="kpcs" description="千个"/>
+    <UomConversion uomId="WT_kg" uomIdTo="WT_mt" conversionFactor="0.001" decimalScale="3" roundingMode="ROUND_HALF_UP"/>
+    <UomConversion uomId="LEN_m" uomIdTo="LEN_km" conversionFactor="0.001" decimalScale="3" roundingMode="ROUND_HALF_UP"/>
+    <UomConversion uomId="UOM_PIECE" uomIdTo="UOM_KPCS" conversionFactor="0.001" decimalScale="3" roundingMode="ROUND_HALF_UP"/>
+    <ProductCategory productCategoryId="CARPAI_CAT_CARTON" productCategoryTypeId="CATALOG_CATEGORY" categoryName="纸箱" description="纸箱"/>
+    <ProductCategory productCategoryId="CARPAI_CAT_CABLE" productCategoryTypeId="CATALOG_CATEGORY" categoryName="线缆" description="线缆"/>
+    <ProductCategory productCategoryId="CARPAI_CAT_SENSOR" productCategoryTypeId="CATALOG_CATEGORY" categoryName="车载称重传感器" description="车载称重传感器"/>
+    <ProductCategory productCategoryId="CARPAI_CAT_STEEL" productCategoryTypeId="CATALOG_CATEGORY" categoryName="钢材" description="钢材"/>
+    <ProductCategory productCategoryId="CARPAI_CAT_RAW" productCategoryTypeId="CATALOG_CATEGORY" categoryName="原材料" description="原材料"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_BOX_TYPE" description="箱型" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_FLUTE" description="楞型" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_CABLE_MODEL" description="线缆型号" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_SECTION" description="标称截面(mm2)" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_VOLTAGE" description="电压等级" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_CONDUCTOR" description="导体材质" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_CAPACITY" description="量程" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_ACCURACY" description="精度等级" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_OUTPUT" description="输出信号" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_STEEL_GRADE" description="钢材牌号" hasTable="N"/>
+    <ProductFeatureType productFeatureTypeId="CARPAI_STEEL_THICK" description="钢材厚度(mm)" hasTable="N"/>
+    <ProductFeature productFeatureId="CARPAI_BOX_RSC" productFeatureTypeId="CARPAI_BOX_TYPE" description="对口箱" abbrev="RSC"/>
+    <ProductFeature productFeatureId="CARPAI_BOX_LID" productFeatureTypeId="CARPAI_BOX_TYPE" description="天地盖" abbrev="LID"/>
+    <ProductFeature productFeatureId="CARPAI_FLUTE_A" productFeatureTypeId="CARPAI_FLUTE" description="A楞" abbrev="A"/>
+    <ProductFeature productFeatureId="CARPAI_FLUTE_B" productFeatureTypeId="CARPAI_FLUTE" description="B楞" abbrev="B"/>
+    <ProductFeature productFeatureId="CARPAI_FLUTE_C" productFeatureTypeId="CARPAI_FLUTE" description="C楞" abbrev="C"/>
+    <ProductFeature productFeatureId="CARPAI_FLUTE_E" productFeatureTypeId="CARPAI_FLUTE" description="E楞" abbrev="E"/>
+    <ProductFeature productFeatureId="CARPAI_FLUTE_AB" productFeatureTypeId="CARPAI_FLUTE" description="AB楞" abbrev="AB"/>
+    <ProductFeature productFeatureId="CARPAI_CABLE_YJV" productFeatureTypeId="CARPAI_CABLE_MODEL" description="YJV 交联聚乙烯" abbrev="YJV"/>
+    <ProductFeature productFeatureId="CARPAI_CABLE_WDZ" productFeatureTypeId="CARPAI_CABLE_MODEL" description="WDZ-YJY 低烟无卤" abbrev="WDZ"/>
+    <ProductFeature productFeatureId="CARPAI_CABLE_YJV22" productFeatureTypeId="CARPAI_CABLE_MODEL" description="YJV22 钢带铠装" abbrev="YJV22"/>
+    <ProductFeature productFeatureId="CARPAI_CABLE_YJLV" productFeatureTypeId="CARPAI_CABLE_MODEL" description="YJLV 铝芯" abbrev="YJLV"/>
+    <ProductFeature productFeatureId="CARPAI_CABLE_BV" productFeatureTypeId="CARPAI_CABLE_MODEL" description="BV 布电线" abbrev="BV"/>
+    <ProductFeature productFeatureId="CARPAI_CABLE_RVV" productFeatureTypeId="CARPAI_CABLE_MODEL" description="RVV 软护套线" abbrev="RVV"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_1_5" productFeatureTypeId="CARPAI_SECTION" description="1.5 mm2" abbrev="1.5"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_2_5" productFeatureTypeId="CARPAI_SECTION" description="2.5 mm2" abbrev="2.5"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_4" productFeatureTypeId="CARPAI_SECTION" description="4 mm2" abbrev="4"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_16" productFeatureTypeId="CARPAI_SECTION" description="16 mm2" abbrev="16"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_25" productFeatureTypeId="CARPAI_SECTION" description="25 mm2" abbrev="25"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_35" productFeatureTypeId="CARPAI_SECTION" description="35 mm2" abbrev="35"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_50" productFeatureTypeId="CARPAI_SECTION" description="50 mm2" abbrev="50"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_70" productFeatureTypeId="CARPAI_SECTION" description="70 mm2" abbrev="70"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_95" productFeatureTypeId="CARPAI_SECTION" description="95 mm2" abbrev="95"/>
+    <ProductFeature productFeatureId="CARPAI_SEC_120" productFeatureTypeId="CARPAI_SECTION" description="120 mm2" abbrev="120"/>
+    <ProductFeature productFeatureId="CARPAI_V_061" productFeatureTypeId="CARPAI_VOLTAGE" description="0.6/1kV" abbrev="0.6/1kV"/>
+    <ProductFeature productFeatureId="CARPAI_V_450" productFeatureTypeId="CARPAI_VOLTAGE" description="450/750V" abbrev="450/750V"/>
+    <ProductFeature productFeatureId="CARPAI_CU" productFeatureTypeId="CARPAI_CONDUCTOR" description="铜芯" abbrev="Cu"/>
+    <ProductFeature productFeatureId="CARPAI_AL" productFeatureTypeId="CARPAI_CONDUCTOR" description="铝芯" abbrev="Al"/>
+    <ProductFeature productFeatureId="CARPAI_CAP_5T" productFeatureTypeId="CARPAI_CAPACITY" description="5t" abbrev="5t"/>
+    <ProductFeature productFeatureId="CARPAI_CAP_10T" productFeatureTypeId="CARPAI_CAPACITY" description="10t" abbrev="10t"/>
+    <ProductFeature productFeatureId="CARPAI_CAP_20T" productFeatureTypeId="CARPAI_CAPACITY" description="20t" abbrev="20t"/>
+    <ProductFeature productFeatureId="CARPAI_CAP_30T" productFeatureTypeId="CARPAI_CAPACITY" description="30t" abbrev="30t"/>
+    <ProductFeature productFeatureId="CARPAI_ACC_05" productFeatureTypeId="CARPAI_ACCURACY" description="0.5%FS" abbrev="0.5%"/>
+    <ProductFeature productFeatureId="CARPAI_ACC_02" productFeatureTypeId="CARPAI_ACCURACY" description="0.2%FS" abbrev="0.2%"/>
+    <ProductFeature productFeatureId="CARPAI_ACC_01" productFeatureTypeId="CARPAI_ACCURACY" description="0.1%FS" abbrev="0.1%"/>
+    <ProductFeature productFeatureId="CARPAI_OUT_420" productFeatureTypeId="CARPAI_OUTPUT" description="4-20mA" abbrev="4-20mA"/>
+    <ProductFeature productFeatureId="CARPAI_OUT_RS485" productFeatureTypeId="CARPAI_OUTPUT" description="RS485" abbrev="RS485"/>
+    <ProductFeature productFeatureId="CARPAI_OUT_CAN" productFeatureTypeId="CARPAI_OUTPUT" description="CAN" abbrev="CAN"/>
+    <ProductFeature productFeatureId="CARPAI_STEEL_Q235B" productFeatureTypeId="CARPAI_STEEL_GRADE" description="Q235B" abbrev="Q235B"/>
+    <ProductFeature productFeatureId="CARPAI_STEEL_Q355B" productFeatureTypeId="CARPAI_STEEL_GRADE" description="Q355B" abbrev="Q355B"/>
+    <ProductFeature productFeatureId="CARPAI_STEEL_SPHC" productFeatureTypeId="CARPAI_STEEL_GRADE" description="SPHC" abbrev="SPHC"/>
+    <ProductFeature productFeatureId="CARPAI_STEEL_Q195" productFeatureTypeId="CARPAI_STEEL_GRADE" description="Q195" abbrev="Q195"/>
+    <ProductFeature productFeatureId="CARPAI_THK_1_5" productFeatureTypeId="CARPAI_STEEL_THICK" description="1.5mm" abbrev="1.5"/>
+    <ProductFeature productFeatureId="CARPAI_THK_2" productFeatureTypeId="CARPAI_STEEL_THICK" description="2mm" abbrev="2"/>
+    <ProductFeature productFeatureId="CARPAI_THK_2_5" productFeatureTypeId="CARPAI_STEEL_THICK" description="2.5mm" abbrev="2.5"/>
+    <ProductFeature productFeatureId="CARPAI_THK_3" productFeatureTypeId="CARPAI_STEEL_THICK" description="3mm" abbrev="3"/>
+    <ProductFeature productFeatureId="CARPAI_THK_5" productFeatureTypeId="CARPAI_STEEL_THICK" description="5mm" abbrev="5"/>
+    <ProductFeature productFeatureId="CARPAI_THK_8" productFeatureTypeId="CARPAI_STEEL_THICK" description="8mm" abbrev="8"/>
+    <ProductFeature productFeatureId="CARPAI_THK_10" productFeatureTypeId="CARPAI_STEEL_THICK" description="10mm" abbrev="10"/>
+    <ProductFeature productFeatureId="CARPAI_THK_12" productFeatureTypeId="CARPAI_STEEL_THICK" description="12mm" abbrev="12"/>
+    <ProductFeature productFeatureId="CARPAI_THK_16" productFeatureTypeId="CARPAI_STEEL_THICK" description="16mm" abbrev="16"/>
+    <ProductFeature productFeatureId="CARPAI_THK_20" productFeatureTypeId="CARPAI_STEEL_THICK" description="20mm" abbrev="20"/>
+    <Facility facilityId="CARPAI_FAC_CTN_RM" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="纸箱原料仓"/>
+    <Facility facilityId="CARPAI_FAC_CTN_FG" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="纸箱成品仓"/>
+    <Facility facilityId="CARPAI_FAC_CBL_RM" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="线缆原料仓"/>
+    <Facility facilityId="CARPAI_FAC_CBL_FG" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="线缆成品仓"/>
+    <Facility facilityId="CARPAI_FAC_SEN_RM" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="传感器原料仓"/>
+    <Facility facilityId="CARPAI_FAC_SEN_FG" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="传感器成品仓"/>
+    <Facility facilityId="CARPAI_FAC_STL_01" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="钢材一号仓"/>
+    <Facility facilityId="CARPAI_FAC_STL_02" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="钢材二号仓"/>
+    <Product productId="CTN-001" productTypeId="FINISHED_GOOD" productName="纸箱 400x300x250 RSC B楞" internalName="纸箱 400x300x250 RSC B楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="250" widthUomId="LEN_mm" productWidth="300" depthUomId="LEN_mm" productDepth="400"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-001" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="3.5"/>
+    <ProductFeatureAppl productId="CTN-001" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-001" productFeatureId="CARPAI_FLUTE_B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-001" attrName="paperGrade" attrValue="150/110/150"/>
+    <ProductAttribute productId="CTN-001" attrName="printColors" attrValue="2"/>
+    <ProductAttribute productId="CTN-001" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-002" productTypeId="FINISHED_GOOD" productName="纸箱 500x400x300 RSC AB楞" internalName="纸箱 500x400x300 RSC AB楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="300" widthUomId="LEN_mm" productWidth="400" depthUomId="LEN_mm" productDepth="500"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-002" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-002" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="5.2"/>
+    <ProductFeatureAppl productId="CTN-002" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-002" productFeatureId="CARPAI_FLUTE_AB" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-002" attrName="paperGrade" attrValue="170/110/170"/>
+    <ProductAttribute productId="CTN-002" attrName="printColors" attrValue="2"/>
+    <ProductAttribute productId="CTN-002" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-003" productTypeId="FINISHED_GOOD" productName="纸箱 300x200x150 RSC E楞" internalName="纸箱 300x200x150 RSC E楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="150" widthUomId="LEN_mm" productWidth="200" depthUomId="LEN_mm" productDepth="300"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-003" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-003" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="2.1"/>
+    <ProductFeatureAppl productId="CTN-003" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-003" productFeatureId="CARPAI_FLUTE_E" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-003" attrName="paperGrade" attrValue="130/110/130"/>
+    <ProductAttribute productId="CTN-003" attrName="printColors" attrValue="1"/>
+    <ProductAttribute productId="CTN-003" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-004" productTypeId="FINISHED_GOOD" productName="纸箱 600x400x400 RSC A楞" internalName="纸箱 600x400x400 RSC A楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="400" widthUomId="LEN_mm" productWidth="400" depthUomId="LEN_mm" productDepth="600"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-004" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-004" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="6.8"/>
+    <ProductFeatureAppl productId="CTN-004" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-004" productFeatureId="CARPAI_FLUTE_A" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-004" attrName="paperGrade" attrValue="170/110/170"/>
+    <ProductAttribute productId="CTN-004" attrName="printColors" attrValue="1"/>
+    <ProductAttribute productId="CTN-004" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-005" productTypeId="FINISHED_GOOD" productName="纸箱 350x250x200 天地盖 B楞" internalName="纸箱 350x250x200 天地盖 B楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="200" widthUomId="LEN_mm" productWidth="250" depthUomId="LEN_mm" productDepth="350"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-005" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-005" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4"/>
+    <ProductFeatureAppl productId="CTN-005" productFeatureId="CARPAI_BOX_LID" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-005" productFeatureId="CARPAI_FLUTE_B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-005" attrName="paperGrade" attrValue="150/110/150"/>
+    <ProductAttribute productId="CTN-005" attrName="printColors" attrValue="2"/>
+    <ProductAttribute productId="CTN-005" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-006" productTypeId="FINISHED_GOOD" productName="纸箱 450x350x300 RSC C楞" internalName="纸箱 450x350x300 RSC C楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="300" widthUomId="LEN_mm" productWidth="350" depthUomId="LEN_mm" productDepth="450"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-006" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-006" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="5.5"/>
+    <ProductFeatureAppl productId="CTN-006" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-006" productFeatureId="CARPAI_FLUTE_C" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-006" attrName="paperGrade" attrValue="150/110/150"/>
+    <ProductAttribute productId="CTN-006" attrName="printColors" attrValue="2"/>
+    <ProductAttribute productId="CTN-006" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-007" productTypeId="FINISHED_GOOD" productName="纸箱 250x200x150 RSC E楞" internalName="纸箱 250x200x150 RSC E楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="150" widthUomId="LEN_mm" productWidth="200" depthUomId="LEN_mm" productDepth="250"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-007" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-007" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="1.8"/>
+    <ProductFeatureAppl productId="CTN-007" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-007" productFeatureId="CARPAI_FLUTE_E" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-007" attrName="paperGrade" attrValue="130/110/130"/>
+    <ProductAttribute productId="CTN-007" attrName="printColors" attrValue="1"/>
+    <ProductAttribute productId="CTN-007" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-008" productTypeId="FINISHED_GOOD" productName="纸箱 700x500x450 RSC AB楞" internalName="纸箱 700x500x450 RSC AB楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="450" widthUomId="LEN_mm" productWidth="500" depthUomId="LEN_mm" productDepth="700"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-008" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-008" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="9.5"/>
+    <ProductFeatureAppl productId="CTN-008" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-008" productFeatureId="CARPAI_FLUTE_AB" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-008" attrName="paperGrade" attrValue="170/110/170"/>
+    <ProductAttribute productId="CTN-008" attrName="printColors" attrValue="1"/>
+    <ProductAttribute productId="CTN-008" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-009" productTypeId="FINISHED_GOOD" productName="纸箱 380x280x220 天地盖 B楞" internalName="纸箱 380x280x220 天地盖 B楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="220" widthUomId="LEN_mm" productWidth="280" depthUomId="LEN_mm" productDepth="380"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-009" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-009" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.2"/>
+    <ProductFeatureAppl productId="CTN-009" productFeatureId="CARPAI_BOX_LID" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-009" productFeatureId="CARPAI_FLUTE_B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-009" attrName="paperGrade" attrValue="150/110/150"/>
+    <ProductAttribute productId="CTN-009" attrName="printColors" attrValue="2"/>
+    <ProductAttribute productId="CTN-009" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CTN-010" productTypeId="FINISHED_GOOD" productName="纸箱 550x450x350 RSC A楞" internalName="纸箱 550x450x350 RSC A楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="350" widthUomId="LEN_mm" productWidth="450" depthUomId="LEN_mm" productDepth="550"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-010" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CTN-010" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="7.5"/>
+    <ProductFeatureAppl productId="CTN-010" productFeatureId="CARPAI_BOX_RSC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CTN-010" productFeatureId="CARPAI_FLUTE_A" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CTN-010" attrName="paperGrade" attrValue="170/110/170"/>
+    <ProductAttribute productId="CTN-010" attrName="printColors" attrValue="1"/>
+    <ProductAttribute productId="CTN-010" attrName="standard" attrValue="GB/T 6543"/>
+    <Product productId="CBL-001" productTypeId="FINISHED_GOOD" productName="YJV 4x25 0.6/1kV" internalName="YJV 4x25 0.6/1kV" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-001" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="85"/>
+    <ProductFeatureAppl productId="CBL-001" productFeatureId="CARPAI_CABLE_YJV" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-001" productFeatureId="CARPAI_SEC_25" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-001" productFeatureId="CARPAI_V_061" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-001" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-001" attrName="standard" attrValue="GB/T 12706"/>
+    <ProductAttribute productId="CBL-001" attrName="insulation" attrValue="XLPE"/>
+    <ProductAttribute productId="CBL-001" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-002" productTypeId="FINISHED_GOOD" productName="YJV 4x50 0.6/1kV" internalName="YJV 4x50 0.6/1kV" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-002" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-002" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="165"/>
+    <ProductFeatureAppl productId="CBL-002" productFeatureId="CARPAI_CABLE_YJV" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-002" productFeatureId="CARPAI_SEC_50" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-002" productFeatureId="CARPAI_V_061" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-002" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-002" attrName="standard" attrValue="GB/T 12706"/>
+    <ProductAttribute productId="CBL-002" attrName="insulation" attrValue="XLPE"/>
+    <ProductAttribute productId="CBL-002" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-003" productTypeId="FINISHED_GOOD" productName="YJV 3x95 0.6/1kV" internalName="YJV 3x95 0.6/1kV" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-003" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-003" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="320"/>
+    <ProductFeatureAppl productId="CBL-003" productFeatureId="CARPAI_CABLE_YJV" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-003" productFeatureId="CARPAI_SEC_95" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-003" productFeatureId="CARPAI_V_061" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-003" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-003" attrName="standard" attrValue="GB/T 12706"/>
+    <ProductAttribute productId="CBL-003" attrName="insulation" attrValue="XLPE"/>
+    <ProductAttribute productId="CBL-003" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-004" productTypeId="FINISHED_GOOD" productName="WDZ-YJY 4x16 0.6/1kV" internalName="WDZ-YJY 4x16 0.6/1kV" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-004" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-004" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="55"/>
+    <ProductFeatureAppl productId="CBL-004" productFeatureId="CARPAI_CABLE_WDZ" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-004" productFeatureId="CARPAI_SEC_16" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-004" productFeatureId="CARPAI_V_061" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-004" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-004" attrName="standard" attrValue="GB/T 19666"/>
+    <ProductAttribute productId="CBL-004" attrName="insulation" attrValue="XLPE"/>
+    <ProductAttribute productId="CBL-004" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-005" productTypeId="FINISHED_GOOD" productName="WDZ-YJY 4x35 0.6/1kV" internalName="WDZ-YJY 4x35 0.6/1kV" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-005" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-005" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="120"/>
+    <ProductFeatureAppl productId="CBL-005" productFeatureId="CARPAI_CABLE_WDZ" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-005" productFeatureId="CARPAI_SEC_35" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-005" productFeatureId="CARPAI_V_061" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-005" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-005" attrName="standard" attrValue="GB/T 19666"/>
+    <ProductAttribute productId="CBL-005" attrName="insulation" attrValue="XLPE"/>
+    <ProductAttribute productId="CBL-005" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-006" productTypeId="FINISHED_GOOD" productName="YJV22 4x70 0.6/1kV" internalName="YJV22 4x70 0.6/1kV" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-006" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-006" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="240"/>
+    <ProductFeatureAppl productId="CBL-006" productFeatureId="CARPAI_CABLE_YJV22" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-006" productFeatureId="CARPAI_SEC_70" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-006" productFeatureId="CARPAI_V_061" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-006" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-006" attrName="standard" attrValue="GB/T 12706"/>
+    <ProductAttribute productId="CBL-006" attrName="insulation" attrValue="XLPE"/>
+    <ProductAttribute productId="CBL-006" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-007" productTypeId="FINISHED_GOOD" productName="YJLV 4x120 0.6/1kV" internalName="YJLV 4x120 0.6/1kV" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-007" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-007" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="180"/>
+    <ProductFeatureAppl productId="CBL-007" productFeatureId="CARPAI_CABLE_YJLV" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-007" productFeatureId="CARPAI_SEC_120" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-007" productFeatureId="CARPAI_V_061" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-007" productFeatureId="CARPAI_AL" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-007" attrName="standard" attrValue="GB/T 12706"/>
+    <ProductAttribute productId="CBL-007" attrName="insulation" attrValue="XLPE"/>
+    <ProductAttribute productId="CBL-007" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-008" productTypeId="FINISHED_GOOD" productName="BV 1x2.5 450/750V" internalName="BV 1x2.5 450/750V" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-008" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-008" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="3.2"/>
+    <ProductFeatureAppl productId="CBL-008" productFeatureId="CARPAI_CABLE_BV" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-008" productFeatureId="CARPAI_SEC_2_5" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-008" productFeatureId="CARPAI_V_450" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-008" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-008" attrName="standard" attrValue="GB/T 5023"/>
+    <ProductAttribute productId="CBL-008" attrName="insulation" attrValue="PVC"/>
+    <ProductAttribute productId="CBL-008" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-009" productTypeId="FINISHED_GOOD" productName="BV 1x4 450/750V" internalName="BV 1x4 450/750V" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-009" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-009" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="5"/>
+    <ProductFeatureAppl productId="CBL-009" productFeatureId="CARPAI_CABLE_BV" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-009" productFeatureId="CARPAI_SEC_4" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-009" productFeatureId="CARPAI_V_450" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-009" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-009" attrName="standard" attrValue="GB/T 5023"/>
+    <ProductAttribute productId="CBL-009" attrName="insulation" attrValue="PVC"/>
+    <ProductAttribute productId="CBL-009" attrName="sheath" attrValue="PVC"/>
+    <Product productId="CBL-010" productTypeId="FINISHED_GOOD" productName="RVV 3x1.5 450/750V" internalName="RVV 3x1.5 450/750V" primaryProductCategoryId="CARPAI_CAT_CABLE" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_CABLE" productId="CBL-010" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="CBL-010" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="12.5"/>
+    <ProductFeatureAppl productId="CBL-010" productFeatureId="CARPAI_CABLE_RVV" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-010" productFeatureId="CARPAI_SEC_1_5" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-010" productFeatureId="CARPAI_V_450" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="CBL-010" productFeatureId="CARPAI_CU" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="CBL-010" attrName="standard" attrValue="GB/T 5023"/>
+    <ProductAttribute productId="CBL-010" attrName="insulation" attrValue="PVC"/>
+    <ProductAttribute productId="CBL-010" attrName="sheath" attrValue="PVC"/>
+    <Product productId="SEN-001" productTypeId="FINISHED_GOOD" productName="车载称重传感器 5t 0.5% 4-20mA" internalName="车载称重传感器 5t 0.5% 4-20mA" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-001" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="680"/>
+    <ProductFeatureAppl productId="SEN-001" productFeatureId="CARPAI_CAP_5T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-001" productFeatureId="CARPAI_ACC_05" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-001" productFeatureId="CARPAI_OUT_420" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-001" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-001" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-001" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-001" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-002" productTypeId="FINISHED_GOOD" productName="车载称重传感器 10t 0.5% 4-20mA" internalName="车载称重传感器 10t 0.5% 4-20mA" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-002" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-002" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="780"/>
+    <ProductFeatureAppl productId="SEN-002" productFeatureId="CARPAI_CAP_10T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-002" productFeatureId="CARPAI_ACC_05" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-002" productFeatureId="CARPAI_OUT_420" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-002" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-002" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-002" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-002" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-003" productTypeId="FINISHED_GOOD" productName="车载称重传感器 20t 0.5% 4-20mA" internalName="车载称重传感器 20t 0.5% 4-20mA" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-003" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-003" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="980"/>
+    <ProductFeatureAppl productId="SEN-003" productFeatureId="CARPAI_CAP_20T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-003" productFeatureId="CARPAI_ACC_05" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-003" productFeatureId="CARPAI_OUT_420" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-003" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-003" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-003" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-003" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-004" productTypeId="FINISHED_GOOD" productName="车载称重传感器 30t 0.5% 4-20mA" internalName="车载称重传感器 30t 0.5% 4-20mA" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-004" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-004" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="1200"/>
+    <ProductFeatureAppl productId="SEN-004" productFeatureId="CARPAI_CAP_30T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-004" productFeatureId="CARPAI_ACC_05" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-004" productFeatureId="CARPAI_OUT_420" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-004" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-004" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-004" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-004" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-005" productTypeId="FINISHED_GOOD" productName="车载称重传感器 5t 0.2% RS485" internalName="车载称重传感器 5t 0.2% RS485" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-005" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-005" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="1500"/>
+    <ProductFeatureAppl productId="SEN-005" productFeatureId="CARPAI_CAP_5T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-005" productFeatureId="CARPAI_ACC_02" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-005" productFeatureId="CARPAI_OUT_RS485" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-005" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-005" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-005" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-005" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-006" productTypeId="FINISHED_GOOD" productName="车载称重传感器 10t 0.2% RS485" internalName="车载称重传感器 10t 0.2% RS485" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-006" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-006" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="1800"/>
+    <ProductFeatureAppl productId="SEN-006" productFeatureId="CARPAI_CAP_10T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-006" productFeatureId="CARPAI_ACC_02" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-006" productFeatureId="CARPAI_OUT_RS485" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-006" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-006" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-006" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-006" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-007" productTypeId="FINISHED_GOOD" productName="车载称重传感器 20t 0.1% CAN" internalName="车载称重传感器 20t 0.1% CAN" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-007" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-007" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="2600"/>
+    <ProductFeatureAppl productId="SEN-007" productFeatureId="CARPAI_CAP_20T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-007" productFeatureId="CARPAI_ACC_01" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-007" productFeatureId="CARPAI_OUT_CAN" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-007" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-007" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-007" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-007" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-008" productTypeId="FINISHED_GOOD" productName="车载称重传感器 30t 0.2% CAN" internalName="车载称重传感器 30t 0.2% CAN" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-008" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-008" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="2200"/>
+    <ProductFeatureAppl productId="SEN-008" productFeatureId="CARPAI_CAP_30T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-008" productFeatureId="CARPAI_ACC_02" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-008" productFeatureId="CARPAI_OUT_CAN" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-008" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-008" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-008" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-008" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-009" productTypeId="FINISHED_GOOD" productName="车载称重传感器 5t 0.1% RS485" internalName="车载称重传感器 5t 0.1% RS485" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-009" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-009" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="2800"/>
+    <ProductFeatureAppl productId="SEN-009" productFeatureId="CARPAI_CAP_5T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-009" productFeatureId="CARPAI_ACC_01" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-009" productFeatureId="CARPAI_OUT_RS485" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-009" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-009" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-009" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-009" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="SEN-010" productTypeId="FINISHED_GOOD" productName="车载称重传感器 10t 0.1% CAN" internalName="车载称重传感器 10t 0.1% CAN" primaryProductCategoryId="CARPAI_CAT_SENSOR" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_SENSOR" productId="SEN-010" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="SEN-010" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="3200"/>
+    <ProductFeatureAppl productId="SEN-010" productFeatureId="CARPAI_CAP_10T" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-010" productFeatureId="CARPAI_ACC_01" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="SEN-010" productFeatureId="CARPAI_OUT_CAN" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="SEN-010" attrName="supply" attrValue="24V DC"/>
+    <ProductAttribute productId="SEN-010" attrName="protection" attrValue="IP67"/>
+    <ProductAttribute productId="SEN-010" attrName="material" attrValue="合金钢"/>
+    <ProductAttribute productId="SEN-010" attrName="standard" attrValue="GB/T 7551"/>
+    <Product productId="STL-001" productTypeId="FINISHED_GOOD" productName="Q235B 2.0x1250x2500 热轧板" internalName="Q235B 2.0x1250x2500 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="2" widthUomId="LEN_mm" productWidth="1250" depthUomId="LEN_mm" productDepth="2500"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-001" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.2"/>
+    <ProductFeatureAppl productId="STL-001" productFeatureId="CARPAI_STEEL_Q235B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-001" productFeatureId="CARPAI_THK_2" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-001" attrName="mill" attrValue="沙钢"/>
+    <ProductAttribute productId="STL-001" attrName="standard" attrValue="GB/T 700"/>
+    <ProductAttribute productId="STL-001" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-002" productTypeId="FINISHED_GOOD" productName="Q235B 3.0x1500x6000 热轧板" internalName="Q235B 3.0x1500x6000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="3" widthUomId="LEN_mm" productWidth="1500" depthUomId="LEN_mm" productDepth="6000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-002" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-002" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.1"/>
+    <ProductFeatureAppl productId="STL-002" productFeatureId="CARPAI_STEEL_Q235B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-002" productFeatureId="CARPAI_THK_3" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-002" attrName="mill" attrValue="沙钢"/>
+    <ProductAttribute productId="STL-002" attrName="standard" attrValue="GB/T 700"/>
+    <ProductAttribute productId="STL-002" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-003" productTypeId="FINISHED_GOOD" productName="Q235B 5.0x2000x8000 热轧板" internalName="Q235B 5.0x2000x8000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="5" widthUomId="LEN_mm" productWidth="2000" depthUomId="LEN_mm" productDepth="8000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-003" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-003" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4"/>
+    <ProductFeatureAppl productId="STL-003" productFeatureId="CARPAI_STEEL_Q235B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-003" productFeatureId="CARPAI_THK_5" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-003" attrName="mill" attrValue="宝钢"/>
+    <ProductAttribute productId="STL-003" attrName="standard" attrValue="GB/T 700"/>
+    <ProductAttribute productId="STL-003" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-004" productTypeId="FINISHED_GOOD" productName="Q355B 8.0x2200x10000 热轧板" internalName="Q355B 8.0x2200x10000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="8" widthUomId="LEN_mm" productWidth="2200" depthUomId="LEN_mm" productDepth="10000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-004" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-004" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.3"/>
+    <ProductFeatureAppl productId="STL-004" productFeatureId="CARPAI_STEEL_Q355B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-004" productFeatureId="CARPAI_THK_8" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-004" attrName="mill" attrValue="宝钢"/>
+    <ProductAttribute productId="STL-004" attrName="standard" attrValue="GB/T 1591"/>
+    <ProductAttribute productId="STL-004" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-005" productTypeId="FINISHED_GOOD" productName="Q355B 10x2000x8000 热轧板" internalName="Q355B 10x2000x8000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="10" widthUomId="LEN_mm" productWidth="2000" depthUomId="LEN_mm" productDepth="8000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-005" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-005" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.4"/>
+    <ProductFeatureAppl productId="STL-005" productFeatureId="CARPAI_STEEL_Q355B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-005" productFeatureId="CARPAI_THK_10" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-005" attrName="mill" attrValue="南钢"/>
+    <ProductAttribute productId="STL-005" attrName="standard" attrValue="GB/T 1591"/>
+    <ProductAttribute productId="STL-005" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-006" productTypeId="FINISHED_GOOD" productName="Q235B 12x2200x10000 热轧板" internalName="Q235B 12x2200x10000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="12" widthUomId="LEN_mm" productWidth="2200" depthUomId="LEN_mm" productDepth="10000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-006" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-006" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.2"/>
+    <ProductFeatureAppl productId="STL-006" productFeatureId="CARPAI_STEEL_Q235B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-006" productFeatureId="CARPAI_THK_12" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-006" attrName="mill" attrValue="沙钢"/>
+    <ProductAttribute productId="STL-006" attrName="standard" attrValue="GB/T 700"/>
+    <ProductAttribute productId="STL-006" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-007" productTypeId="FINISHED_GOOD" productName="Q355B 16x2500x12000 热轧板" internalName="Q355B 16x2500x12000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="16" widthUomId="LEN_mm" productWidth="2500" depthUomId="LEN_mm" productDepth="12000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-007" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-007" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.5"/>
+    <ProductFeatureAppl productId="STL-007" productFeatureId="CARPAI_STEEL_Q355B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-007" productFeatureId="CARPAI_THK_16" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-007" attrName="mill" attrValue="宝钢"/>
+    <ProductAttribute productId="STL-007" attrName="standard" attrValue="GB/T 1591"/>
+    <ProductAttribute productId="STL-007" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-008" productTypeId="FINISHED_GOOD" productName="Q235B 20x2200x10000 热轧板" internalName="Q235B 20x2200x10000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="20" widthUomId="LEN_mm" productWidth="2200" depthUomId="LEN_mm" productDepth="10000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-008" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-008" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.3"/>
+    <ProductFeatureAppl productId="STL-008" productFeatureId="CARPAI_STEEL_Q235B" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-008" productFeatureId="CARPAI_THK_20" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-008" attrName="mill" attrValue="南钢"/>
+    <ProductAttribute productId="STL-008" attrName="standard" attrValue="GB/T 700"/>
+    <ProductAttribute productId="STL-008" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-009" productTypeId="FINISHED_GOOD" productName="SPHC 1.5x1250x2500 酸洗板" internalName="SPHC 1.5x1250x2500 酸洗板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="1.5" widthUomId="LEN_mm" productWidth="1250" depthUomId="LEN_mm" productDepth="2500"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-009" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-009" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.6"/>
+    <ProductFeatureAppl productId="STL-009" productFeatureId="CARPAI_STEEL_SPHC" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-009" productFeatureId="CARPAI_THK_1_5" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-009" attrName="mill" attrValue="首钢"/>
+    <ProductAttribute productId="STL-009" attrName="standard" attrValue="Q/ASB 301"/>
+    <ProductAttribute productId="STL-009" attrName="surface" attrValue="热轧"/>
+    <Product productId="STL-010" productTypeId="FINISHED_GOOD" productName="Q195 2.5x1500x6000 热轧板" internalName="Q195 2.5x1500x6000 热轧板" primaryProductCategoryId="CARPAI_CAT_STEEL" quantityUomId="WT_kg" heightUomId="LEN_mm" productHeight="2.5" widthUomId="LEN_mm" productWidth="1500" depthUomId="LEN_mm" productDepth="6000"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_STEEL" productId="STL-010" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductPrice productId="STL-010" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="4.2"/>
+    <ProductFeatureAppl productId="STL-010" productFeatureId="CARPAI_STEEL_Q195" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductFeatureAppl productId="STL-010" productFeatureId="CARPAI_THK_2_5" productFeatureApplTypeId="STANDARD_FEATURE" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAttribute productId="STL-010" attrName="mill" attrValue="沙钢"/>
+    <ProductAttribute productId="STL-010" attrName="standard" attrValue="GB/T 700"/>
+    <ProductAttribute productId="STL-010" attrName="surface" attrValue="热轧"/>
+    <Product productId="RM-PAPER-150" productTypeId="RAW_MATERIAL" productName="面纸 150g" internalName="面纸 150g" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-PAPER-150" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-PAPER-110" productTypeId="RAW_MATERIAL" productName="芯纸 110g" internalName="芯纸 110g" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-PAPER-110" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-INK" productTypeId="RAW_MATERIAL" productName="水性油墨" internalName="水性油墨" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-INK" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-GLUE" productTypeId="RAW_MATERIAL" productName="淀粉胶" internalName="淀粉胶" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-GLUE" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-CU-ROD" productTypeId="RAW_MATERIAL" productName="铜杆" internalName="铜杆" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-CU-ROD" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-XLPE" productTypeId="RAW_MATERIAL" productName="XLPE 绝缘料" internalName="XLPE 绝缘料" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-XLPE" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-PVC" productTypeId="RAW_MATERIAL" productName="PVC 护套料" internalName="PVC 护套料" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-PVC" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-STEEL-TAPE" productTypeId="RAW_MATERIAL" productName="钢带" internalName="钢带" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-STEEL-TAPE" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-STRAIN" productTypeId="RAW_MATERIAL" productName="应变片" internalName="应变片" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-STRAIN" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-PCB" productTypeId="RAW_MATERIAL" productName="信号板 PCB" internalName="信号板 PCB" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-PCB" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-HOUSING" productTypeId="RAW_MATERIAL" productName="不锈钢外壳" internalName="不锈钢外壳" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="UOM_PIECE"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-HOUSING" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-SENSOR-CABLE" productTypeId="RAW_MATERIAL" productName="传感器线缆" internalName="传感器线缆" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="LEN_m"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-SENSOR-CABLE" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-COIL-Q235" productTypeId="RAW_MATERIAL" productName="Q235B 钢卷" internalName="Q235B 钢卷" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-COIL-Q235" fromDate="2026-01-01 00:00:00.0"/>
+    <Product productId="RM-COIL-Q355" productTypeId="RAW_MATERIAL" productName="Q355B 钢卷" internalName="Q355B 钢卷" primaryProductCategoryId="CARPAI_CAT_RAW" quantityUomId="WT_kg"/>
+    <ProductCategoryMember productCategoryId="CARPAI_CAT_RAW" productId="RM-COIL-Q355" fromDate="2026-01-01 00:00:00.0"/>
+    <ProductAssoc productId="CTN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-PAPER-150" fromDate="2026-01-01 00:00:00.0" quantity="0.45" sequenceNum="1" scrapFactor="0.05"/>
+    <ProductAssoc productId="CTN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-PAPER-110" fromDate="2026-01-01 00:00:00.0" quantity="0.3" sequenceNum="2" scrapFactor="0.05"/>
+    <ProductAssoc productId="CTN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-INK" fromDate="2026-01-01 00:00:00.0" quantity="0.005" sequenceNum="3" scrapFactor="0.02"/>
+    <ProductAssoc productId="CTN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-GLUE" fromDate="2026-01-01 00:00:00.0" quantity="0.01" sequenceNum="4" scrapFactor="0.02"/>
+    <ProductAssoc productId="CBL-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-CU-ROD" fromDate="2026-01-01 00:00:00.0" quantity="0.889" sequenceNum="5" scrapFactor="0.01"/>
+    <ProductAssoc productId="CBL-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-XLPE" fromDate="2026-01-01 00:00:00.0" quantity="0.12" sequenceNum="6" scrapFactor="0.03"/>
+    <ProductAssoc productId="CBL-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-PVC" fromDate="2026-01-01 00:00:00.0" quantity="0.15" sequenceNum="7" scrapFactor="0.03"/>
+    <ProductAssoc productId="SEN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-STRAIN" fromDate="2026-01-01 00:00:00.0" quantity="4" sequenceNum="8" scrapFactor="0.02"/>
+    <ProductAssoc productId="SEN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-PCB" fromDate="2026-01-01 00:00:00.0" quantity="1" sequenceNum="9" scrapFactor="0.01"/>
+    <ProductAssoc productId="SEN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-HOUSING" fromDate="2026-01-01 00:00:00.0" quantity="1" sequenceNum="10" scrapFactor="0.01"/>
+    <ProductAssoc productId="SEN-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-SENSOR-CABLE" fromDate="2026-01-01 00:00:00.0" quantity="2" sequenceNum="11" scrapFactor="0.02"/>
+    <ProductAssoc productId="STL-001" productAssocTypeId="MANUF_COMPONENT" productIdTo="RM-COIL-Q235" fromDate="2026-01-01 00:00:00.0" quantity="1.02" sequenceNum="12" scrapFactor="0.02"/>
+    <Lot lotId="LOT-CTN-001" creationDate="2026-01-05 00:00:00.0"/>
+    <Lot lotId="LOT-CBL-001" creationDate="2026-01-05 00:00:00.0"/>
+    <Lot lotId="LOT-SEN-001" creationDate="2026-01-05 00:00:00.0"/>
+    <Lot lotId="HEAT-2026-001" creationDate="2026-01-05 00:00:00.0"/>
+    <InventoryItem inventoryItemId="INV-CTN-001" inventoryItemTypeId="NON_SERIAL_INV_ITEM" productId="CTN-001" facilityId="CARPAI_FAC_CTN_FG" quantityOnHandTotal="1200" availableToPromiseTotal="1200" unitCost="2.60" lotId="LOT-CTN-001" datetimeReceived="2026-01-10 00:00:00.0"/>
+    <InventoryItem inventoryItemId="INV-CBL-001" inventoryItemTypeId="NON_SERIAL_INV_ITEM" productId="CBL-001" facilityId="CARPAI_FAC_CBL_FG" quantityOnHandTotal="5000" availableToPromiseTotal="5000" unitCost="60.00" lotId="LOT-CBL-001" datetimeReceived="2026-01-10 00:00:00.0"/>
+    <InventoryItem inventoryItemId="INV-SEN-001" inventoryItemTypeId="SERIALIZED_INV_ITEM" productId="SEN-001" facilityId="CARPAI_FAC_SEN_FG" quantityOnHandTotal="1" availableToPromiseTotal="1" unitCost="420.00" lotId="LOT-SEN-001" serialNumber="SN-SEN-001-0001" datetimeReceived="2026-01-10 00:00:00.0"/>
+    <InventoryItem inventoryItemId="INV-STL-001" inventoryItemTypeId="NON_SERIAL_INV_ITEM" productId="STL-001" facilityId="CARPAI_FAC_STL_01" quantityOnHandTotal="20000" availableToPromiseTotal="20000" unitCost="3.80" lotId="HEAT-2026-001" datetimeReceived="2026-01-10 00:00:00.0"/>
+    <CarpaiCalibrationRecord calibrationId="CAL-2026-0001" serialNumber="SN-SEN-001-0001" inventoryItemId="INV-SEN-001" calibrationDate="2026-01-12 09:00:00.0" standardId="JJG-669" loadPoints="[{&quot;load&quot;:0,&quot;mv&quot;:0.02},{&quot;load&quot;:2500,&quot;mv&quot;:2.51},{&quot;load&quot;:5000,&quot;mv&quot;:5.00}]" calibrationResult="PASS" operatorPartyId="_NA_" certificateUrl="/carpai/certs/CAL-2026-0001.pdf" comments="常温标定"/>
+    <CarpaiWeightInspection inspectionId="WI-2026-0001" inventoryItemId="INV-STL-001" lotId="HEAT-2026-001" theoreticalWeight="998.50" actualWeight="1003.20" tolerancePct="0.5" weightUomId="WT_kg" inspectionResult="PASS" inspectedDate="2026-01-11 10:30:00.0"/>
+    <CarpaiProcessingYield yieldId="PY-2026-0001" workEffortId="CARPAI-WE-001" inputWeight="10000" outputWeight="9650" scrapWeight="350" weightUomId="WT_kg" yieldRate="0.965" processedDate="2026-01-13 14:00:00.0"/>
+    <CarpaiPriceLock priceLockId="PL-2026-0001" quoteId="CARPAI-Q-001" productId="STL-001" basePrice="4.05" premium="0.15" currencyUomId="CNY" validFromDate="2026-01-15 00:00:00.0" validThruDate="2026-01-20 00:00:00.0" statusId="ACTIVE"/>
+
+    <!-- M2 钢材工艺路线：开平剪切 -> 打包入库（工时费率 28 元/千秒 ≈ 100.8 元/小时；CostComponentCalc 金额精度仅两位，用 perMilliSecond 放大） -->
+    <CostComponentCalc costComponentCalcId="M2-LABOR-RATE" description="产线工时费率（元/千秒）" currencyUomId="CNY" fixedCost="0" variableCost="28.00" perMilliSecond="1000000"/>
+    <WorkEffort workEffortId="M2-ROUTING-STL-001" workEffortTypeId="ROUTING" currentStatusId="ROU_ACTIVE" workEffortName="STL-001 开平剪切工艺路线" quantityToProduce="1" estimatedStartDate="2026-01-01 00:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="M2-ROUTING-STL-001" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE" fromDate="2026-01-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="1"/>
+    <WorkEffort workEffortId="M2-RT-STL-CUT" workEffortTypeId="ROU_TASK" currentStatusId="ROU_ACTIVE" workEffortName="开平剪切" estimatedSetupMillis="600000" estimatedMilliSeconds="3600" quantityToProduce="1"/>
+    <WorkEffort workEffortId="M2-RT-STL-PACK" workEffortTypeId="ROU_TASK" currentStatusId="ROU_ACTIVE" workEffortName="打包入库" estimatedSetupMillis="300000" estimatedMilliSeconds="1800" quantityToProduce="1"/>
+    <WorkEffortAssoc workEffortAssocTypeId="ROUTING_COMPONENT" workEffortIdFrom="M2-ROUTING-STL-001" workEffortIdTo="M2-RT-STL-CUT" sequenceNum="1" fromDate="2026-01-01 00:00:00.0"/>
+    <WorkEffortAssoc workEffortAssocTypeId="ROUTING_COMPONENT" workEffortIdFrom="M2-ROUTING-STL-001" workEffortIdTo="M2-RT-STL-PACK" sequenceNum="2" fromDate="2026-01-01 00:00:00.0"/>
+    <WorkEffortCostCalc workEffortId="M2-RT-STL-CUT" costComponentTypeId="LABOR_COST" costComponentCalcId="M2-LABOR-RATE" fromDate="2026-01-01 00:00:00.0"/>
+    <WorkEffortCostCalc workEffortId="M2-RT-STL-PACK" costComponentTypeId="LABOR_COST" costComponentCalcId="M2-LABOR-RATE" fromDate="2026-01-01 00:00:00.0"/>
+</entity-engine-xml>
+

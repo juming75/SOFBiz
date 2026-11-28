@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI ERP 四业态扩展实体</title>
+    <description>纸箱/线缆/传感器/钢材的追溯与锁价扩展</description>
+
+    <!-- 传感器标定记录：一台设备多次标定，一对多 -->
+    <entity entity-name="CarpaiCalibrationRecord" package-name="carpai.erp"
+            title="传感器标定记录">
+        <field name="calibrationId" type="id"><description>标定记录主键</description></field>
+        <field name="serialNumber" type="value"><description>产品序列号</description></field>
+        <field name="inventoryItemId" type="id"><description>关联库存项</description></field>
+        <field name="calibrationDate" type="date-time"><description>标定时间</description></field>
+        <field name="standardId" type="id"><description>标定规程</description></field>
+        <field name="loadPoints" type="very-long"><description>加载点与输出值（JSON）</description></field>
+        <field name="calibrationResult" type="id"><description>PASS/FAIL</description></field>
+        <field name="operatorPartyId" type="id"><description>标定人</description></field>
+        <field name="certificateUrl" type="url"><description>证书地址</description></field>
+        <field name="comments" type="description"><description>备注</description></field>
+        <prim-key field="calibrationId"/>
+        <index name="CARPAI_CAL_SERIAL" unique="false">
+            <index-field name="serialNumber"/>
+        </index>
+    </entity>
+
+    <!-- 钢材磅差复检记录 -->
+    <entity entity-name="CarpaiWeightInspection" package-name="carpai.erp"
+            title="钢材磅差复检">
+        <field name="inspectionId" type="id"><description>复检主键</description></field>
+        <field name="inventoryItemId" type="id"><description>库存项</description></field>
+        <field name="lotId" type="id"><description>炉号/批次</description></field>
+        <field name="theoreticalWeight" type="fixed-point"><description>理计重量</description></field>
+        <field name="actualWeight" type="fixed-point"><description>实重</description></field>
+        <field name="tolerancePct" type="fixed-point"><description>允许偏差百分比</description></field>
+        <field name="weightUomId" type="id"><description>重量单位</description></field>
+        <field name="inspectionResult" type="id"><description>PASS/FAIL</description></field>
+        <field name="inspectedDate" type="date-time"><description>复检时间</description></field>
+        <prim-key field="inspectionId"/>
+        <index name="CARPAI_WI_LOT" unique="false">
+            <index-field name="lotId"/>
+        </index>
+    </entity>
+
+    <!-- 加工成材率：投料/产出/边丝 -->
+    <entity entity-name="CarpaiProcessingYield" package-name="carpai.erp"
+            title="加工成材率">
+        <field name="yieldId" type="id"><description>主键</description></field>
+        <field name="workEffortId" type="id"><description>加工工单</description></field>
+        <field name="inputWeight" type="fixed-point"><description>投料重量</description></field>
+        <field name="outputWeight" type="fixed-point"><description>产出重量</description></field>
+        <field name="scrapWeight" type="fixed-point"><description>边丝/损耗重量</description></field>
+        <field name="weightUomId" type="id"><description>重量单位</description></field>
+        <field name="yieldRate" type="fixed-point"><description>成材率</description></field>
+        <field name="processedDate" type="date-time"><description>加工日期</description></field>
+        <prim-key field="yieldId"/>
+        <index name="CARPAI_PY_WE" unique="false">
+            <index-field name="workEffortId"/>
+        </index>
+    </entity>
+
+    <!-- 锁价单：基准价 + 升贴水 + 有效期 -->
+    <entity entity-name="CarpaiPriceLock" package-name="carpai.erp"
+            title="锁价单">
+        <field name="priceLockId" type="id"><description>主键</description></field>
+        <field name="quoteId" type="id"><description>报价单</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="basePrice" type="currency-amount"><description>基准价</description></field>
+        <field name="premium" type="currency-amount"><description>升贴水</description></field>
+        <field name="currencyUomId" type="id"><description>币种</description></field>
+        <field name="validFromDate" type="date-time"><description>生效时间</description></field>
+        <field name="validThruDate" type="date-time"><description>失效时间</description></field>
+        <field name="statusId" type="id"><description>状态</description></field>
+        <prim-key field="priceLockId"/>
+        <index name="CARPAI_PL_QUOTE" unique="false">
+            <index-field name="quoteId"/>
+        </index>
+    </entity>
+
+</entitymodel>

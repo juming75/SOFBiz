@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ofbiz-component name="carpai-erp"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/ofbiz-component.xsd"
+        enabled="true">
+    <resource-loader name="main" type="component"/>
+    <entity-resource type="model" reader-name="main" loader="main"
+            location="entitydef/entitymodel.xml"/>
+    <entity-resource type="data" reader-name="seed" loader="main"
+            location="data/CarpaiErpSeedData.xml"/>
+    <test-suite loader="main" location="testdef/m2-flow-tests.xml"/>
+</ofbiz-component>

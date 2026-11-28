@@ -3,7 +3,10 @@ build/
 gradle/wrapper/gradle-wrapper.jar
 applications/*/build
 framework/*/build
-/plugins/
+# Only SOFBiz custom plugins are tracked; other plugins stay local.
+/plugins/*
+!/plugins/carpai-erp/
+!/plugins/carpai-erp-bridge/
 runtime/git-rebase/*
 runtime/SvnInfo.ftl
 runtime/GitInfo.ftl
@@ -40,3 +43,8 @@ desktop.ini
 *.patch
 node_modules/
 /docs/asciidoc/images/
+
+# SOFBiz local-only artifacts (never commit)
+/.carpai/
+/framework/entity/lib/
+/ofbiz-run.log
