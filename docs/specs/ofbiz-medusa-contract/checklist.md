@@ -35,4 +35,4 @@
 
 - [x] `.env` 未入库（`git check-ignore` 命中）
 - [x] 临时冒烟脚本已删除
-- [ ] 三个提交完成并推送（`--no-verify`）
+- [x] 三个提交完成并推送（`--no-verify`）

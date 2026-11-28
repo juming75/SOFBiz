@@ -113,7 +113,7 @@
 - `npm run build` 通过；`medusa db:migrate` 成功建表；
 - 错误签名 401；正确签名 202；重放 202 且表内仅一条。
 
-## T7. 文档与提交
+## [x] T7. 文档与提交
 
 **改动**
 - `docs/blueprints/ofbiz-medusa-platform-plan.md` §11 增补一行：框架信封补丁 + 契约实现状态。
