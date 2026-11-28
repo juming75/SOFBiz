@@ -76,14 +76,53 @@ public final class RestApiUtil {
      * @return a JAX-RS {@link Response} with status 200 and a JSON {@link Success} body
      */
     public static Response success(String message, Object data) {
+        return success(message, data, null, null, null, null);
+    }
+
+    /**
+     * Builds a JSON success response with an optional business envelope.
+     * <p>
+     * Purpose: lets the CarpAI contract expose {@code code}, {@code message}
+     * and {@code traceId} next to the legacy OFBiz response fields without
+     * breaking existing REST clients. When {@code httpStatus} is supplied it
+     * takes precedence over a status code carried inside {@code data}.
+     *
+     * @param successMessage a human-readable success message
+     * @param data           the response payload
+     * @param httpStatus     the HTTP status to use, or {@code null} to derive it
+     * @param code           the business code, or {@code null} to derive it
+     * @param message        the business message, or {@code null} to reuse the success message
+     * @param traceId        the trace id to echo, or {@code null}
+     * @return a JAX-RS {@link Response} with the requested status and JSON body
+     */
+    public static Response success(String successMessage, Object data, Integer httpStatus, Integer code, String message,
+            String traceId) {
         StatusType status = extractResponseCode(data);
+        if (httpStatus != null) {
+            status = Response.Status.fromStatusCode(httpStatus);
+            if (status == null) {
+                status = ResponseStatus.Custom.fromStatusCode(httpStatus);
+            }
+        }
 
         if (status == null) {
             status = Response.Status.OK;
         }
 
-        Success success = new Success(status.getStatusCode(), status.getReasonPhrase(), message, data);
+        Success success = new Success(status.getStatusCode(), status.getReasonPhrase(), successMessage, data);
+        if (code != null) {
+            success.setCode(code);
+        }
+        if (message != null) {
+            success.setMessage(message);
+        }
+        if (traceId != null) {
+            success.setTraceId(traceId);
+        }
         ResponseBuilder builder = Response.status(status.getStatusCode()).type(MediaType.APPLICATION_JSON).entity(success);
+        if (traceId != null) {
+            builder.header("X-Trace-Id", traceId);
+        }
         String linkHeaderValue = getPaginationLinkHeaderValue(data);
         if (UtilValidate.isNotEmpty(linkHeaderValue)) {
             builder.header("Link", linkHeaderValue);
@@ -763,6 +802,9 @@ public final class RestApiUtil {
      * @return
      */
     public static StatusType extractResponseCode(Object data) {
+        if (!(data instanceof Map)) {
+            return null;
+        }
         Map<String, ? extends Object> resultMap = UtilGenerics.<String, Object>checkMap(data, String.class, Object.class);
         Integer statusCode = null;
 

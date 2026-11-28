@@ -23,4 +23,5 @@ under the License.
         xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/ofbiz-component.xsd">
     <!-- CarpAI 侧通过 /rest/carpai/* 读取业务数据；api 目录由 OFBizApiConfig 自动扫描。 -->
     <resource-loader name="main" type="component"/>
+    <service-resource type="model" loader="main" location="servicedef/services.xml"/>
 </ofbiz-component>

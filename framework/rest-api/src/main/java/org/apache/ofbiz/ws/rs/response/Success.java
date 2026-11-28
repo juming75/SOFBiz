@@ -29,6 +29,9 @@ public class Success {
     private String statusDescription;
     private String successMessage;
     private Object data;
+    private Integer code;
+    private String message;
+    private String traceId;
 
     /**
      * Creates a success response with basic status and message information.
@@ -43,6 +46,8 @@ public class Success {
         this.statusDescription = statusDescription;
         this.successMessage = successMessage;
         this.data = data;
+        this.code = statusCode >= 200 && statusCode < 300 ? 0 : statusCode;
+        this.message = successMessage;
     }
 
     /**
@@ -115,6 +120,60 @@ public class Success {
      */
     public void setData(Object data) {
         this.data = data;
+    }
+
+    /**
+     * Returns the business code, 0 for a successful response.
+     *
+     * @return the business code
+     */
+    public Integer getCode() {
+        return code;
+    }
+
+    /**
+     * Sets the business code.
+     *
+     * @param code the business code to set
+     */
+    public void setCode(Integer code) {
+        this.code = code;
+    }
+
+    /**
+     * Returns the business message.
+     *
+     * @return the business message
+     */
+    public String getMessage() {
+        return message;
+    }
+
+    /**
+     * Sets the business message.
+     *
+     * @param message the business message to set
+     */
+    public void setMessage(String message) {
+        this.message = message;
+    }
+
+    /**
+     * Returns the trace id propagated through the request.
+     *
+     * @return the trace id
+     */
+    public String getTraceId() {
+        return traceId;
+    }
+
+    /**
+     * Sets the trace id.
+     *
+     * @param traceId the trace id to set
+     */
+    public void setTraceId(String traceId) {
+        this.traceId = traceId;
     }
 
 }

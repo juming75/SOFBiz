@@ -18,10 +18,13 @@
  *******************************************************************************/
 package org.apache.ofbiz.ws.rs.process;
 
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import org.apache.ofbiz.base.util.Debug;
+import org.apache.ofbiz.base.util.UtilValidate;
 import org.apache.ofbiz.entity.GenericValue;
 import org.apache.ofbiz.service.DispatchContext;
 import org.apache.ofbiz.service.GenericServiceException;
@@ -104,10 +107,39 @@ public final class ServiceRequestHandler extends RestRequestHandler {
             return mapper.toResponse(e);
         }
         if (ServiceUtil.isSuccess(result)) {
-            Map<String, Object> responseData = ServiceRequestWorker.extractResponseData(svc, result);
-            return RestApiUtil.success((String) result.get(ModelService.SUCCESS_MESSAGE), responseData);
+            Object responseData = extractPayload(svc, result);
+            Integer httpStatus = toInteger(result.get(RestApiUtil.RESPONSE_STATUS_KEY));
+            Integer code = toInteger(result.get("code"));
+            Object rawMessage = result.get("message");
+            String message = rawMessage == null ? null : rawMessage.toString();
+            String traceId = getHttpRequest().getHeader("X-Trace-Id");
+            if (UtilValidate.isEmpty(traceId)) {
+                traceId = UUID.randomUUID().toString();
+            }
+            return RestApiUtil.success((String) result.get(ModelService.SUCCESS_MESSAGE), responseData, httpStatus, code,
+                    message, traceId);
         }
         return RestApiUtil.buildErrorFromServiceResult(service, result, locale);
+    }
+
+    /**
+     * Converts a service result value to an {@link Integer}.
+     *
+     * @param value the raw service result value
+     * @return the integer value, or {@code null} when absent or not numeric
+     */
+    private static Integer toInteger(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).intValue();
+        }
+        if (value instanceof String) {
+            try {
+                return Integer.valueOf((String) value);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private ModelService getModelService(DispatchContext dispatchContext) {

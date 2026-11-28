@@ -19,9 +19,9 @@ under the License.
 -->
 
 <!--
-CarpAI ERP Bridge: 只声明只读查询端点，写操作留待后续按需开放。
-端点前缀由 apiGroupPath 决定，例如 GET /rest/carpai/order/orders/10000。
-auth="true" 的服务需要 HTTP Basic 认证（OFBiz 用户 + 权限）。
+CarpAI ERP Bridge: 商品/库存/价格查询与渠道订单受理。
+端点前缀由 apiGroupPath 决定，例如 GET /rest/carpai/products/CTN-001。
+auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/token 换 token。
 -->
 <api name="CarpaiErpApi"
      displayName="CarpAI ERP Bridge API"
@@ -30,27 +30,27 @@ auth="true" 的服务需要 HTTP Basic 认证（OFBiz 用户 + 权限）。
      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
      xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/rest-api.xsd">
 
-    <resource name="order" path="/order/orders/{orderId}">
+    <resource name="products" path="/products/{productId}">
         <operation verb="get" produces="application/json">
-            <service name="findOrders"/>
+            <service name="carpaiGetProduct"/>
         </operation>
     </resource>
 
-    <resource name="product" path="/product/products/{productId}">
+    <resource name="inventory" path="/inventory/{productId}">
         <operation verb="get" produces="application/json">
-            <service name="findProductById"/>
+            <service name="carpaiGetInventory"/>
         </operation>
     </resource>
 
-    <resource name="party" path="/party/parties/{idToFind}">
+    <resource name="prices" path="/prices/{productId}">
         <operation verb="get" produces="application/json">
-            <service name="findPartiesById"/>
+            <service name="carpaiGetPrice"/>
         </operation>
     </resource>
 
-    <resource name="inventory" path="/facility/inventory">
-        <operation verb="get" produces="application/json">
-            <service name="getInventoryAvailableByFacility"/>
+    <resource name="orders" path="/orders">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateOrder"/>
         </operation>
     </resource>
 
