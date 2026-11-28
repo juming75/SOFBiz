@@ -93,6 +93,9 @@ D:\studying\Carpfamily\
 │  │     ├─ order-attribution\          # 计划：下单归属与拆单
 │  │     ├─ pricing-sync\               # 计划：价格/阶梯价同步
 │  │     └─ ofbiz-adapter\              # 计划：商品/库存/订单/售后适配
+│  ├─ contracts\                        # 跨语言契约（OpenAPI + 字段映射，唯一事实源）
+│  │  ├─ openapi\sof-erp-commerce.yaml  # 5 个核心端点
+│  │  └─ mappings\core-objects.md       # 6 个对象写路径与字段映射
 │  └─ docs\blueprints\                  # 本计划
 │
 └─ tools\
@@ -183,6 +186,10 @@ D:\studying\Carpfamily\
 1. Medusa 不写库存、不记总账；
 2. 跨系统只走 API/事件，不共享表；
 3. 所有写接口必须幂等，且有对账任务兜底。
+
+契约落点见 `contracts/`：
+- `contracts/openapi/sof-erp-commerce.yaml`：商品/库存/价格查询、订单受理、状态回传 5 个端点；
+- `contracts/mappings/core-objects.md`：6 个核心对象的权威写入方、同步方向、幂等键与字段映射。
 
 ## 9. carpai-desk 分析接入
 

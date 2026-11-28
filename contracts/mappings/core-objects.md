@@ -1,0 +1,120 @@
+# 6 个核心对象：写路径与权威归属
+
+原则：**每个字段只有一个写入方**，另一方只读或保存投影；所有跨系统写入必须走契约接口。
+
+## 1. 总表
+
+| 对象 | 权威写入方 | 读取/投影方 | 同步方向 | 幂等键 | 冲突策略 |
+|---|---|---|---|---|---|
+| 商品 Product | OFBiz | Medusa | OFBiz → Medusa | `productId` + `version` | OFBiz 覆盖；Medusa 只改渠道展示字段 |
+| 价格 Price | OFBiz | Medusa | OFBiz → Medusa | `productId` + `currencyUomId` + `fromDate` | OFBiz 覆盖；渠道促销在 Medusa 本地叠加 |
+| 库存 Inventory | OFBiz | Medusa | OFBiz → Medusa | `productId` + `facilityId` + `asOf` | 以 OFBiz ATP 为准，Medusa 仅保存快照 |
+| 订单 Order | Medusa（受理）→ OFBiz（执行） | 双方 | Medusa → OFBiz（创建）；OFBiz → Medusa（状态） | `channelOrderId` | 以 OFBiz 订单状态为准，Medusa 只读 |
+| 客户 Customer | OFBiz（Party 主数据） | Medusa | Medusa → OFBiz（注册/改资料）；OFBiz → Medusa（partyId/信用） | 邮箱 + `partyId` | 以 OFBiz Party 为准 |
+| 结算 Settlement | Medusa（算账）→ OFBiz（记账） | 双方 | Medusa → OFBiz（结算单/发票）；OFBiz → Medusa（回执） | `settlementId` | 金额以 OFBiz 记账为准 |
+
+## 2. 各对象写路径
+
+### 2.1 商品 Product
+
+```
+运营/PLM → OFBiz (Product / ProductFeature / ProductAttribute)
+        → 契约 GET /carpai/products/{productId}
+        → Medusa 投影（product + variant，metadata.ofbiz_product_id）
+```
+
+- 写入字段：`productId`、`productName`、`productTypeId`、`quantityUomId`、特征、属性、类目。
+- Medusa 只允许修改：渠道标题/描述/图片/SEO、上下架状态。
+- 禁止：在 Medusa 新建独立 SKU 后反向写 OFBiz（如需新建，走 OFBiz 管理界面或后续商品写入接口）。
+
+### 2.2 价格 Price
+
+```
+OFBiz (ProductPrice / CarpaiPriceLock) → GET /carpai/prices/{productId}
+                                      → Medusa price list（基础价）
+                                      → 渠道促销/优惠券在 Medusa 本地计算
+```
+
+- OFBiz 负责：基础价、阶梯价、锁价单（`CarpaiPriceLock`）、币种。
+- Medusa 负责：渠道促销、优惠券、会员价叠加；不得回写基础价。
+- 报价单（Quote）阶段的价格以 OFBiz 为准，Medusa 下单时只用快照。
+
+### 2.3 库存 Inventory
+
+```
+OFBiz (InventoryItem / 批次 / 库位) → GET /carpai/inventory/{productId}
+                                   → Medusa stock location（可售快照）
+Medusa 下单 → 预占（reservation，渠道软占用，不回写库存数）
+订单推送 OFBiz → OFBiz 执行预留/发料/扣减（唯一硬扣减点）
+```
+
+- OFBiz 是唯一硬扣减方（`issueProductionRunTask`、`receiveInventoryProduct`、发运）。
+- Medusa 的 `reserved_quantity` 只代表渠道软占用；对账口径：`Medusa 可售 = OFBiz ATP − 渠道未履约占用`。
+- 禁止 Medusa 直接改 OFBiz 库存数量。
+
+### 2.4 订单 Order
+
+```
+Medusa 下单（渠道订单，状态 CREATED）
+  → 契约 POST /carpai/orders（Idempotency-Key = channelOrderId）
+  → OFBiz 建 SalesOrder（orderId 回写 Medusa metadata.ofbiz_order_id）
+  → OFBiz 状态变化 → 回调 POST /hooks/ofbiz/order-status
+```
+
+- Medusa 写入：渠道订单、支付结果、店铺归属、拆单记录。
+- OFBiz 写入：销售订单、履约、发运、发票、退货执行。
+- 状态机以 OFBiz 为准；Medusa 的取消/退款只发起请求，由 OFBiz 执行并回传结果。
+
+### 2.5 客户 Customer
+
+```
+Medusa 注册（邮箱/手机号）
+  → 契约请求 OFBiz 建 Party + PartyRole(CUSTOMER)（按邮箱去重）
+  → partyId 回写 Medusa customer.metadata.party_id
+后续资料修改：OFBiz → Medusa（单向）
+```
+
+- OFBiz 是 Party 主数据（含 B2B 信用额度、账期、开票信息）。
+- Medusa 保存登录凭证、收货地址簿、营销偏好（本地属性，不回写 OFBiz）。
+- 同一邮箱只允许一个 Party；冲突时以 OFBiz 已有 `partyId` 合并。
+
+### 2.6 结算 Settlement
+
+```
+Medusa（A 模式平台收款）
+  → order_store_split（订单归属店铺）
+  → settlement_statement（平台应收店铺结算单）
+  → 契约推送 OFBiz → Invoice / 应收凭证
+  → OFBiz 回执（记账状态）→ Medusa 更新结算单状态
+```
+
+- Medusa 负责：分账规则、佣金、结算周期、店铺应收计算。
+- OFBiz 负责：发票、应收应付、总账凭证；金额以 OFBiz 记账结果为准。
+- 退款/调整先由 Medusa 生成调整单，再推 OFBiz 冲销。
+
+## 3. 字段映射
+
+| 概念 | OFBiz | Medusa | 说明 |
+|---|---|---|---|
+| 商品 ID | `Product.productId` | `product.metadata.ofbiz_product_id` | Medusa 侧不重编 SKU |
+| 商品名称 | `Product.productName` | `product.title` | 渠道标题可覆盖展示 |
+| 计量单位 | `Product.quantityUomId` | `variant.metadata.uom_id` | `WT_kg` / `LEN_m` / `UOM_PIECE` |
+| 仓库 | `Facility.facilityId` | `stock_location.metadata.ofbiz_facility_id` | 一仓对一 location |
+| 在手数量 | `InventoryItem.quantityOnHandTotal` | `inventory_level.stocked_quantity` | 只读快照 |
+| 可承诺量 | `InventoryItem.availableToPromiseTotal` | `inventory_level.available_quantity` | 契约字段 `availableToPromise` |
+| 基础价 | `ProductPrice.price` | `price_list` 金额 | 字符串十进制 |
+| 锁价 | `CarpaiPriceLock` | `metadata.price_lock_id` | 报价阶段使用 |
+| 订单 ID | `OrderHeader.orderId` | `order.metadata.ofbiz_order_id` | 回写 |
+| 渠道订单 ID | `OrderHeader.externalId` | `order.id` | 幂等键 |
+| 订单行 | `OrderItem.orderItemSeqId` | `line_item.id` | 按行号映射 |
+| 客户 | `Party.partyId` | `customer.metadata.party_id` | 邮箱去重 |
+| 库存事务 | `InventoryItemDetail` | 不落库 | Medusa 只保存快照 |
+| 结算单 | `Invoice.invoiceId` | `settlement_statement.id` | 回执关联 |
+| 店铺 | `ProductStore` / `Facility` | `sales_channel` + `store_profile` | A 模式归属 |
+
+## 4. 禁止事项
+
+1. 两侧同时写同一字段（如库存数量、基础价）；
+2. Medusa 直连 OFBiz 数据库；
+3. 在契约之外自定义字段名（如 `sku`、`goods_id`）；
+4. 用数据库时间戳做同步游标（统一用 `version` + `asOf`）。
