@@ -238,11 +238,12 @@ D:\studying\Carpfamily\
 | Node | `22.23.5`，免安装于 `tools\node-v22.23.5-win-x64` |
 | Medusa | `2.23.1`，`medusa\apps\backend`，PG 库 `medusa_cn`，`/health` 200 |
 | Redis | Memurai `4.1.2`（协议 7.2.5），旧 Redis 3.0 已停止并禁用 |
-| 自定义模块 | `store-profile`、`settlement`；表 `store_profile`、`order_store_split`、`settlement_statement` 已建 |
+| 自定义模块 | `store-profile`、`settlement`、`ofbiz-adapter`；表 `store_profile`、`order_store_split`、`settlement_statement`、`ofbiz_order_status_event` 已建 |
 | M1 自定义实体 | `CarpaiCalibrationRecord`、`CarpaiWeightInspection`（`calibration_result` / `inspection_result` 已改名为非保留字并重建表）、`CarpaiProcessingYield`、`CarpaiPriceLock` |
 | M2 端到端样例 | 纸箱 `CTN-001`、线缆 `CBL-001`、传感器 `SEN-001`、钢材 `STL-001`：报价→订单→工单→库存→成本全部跑通；钢材走工艺路线 `M2-ROUTING-STL-001`（开平剪切/打包），用 `createProductionRun` + `createProductionRunTaskCosts` 生成工时成本；`gradlew "ofbiz --test component=carpai-erp --test case=m2QuoteToCost"` 4 passed（用例结束回滚，不落库） |
 | M2 工艺路线数据 | `CostComponentCalc M2-LABOR-RATE`（28 元/千秒，`perMilliSecond=1000000`）、`WorkEffort ROUTING` + 2 个 `ROU_TASK`、`WorkEffortGoodStandard ROU_PROD_TEMPLATE`、`WorkEffortAssoc ROUTING_COMPONENT`、2 条 `WorkEffortCostCalc` |
 | OFBiz 框架补丁 | `framework/entity/.../jdbc/DatabaseUtil.java`：主键元数据查询改用数据库物理表名（小写），修复 PostgreSQL 下 `IS NOT a primary key` 误报；启动日志 `Reviewed 1664 primary key fields`、0 告警。升级 trunk 时需复核该补丁 |
+| 契约落地（2026-11-28） | 契约 v0.1.0 五个端点已实现：OFBiz `carpai/products|inventory|prices|orders`（JWT + `{code,message,traceId}` 增量信封）；Medusa `ofbiz_adapter` 模块 + `/hooks/ofbiz/order-status`（HMAC + `eventId` 幂等）。curl 验收 201/200/409/404、Node 冒烟 `10021` 均通过；另对 `framework/rest-api` 追加 `carpai` apiGroup 权限与信封字段，升级 trunk 时需复核 |
 
 ## 12. 下一步
 
@@ -250,4 +251,4 @@ D:\studying\Carpfamily\
 2. **M1（已完成 2026-11-28）**：四业态商品/单位/仓库/批次字段清单与模型已落地（`502` 行种子数据，含工艺路线）；
 3. **M2（已完成 2026-11-28）**：四业态报价→订单→工单→库存→成本样例全部跑通；钢材含工艺路线与工时成本，其余三业态待补工艺路线；
 4. **M3 前置**：引入 Medusa B2B Starter，补报价/审批/账期；
-5. **M4 前置**：定义商品/库存/价格/订单四组接口契约。
+5. **M4 前置（已完成 2026-11-28）**：商品/库存/价格/订单四组接口契约已定义并落地（5 端点，见 `contracts/openapi/sof-erp-commerce.yaml` 与 `docs/specs/ofbiz-medusa-contract/`）。
