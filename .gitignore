@@ -42,9 +42,15 @@ desktop.ini
 .*.swo
 *.patch
 node_modules/
+/.env
+/.env.local
 /docs/asciidoc/images/
 
 # SOFBiz local-only artifacts (never commit)
 /.carpai/
 /framework/entity/lib/
 /ofbiz-run.log
+/plugins/carpai-erp-bridge/config/carpai-bridge.properties
+/runtime/audit/
+/runtime/*.ps1
+*.tsbuildinfo
