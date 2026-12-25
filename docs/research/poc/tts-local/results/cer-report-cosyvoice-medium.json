@@ -1,0 +1,198 @@
+{
+  "generatedAt": "2026-12-25 19:54:44",
+  "asr": {
+    "engine": "faster-whisper",
+    "model": "medium",
+    "device": "cpu",
+    "computeType": "int8"
+  },
+  "normalization": "NFKC + lower + 去标点空白 + 中文数字读法转阿拉伯数字",
+  "fileCount": 20,
+  "cer": {
+    "mean": 0.0497,
+    "min": 0.0,
+    "max": 0.1389,
+    "thresholdTarget": 0.03,
+    "note": "均值为工程基线；需人工区分 TTS 读错与 ASR 听错，建议 medium 复跑+人工听辨。"
+  },
+  "anchorRecall": {
+    "CTN-001": {
+      "hitFiles": 2,
+      "totalFiles": 20,
+      "fileRecall": 0.1
+    },
+    "STL-001": {
+      "hitFiles": 2,
+      "totalFiles": 20,
+      "fileRecall": 0.1
+    },
+    "CBL-001": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "LIVE9001": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "2.35": {
+      "hitFiles": 2,
+      "totalFiles": 20,
+      "fileRecall": 0.1
+    },
+    "3.95": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "58": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "1000": {
+      "hitFiles": 2,
+      "totalFiles": 20,
+      "fileRecall": 0.1
+    },
+    "5000": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "200": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "48": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    }
+  },
+  "csv": "results/cer-results-cosyvoice-medium.csv",
+  "perFile": [
+    {
+      "id": "01",
+      "cer": 0.0909,
+      "editDistance": 4,
+      "hypRaw": "欢迎来到 CarPlay AI 工业品直播厅。我是虚拟主播小C。今天给大家带来纸箱、钢材和电缆三长专场讲解。"
+    },
+    {
+      "id": "02",
+      "cer": 0.0333,
+      "editDistance": 1,
+      "hypRaw": "第一款 CTN-001 对口挽楞纸箱,标准 RSC 箱型、A楞、B楞都可以选。"
+    },
+    {
+      "id": "03",
+      "cer": 0.0263,
+      "editDistance": 1,
+      "hypRaw": "这款纸箱今天直播间的单价是 2.35 元一个,库存配额 1000 件,小黄车 1 号另接,直接拍。"
+    },
+    {
+      "id": "04",
+      "cer": 0.1,
+      "editDistance": 4,
+      "hypRaw": "批量1000个企,可以享受直播间专项价。需要定制、冷行和印刷的老板,可以在下单备注里说明。"
+    },
+    {
+      "id": "05",
+      "cer": 0.1389,
+      "editDistance": 5,
+      "hypRaw": "接下来是 STL-001 热闸当板,排号 PO235B,厚度从 2 毫米到 12 毫米都有现货。"
+    },
+    {
+      "id": "06",
+      "cer": 0.0606,
+      "editDistance": 2,
+      "hypRaw": "杀钢材质﹑质保书随货同行﹑礼计报价每公斤 3.95 元﹑批量下单﹑还可以申请锁价。"
+    },
+    {
+      "id": "07",
+      "cer": 0.0833,
+      "editDistance": 3,
+      "hypRaw": "当天下午 3 点前确认的订单,以及 48 小时内安排出库,具体物流时效以公单确认为准。"
+    },
+    {
+      "id": "08",
+      "cer": 0.0256,
+      "editDistance": 1,
+      "hypRaw": "第三款 CBL-001 国标铜星电力电缆按米计价,每米58元。小黄车三号链接可以直接咨询。"
+    },
+    {
+      "id": "09",
+      "cer": 0.0,
+      "editDistance": 0,
+      "hypRaw": "现在,给大家发一波直播间专属优惠券。券码LIVE9001,满5000元减200元。"
+    },
+    {
+      "id": "10",
+      "cer": 0.0,
+      "editDistance": 0,
+      "hypRaw": "这张券限量发放,有效期120分钟。点击屏幕下方的券包就能领取,下单自动抵扣。"
+    },
+    {
+      "id": "11",
+      "cer": 0.0278,
+      "editDistance": 1,
+      "hypRaw": "有老板问,CTN-001最少启订量是多少?这里统一回复一下,标准箱单个就可以下单。"
+    },
+    {
+      "id": "12",
+      "cer": 0.0588,
+      "editDistance": 2,
+      "hypRaw": "订制纸箱支持印刷 Logo 起定量和交货周期,请联系客服或在商品页提交询价。"
+    },
+    {
+      "id": "13",
+      "cer": 0.0,
+      "editDistance": 0,
+      "hypRaw": "STL-001 钢板的重量按理论计重,价格会随钢价波动。直播间报价,以当天下单锁价为准。"
+    },
+    {
+      "id": "14",
+      "cer": 0.1212,
+      "editDistance": 4,
+      "hypRaw": "电缆型号齐全、VVE、YJV都有。工程批量订单可以提供检测报告和合格证。"
+    },
+    {
+      "id": "15",
+      "cer": 0.0,
+      "editDistance": 0,
+      "hypRaw": "点击右下角小黄车﹑1号链接纸箱﹑2号链接钢板﹑3号链接电缆。点击商品卡,可以看详情。"
+    },
+    {
+      "id": "16",
+      "cer": 0.0323,
+      "editDistance": 1,
+      "hypRaw": "喜欢本场直播的老板可以点个关注,后续还有插车、货架和输送线专场预告。"
+    },
+    {
+      "id": "17",
+      "cer": 0.0,
+      "editDistance": 0,
+      "hypRaw": "本场直播由 AI 虚拟主播提供讲解,商品价格、库存和优惠信息,以小黄车与结算页为准。"
+    },
+    {
+      "id": "18",
+      "cer": 0.0811,
+      "editDistance": 3,
+      "hypRaw": "如需开具遵执税征用发票,请在下单时填写完整的开票资料,客服会在一个工作日内核对。"
+    },
+    {
+      "id": "19",
+      "cer": 0.0882,
+      "editDistance": 3,
+      "hypRaw": "售后方面,钢材材质意义,请在收货期天内提出。纸箱印刷质量问题,支持补印或退款。"
+    },
+    {
+      "id": "20",
+      "cer": 0.0256,
+      "editDistance": 1,
+      "hypRaw": "感谢大家的陪伴,本场直播回放会在直播间保留。优惠券和销和订单进度可以在个人中心查看。"
+    }
+  ]
+}

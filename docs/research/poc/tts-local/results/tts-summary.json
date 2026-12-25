@@ -1,0 +1,41 @@
+{
+  "generated_at": "2026-12-25 11:05:31",
+  "machine": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count_logical": 16
+  },
+  "engine": {
+    "name": "piper-tts",
+    "version": "1.9.2",
+    "onnxruntime": "1.32.0",
+    "model": "zh_CN-huayan-medium.onnx",
+    "model_size_bytes": 63201294,
+    "voice_config": "zh_CN-huayan-medium.onnx.json",
+    "model_load_ms": 1040.8,
+    "warmup_ms": 106.7
+  },
+  "corpus": {
+    "file": "corpus/carton-corpus.tsv",
+    "lines": 20
+  },
+  "runs": 1,
+  "metrics": {
+    "synth_ms_p50": 494.2,
+    "synth_ms_p95": 556.9,
+    "first_chunk_ms_p50": 494.15,
+    "first_chunk_ms_p95": 556.89,
+    "rtf_p50": 0.07,
+    "rtf_p95": 0.07,
+    "audio_sec_total": 151.92,
+    "audio_sec_avg": 7.6,
+    "count": 20
+  },
+  "acceptance_reference": {
+    "first_audio_p50_ms_target": 800,
+    "first_audio_p95_ms_target": 1500,
+    "note": "本 PoC 为本地 CPU 整句离线合成；first_chunk 为流式迭代器首个音频块时间，不等同生产链路首音延迟（含网络/排队）。CER/MOS 需另做听辨与 ASR 评测。"
+  },
+  "csv": "results/tts-results.csv"
+}

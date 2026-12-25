@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-12-25 19:50:27",
+  "model": "zh_CN-huayan-medium.onnx",
+  "corpusLines": 20,
+  "method": {
+    "wholeLazyFirstChunkMs": "直接迭代整句 synthesize 生成器的首个 AudioChunk（Piper 句级流式，中文长句≈整块）",
+    "clauseFirstAudioMs": "按中文意群标点分句后，仅合成并取第一意群首块，模拟生产分句优先播报的首音"
+  },
+  "metrics": {
+    "whole_first_p50": 335.4,
+    "whole_first_p95": 416.6,
+    "clause_first_p50": 135.1,
+    "clause_first_p95": 200.4,
+    "gain_p50_ms": 180.3,
+    "first_clause_chars_avg": 16.2
+  },
+  "threshold": {
+    "first_audio_p50_ms": 800,
+    "first_audio_p95_ms": 1500
+  },
+  "csv": "results/stream-latency.csv",
+  "note": "本机 CPU、单路、已 warmup；未含浏览器/网络与音频缓冲。端到端首音还需在 /api/live/tts 链路上用浏览器 Performance/音频 currentTime 埋点复测。"
+}

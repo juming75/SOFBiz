@@ -1,0 +1,16 @@
+{
+  "generatedAt": "2026-12-25 12:52:52",
+  "engine": "CosyVoice2-0.5B",
+  "device": "cpu",
+  "sampleRate": 24000,
+  "corpusLines": 20,
+  "promptWav": "vendor/CosyVoice/asset/zero_shot_prompt.wav",
+  "metrics": {
+    "synth_p50_ms": 63030.4,
+    "synth_p95_ms": 76519.4,
+    "rtf_p50": 6.796,
+    "audio_total_sec": 191.68
+  },
+  "cerNext": "python eval_cer.py --samples samples/cosyvoice --model small",
+  "csv": "results/cosyvoice-results.csv"
+}

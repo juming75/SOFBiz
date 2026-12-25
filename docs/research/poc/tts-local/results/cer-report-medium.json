@@ -1,0 +1,198 @@
+{
+  "generatedAt": "2026-12-25 12:05:07",
+  "asr": {
+    "engine": "faster-whisper",
+    "model": "medium",
+    "device": "cpu",
+    "computeType": "int8"
+  },
+  "normalization": "NFKC + lower + 去标点空白 + 中文数字读法转阿拉伯数字",
+  "fileCount": 20,
+  "cer": {
+    "mean": 0.2091,
+    "min": 0.0278,
+    "max": 0.4706,
+    "thresholdTarget": 0.03,
+    "note": "均值为工程基线；需人工区分 TTS 读错与 ASR 听错，建议 medium 复跑+人工听辨。"
+  },
+  "anchorRecall": {
+    "CTN-001": {
+      "hitFiles": 0,
+      "totalFiles": 20,
+      "fileRecall": 0.0
+    },
+    "STL-001": {
+      "hitFiles": 0,
+      "totalFiles": 20,
+      "fileRecall": 0.0
+    },
+    "CBL-001": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "LIVE9001": {
+      "hitFiles": 0,
+      "totalFiles": 20,
+      "fileRecall": 0.0
+    },
+    "2.35": {
+      "hitFiles": 2,
+      "totalFiles": 20,
+      "fileRecall": 0.1
+    },
+    "3.95": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "58": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "1000": {
+      "hitFiles": 3,
+      "totalFiles": 20,
+      "fileRecall": 0.15
+    },
+    "5000": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "200": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "48": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    }
+  },
+  "csv": "results/cer-results-medium.csv",
+  "perFile": [
+    {
+      "id": "01",
+      "cer": 0.2955,
+      "editDistance": 13,
+      "hypRaw": "欢迎来到嘎贝艾翁业品直播厅。我是悉尼主,播小四今天,给大家带来只像钢材和电缆三厂专场讲解。"
+    },
+    {
+      "id": "02",
+      "cer": 0.3,
+      "editDistance": 9,
+      "hypRaw": "第一款丝,DN-001对口瓦楞指向标准LOS,相形A楞、B楞都可以选。"
+    },
+    {
+      "id": "03",
+      "cer": 0.1053,
+      "editDistance": 4,
+      "hypRaw": "这款直向今天直播间得蛋,价是 2.35 元一个库存配额 1000 件小黄车 1 号链接直接拍。"
+    },
+    {
+      "id": "04",
+      "cer": 0.325,
+      "editDistance": 13,
+      "hypRaw": "T量1000格起,可以向受值,拨件专享家需要定制楞形和印刷的老板,可以再下蛋被助理说明。"
+    },
+    {
+      "id": "05",
+      "cer": 0.1944,
+      "editDistance": 7,
+      "hypRaw": "接下来,是IDR-001热、杂钢板排号国,235B后,度从2毫米到12毫米都有现货。"
+    },
+    {
+      "id": "06",
+      "cer": 0.2727,
+      "editDistance": 9,
+      "hypRaw": "杀钢材 织织宝束随货 同行李姬报价 每公斤 3.95 元 批量 下单 还可以申请所加。"
+    },
+    {
+      "id": "07",
+      "cer": 0.0833,
+      "editDistance": 3,
+      "hypRaw": "当天﹐下午﹐3点前确认的定,单预计48小时内安排出库具体物,留时效以公单确认为准。"
+    },
+    {
+      "id": "08",
+      "cer": 0.2308,
+      "editDistance": 9,
+      "hypRaw": "第三款 CBL-001 国标同心电力电缆案密机价每米 58 元小黄车三号链借刻意直接自询。"
+    },
+    {
+      "id": "09",
+      "cer": 0.2432,
+      "editDistance": 9,
+      "hypRaw": "现在给大家发一波直播件专属优惠券圈圈﹑马内九千﹑一蚂五千元减二百元。"
+    },
+    {
+      "id": "10",
+      "cer": 0.1176,
+      "editDistance": 4,
+      "hypRaw": "这帐权限量发放有效期120分钟点,即屏幕下方的圈包就能领取下单,自动抵扣。"
+    },
+    {
+      "id": "11",
+      "cer": 0.2222,
+      "editDistance": 8,
+      "hypRaw": "用老板文斯迪安-001最少起定量时多少这里统一回复一下,标准相单个就可以下单。"
+    },
+    {
+      "id": "12",
+      "cer": 0.3824,
+      "editDistance": 13,
+      "hypRaw": "订知只想支持因衰落旗定量和叫货周期,请联系客服或在商品页提交询价。"
+    },
+    {
+      "id": "13",
+      "cer": 0.2632,
+      "editDistance": 10,
+      "hypRaw": "IDL-001 钢板的重量按理论,集中价格会随钢架波动直播件包加以当天下单所加为准。"
+    },
+    {
+      "id": "14",
+      "cer": 0.1818,
+      "editDistance": 6,
+      "hypRaw": "电缆型号齐全,Birgway都有工程批量订单,可以提供检测报告和合格证。"
+    },
+    {
+      "id": "15",
+      "cer": 0.0833,
+      "editDistance": 3,
+      "hypRaw": "点击右下角小黄车1号链,借纸箱2号链接钢板3号链接电缆点击,上屏卡可以看详情。"
+    },
+    {
+      "id": "16",
+      "cer": 0.0968,
+      "editDistance": 3,
+      "hypRaw": "喜欢本场直播的老板,可以点个关注后续,还有插车、货架和竖松线专场预告。"
+    },
+    {
+      "id": "17",
+      "cer": 0.0278,
+      "editDistance": 1,
+      "hypRaw": "本场直播由 AI虚拟,主播提供讲解商品价格库存和优惠信息以小黄车与结算页为证。"
+    },
+    {
+      "id": "18",
+      "cer": 0.0811,
+      "editDistance": 3,
+      "hypRaw": "如需开剧、增值、税赚,用发票请在下诞时填写完整的开,票资料客服会在一个工作日内核对。"
+    },
+    {
+      "id": "19",
+      "cer": 0.4706,
+      "editDistance": 16,
+      "hypRaw": "售后方面 钢材材制一亿 请在售货器 天内提出指向樱刷质量问题支持补因或退款。"
+    },
+    {
+      "id": "20",
+      "cer": 0.2051,
+      "editDistance": 8,
+      "hypRaw": "感谢大家的陪伴,本场直播回方会在职。郭剑保留优惠圈和销和订单,进度刻意在个人中心查看。"
+    }
+  ]
+}

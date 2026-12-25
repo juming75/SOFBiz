@@ -1,0 +1,21 @@
+﻿id,run,engine,voice,chars,wav_relpath,sample_rate,channels,audio_sec,synth_ms,first_chunk_ms,rtf,wav_bytes,date
+01,1,piper-tts,zh_CN-huayan-medium,50,samples/piper/01.wav,22050,1,8.452,494.8,494.8,0.059,372780,2026-12-25 11:05:31
+02,1,piper-tts,zh_CN-huayan-medium,41,samples/piper/02.wav,22050,1,6.42,391.0,390.9,0.061,283180,2026-12-25 11:05:31
+03,1,piper-tts,zh_CN-huayan-medium,46,samples/piper/03.wav,22050,1,7.454,493.6,493.5,0.066,328748,2026-12-25 11:05:31
+04,1,piper-tts,zh_CN-huayan-medium,45,samples/piper/04.wav,22050,1,8.22,520.0,520.0,0.063,362540,2026-12-25 11:05:31
+05,1,piper-tts,zh_CN-huayan-medium,47,samples/piper/05.wav,22050,1,8.208,503.7,503.7,0.061,362028,2026-12-25 11:05:31
+06,1,piper-tts,zh_CN-huayan-medium,40,samples/piper/06.wav,22050,1,7.477,474.7,474.6,0.063,329772,2026-12-25 11:05:31
+07,1,piper-tts,zh_CN-huayan-medium,43,samples/piper/07.wav,22050,1,8.464,548.8,548.8,0.065,373292,2026-12-25 11:05:31
+08,1,piper-tts,zh_CN-huayan-medium,48,samples/piper/08.wav,22050,1,8.348,549.9,549.9,0.066,368172,2026-12-25 11:05:31
+09,1,piper-tts,zh_CN-huayan-medium,45,samples/piper/09.wav,22050,1,6.536,455.2,455.2,0.07,288300,2026-12-25 11:05:31
+10,1,piper-tts,zh_CN-huayan-medium,40,samples/piper/10.wav,22050,1,7.442,479.0,478.9,0.064,328236,2026-12-25 11:05:31
+11,1,piper-tts,zh_CN-huayan-medium,42,samples/piper/11.wav,22050,1,7.059,470.0,469.9,0.067,311340,2026-12-25 11:05:31
+12,1,piper-tts,zh_CN-huayan-medium,37,samples/piper/12.wav,22050,1,6.978,456.8,456.8,0.065,307756,2026-12-25 11:05:31
+13,1,piper-tts,zh_CN-huayan-medium,43,samples/piper/13.wav,22050,1,8.359,535.8,535.8,0.064,368684,2026-12-25 11:05:31
+14,1,piper-tts,zh_CN-huayan-medium,39,samples/piper/14.wav,22050,1,6.2,412.2,412.2,0.066,273452,2026-12-25 11:05:31
+15,1,piper-tts,zh_CN-huayan-medium,41,samples/piper/15.wav,22050,1,7.616,502.6,502.6,0.066,335916,2026-12-25 11:05:31
+16,1,piper-tts,zh_CN-huayan-medium,34,samples/piper/16.wav,22050,1,6.757,457.1,457.1,0.068,298028,2026-12-25 11:05:31
+17,1,piper-tts,zh_CN-huayan-medium,41,samples/piper/17.wav,22050,1,7.419,486.6,486.6,0.066,327212,2026-12-25 11:05:31
+18,1,piper-tts,zh_CN-huayan-medium,40,samples/piper/18.wav,22050,1,7.964,556.2,556.2,0.07,351276,2026-12-25 11:05:31
+19,1,piper-tts,zh_CN-huayan-medium,39,samples/piper/19.wav,22050,1,8.046,509.8,509.8,0.063,354860,2026-12-25 11:05:31
+20,1,piper-tts,zh_CN-huayan-medium,42,samples/piper/20.wav,22050,1,8.499,570.1,570.0,0.067,374828,2026-12-25 11:05:31

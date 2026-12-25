@@ -1,0 +1,9 @@
+# 大体积模型不入库，按 README 第 4.2 节下载（约 60MB）
+models/
+# Python 缓存
+__pycache__/
+*.pyc
+.venv/
+.venv-cv2/
+# CosyVoice2 独立仓 + 数 GB 模型（scripts/setup_cosyvoice_cpu.sh 重建）
+vendor/

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SOFBiz 直播 TTS 本地开源 PoC · Piper zh_CN-huayan-medium</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Microsoft YaHei", system-ui, sans-serif; background:#0f1218; color:#e8ebf0; line-height:1.7; }
+  header { padding:28px 24px 18px; background:linear-gradient(135deg,#172033,#10131b); border-bottom:1px solid #232a38; }
+  h1 { margin:0 0 6px; font-size:20px; }
+  .sub { color:#9aa6b8; font-size:13px; }
+  main { max-width:920px; margin:0 auto; padding:20px 16px 60px; }
+  .block h2 { font-size:15px; color:#8ab4ff; margin:26px 0 12px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px 18px; background:#151a24; border:1px solid #232a38; padding:14px 18px; border-radius:10px; font-size:13px; }
+  .stats ul { margin:0; padding-left:18px; }
+  .card { background:#151a24; border:1px solid #232a38; border-radius:10px; padding:12px 16px; margin:10px 0; }
+  figcaption { display:flex; gap:10px; align-items:baseline; font-size:14px; margin-bottom:8px; }
+  .cid { flex:0 0 auto; font-weight:700; color:#f0b45a; font-variant-numeric:tabular-nums; }
+  .ctext { color:#d7ddea; }
+  audio { width:100%; height:38px; }
+  .meta { margin:6px 0 0; font-size:11px; color:#7e8a9c; }
+  footer { color:#697589; font-size:12px; text-align:center; padding:20px; }
+  .note { background:#1d1a12; border:1px solid #3d3320; color:#d8c79a; border-radius:10px; padding:10px 16px; font-size:12.5px; margin:16px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SOFBiz 直播第二形态 · 本地 TTS PoC 试听页</h1>
+  <div class="sub">引擎 piper-tts 1.9.2 · 模型 zh_CN-huayan-medium.onnx（60.3 MB）· onnxruntime 1.32.0 · 生成时间 2026-12-25 11:05:31</div>
+</header>
+<main>
+  <div class="note">本页为离线 PoC 产物：20 条工业品直播语料全部由本机 CPU 合成，未调用任何云 API。当前 Piper 离线接口按整句产出音频块，first_chunk 指标近似整句合成延迟；生产链路的"首音延迟"需在服务层分句/流式化后另行测量。CER 与 MOS 主观评测见 README「限制与下一步」。</div>
+  <section class="block">
+    <h2>基准汇总（预热后，本机 CPU）</h2>
+    <div class="stats"><ul><li><b>synth_ms_p50</b>: 494.2</li><li><b>synth_ms_p95</b>: 556.9</li><li><b>first_chunk_ms_p50</b>: 494.15</li><li><b>first_chunk_ms_p95</b>: 556.89</li><li><b>rtf_p50</b>: 0.07</li><li><b>rtf_p95</b>: 0.07</li><li><b>audio_sec_total</b>: 151.92</li><li><b>audio_sec_avg</b>: 7.6</li><li><b>count</b>: 20</li></ul></div>
+  </section>
+  <section class="block">
+    <h2>Piper 中文语料样本（20 条）</h2>
+    
+    <figure class="card">
+      <figcaption><span class="cid">01</span><span class="ctext">欢迎来到 CarpAI 工业品直播厅，我是虚拟主播小C，今天给大家带来纸箱、钢材和电缆三场专场讲解。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/01.wav"></audio>
+      <p class="meta">音频 8.452s · 合成 495ms · RTF 0.059</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">02</span><span class="ctext">第一款，CTN-001 对口瓦楞纸箱，标准 RSC 箱型，A 楞 B 楞都可以选。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/02.wav"></audio>
+      <p class="meta">音频 6.42s · 合成 391ms · RTF 0.061</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">03</span><span class="ctext">这款纸箱今天直播间的单价是 2.35 元一个，库存配额 1000 件，小黄车一号链接直接拍。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/03.wav"></audio>
+      <p class="meta">音频 7.454s · 合成 494ms · RTF 0.066</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">04</span><span class="ctext">批量 1000 个起可以享受直播间专享价，需要定制楞型和印刷的老板，可以在下单备注里说明。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/04.wav"></audio>
+      <p class="meta">音频 8.22s · 合成 520ms · RTF 0.063</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">05</span><span class="ctext">接下来是 STL-001 热轧钢板，牌号 Q235B，厚度从 2 毫米到 12 毫米都有现货。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/05.wav"></audio>
+      <p class="meta">音频 8.208s · 合成 504ms · RTF 0.061</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">06</span><span class="ctext">沙钢材质，质保书随货同行，理计报价每公斤 3.95 元，批量下单还可以申请锁价。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/06.wav"></audio>
+      <p class="meta">音频 7.477s · 合成 475ms · RTF 0.063</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">07</span><span class="ctext">当天下午 3 点前确认的订单，预计 48 小时内安排出库，具体物流时效以工单确认为准。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/07.wav"></audio>
+      <p class="meta">音频 8.464s · 合成 549ms · RTF 0.065</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">08</span><span class="ctext">第三款，CBL-001 国标铜芯电力电缆，按米计价，每米 58 元，小黄车三号链接可以直接咨询。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/08.wav"></audio>
+      <p class="meta">音频 8.348s · 合成 550ms · RTF 0.066</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">09</span><span class="ctext">现在给大家发一波直播间专属优惠券，券码 LIVE9001，满 5000 元减 200 元。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/09.wav"></audio>
+      <p class="meta">音频 6.536s · 合成 455ms · RTF 0.07</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">10</span><span class="ctext">这张券限量发放，有效期 120 分钟，点击屏幕下方的券包就能领取，下单自动抵扣。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/10.wav"></audio>
+      <p class="meta">音频 7.442s · 合成 479ms · RTF 0.064</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">11</span><span class="ctext">有老板问 CTN-001 最少起订量是多少，这里统一回复一下：标准箱单个就可以下单。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/11.wav"></audio>
+      <p class="meta">音频 7.059s · 合成 470ms · RTF 0.067</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">12</span><span class="ctext">定制纸箱支持印刷 logo，起订量和交货周期请联系客服或在商品页提交询价。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/12.wav"></audio>
+      <p class="meta">音频 6.978s · 合成 457ms · RTF 0.065</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">13</span><span class="ctext">STL-001 钢板的重量按理论计重，价格会随钢价波动，直播间报价以当天下单锁价为准。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/13.wav"></audio>
+      <p class="meta">音频 8.359s · 合成 536ms · RTF 0.064</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">14</span><span class="ctext">电缆型号齐全，BV、YJV、VV 都有，工程批量订单可以提供检测报告和合格证。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/14.wav"></audio>
+      <p class="meta">音频 6.2s · 合成 412ms · RTF 0.066</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">15</span><span class="ctext">点击右下角小黄车，一号链接纸箱，二号链接钢板，三号链接电缆，点击商品卡可以看详情。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/15.wav"></audio>
+      <p class="meta">音频 7.616s · 合成 503ms · RTF 0.066</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">16</span><span class="ctext">喜欢本场直播的老板可以点个关注，后续还有叉车、货架和输送线专场预告。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/16.wav"></audio>
+      <p class="meta">音频 6.757s · 合成 457ms · RTF 0.068</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">17</span><span class="ctext">本场直播由 AI 虚拟主播提供讲解，商品价格、库存和优惠信息以小黄车与结算页为准。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/17.wav"></audio>
+      <p class="meta">音频 7.419s · 合成 487ms · RTF 0.066</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">18</span><span class="ctext">如需开具增值税专用发票，请在下单时填写完整的开票资料，客服会在一个工作日内核对。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/18.wav"></audio>
+      <p class="meta">音频 7.964s · 合成 556ms · RTF 0.07</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">19</span><span class="ctext">售后方面，钢材材质异议请在收货 7 天内提出，纸箱印刷质量问题支持补印或退款。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/19.wav"></audio>
+      <p class="meta">音频 8.046s · 合成 510ms · RTF 0.063</p>
+    </figure>
+    <figure class="card">
+      <figcaption><span class="cid">20</span><span class="ctext">感谢大家的陪伴，本场直播回放会在直播间保留，优惠券核销和订单进度可以在个人中心查看。</span></figcaption>
+      <audio controls preload="none" src="../samples/piper/20.wav"></audio>
+      <p class="meta">音频 8.499s · 合成 570ms · RTF 0.067</p>
+    </figure>
+  </section>
+  
+  <section class="block">
+    <h2>兜底对照：Windows SAPI Huihui（系统自带，非开源）</h2>
+    <figure class="card">
+      <figcaption><span class="cid">SAPI</span><span class="ctext">欢迎来到 CarpAI 工业品直播厅。CTN-001 对口瓦楞纸箱，直播间单价 2.35 元一个；现在可领券码 LIVE9001，满 5000 元减 200 元。</span></figcaption>
+      <audio controls preload="none" src="../samples/sapi/sapi-huihui-demo.wav"></audio>
+      <p class="meta">Microsoft Huihui Desktop · zh-CN · 零下载系统语音，仅作离线兜底对照</p>
+    </figure>
+  </section>
+</main>
+<footer>SOFBiz Live Commerce · T25 TR-25.3 本地开源 TTS PoC · 2026-12-25</footer>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "generatedAt": "2026-12-25 19:50:41",
+  "baseUrl": "http://127.0.0.1:8132/tts",
+  "label": "fastapi",
+  "corpusLines": 20,
+  "method": {
+    "firstClauseE2eMs": "GET /tts?text=<第一意群>&use_cache=false 从发出请求到收到完整 WAV 的耗时（浏览器可开始播放时刻）",
+    "wholeE2eMs": "同上，但 text=整句，作整句口径对照",
+    "cacheHitE2eMs": "首意群 use_cache=true 的往返（模拟重播/预取命中）"
+  },
+  "metrics": {
+    "first_clause_p50_ms": 146.2,
+    "first_clause_p95_ms": 193.0,
+    "whole_p50_ms": 353.3,
+    "whole_p95_ms": 412.9,
+    "cache_hit_p50_ms": 2.5,
+    "gain_p50_ms": 184.4,
+    "first_clause_chars_avg": 16.2,
+    "first_clause_audio_avg_sec": 2.93
+  },
+  "threshold": {
+    "first_audio_p50_ms": 800,
+    "first_audio_p95_ms": 1500
+  },
+  "csv": "results/e2e-tts-fastapi.csv",
+  "note": "含 HTTP/序列化/传输；不含浏览器解码、AudioContext 启动与设备缓冲，故是首音下界、偏乐观但已跨进程。"
+}

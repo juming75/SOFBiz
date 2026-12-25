@@ -1,0 +1,198 @@
+{
+  "generatedAt": "2026-12-25 11:54:02",
+  "asr": {
+    "engine": "faster-whisper",
+    "model": "small",
+    "device": "cpu",
+    "computeType": "int8"
+  },
+  "normalization": "NFKC + lower + 去标点空白 + 中文数字读法转阿拉伯数字",
+  "fileCount": 20,
+  "cer": {
+    "mean": 0.253,
+    "min": 0.0811,
+    "max": 0.5294,
+    "thresholdTarget": 0.03,
+    "note": "均值为工程基线；需人工区分 TTS 读错与 ASR 听错，建议 medium 复跑+人工听辨。"
+  },
+  "anchorRecall": {
+    "CTN-001": {
+      "hitFiles": 0,
+      "totalFiles": 20,
+      "fileRecall": 0.0
+    },
+    "STL-001": {
+      "hitFiles": 0,
+      "totalFiles": 20,
+      "fileRecall": 0.0
+    },
+    "CBL-001": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "LIVE9001": {
+      "hitFiles": 0,
+      "totalFiles": 20,
+      "fileRecall": 0.0
+    },
+    "2.35": {
+      "hitFiles": 2,
+      "totalFiles": 20,
+      "fileRecall": 0.1
+    },
+    "3.95": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "58": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "1000": {
+      "hitFiles": 3,
+      "totalFiles": 20,
+      "fileRecall": 0.15
+    },
+    "5000": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "200": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    },
+    "48": {
+      "hitFiles": 1,
+      "totalFiles": 20,
+      "fileRecall": 0.05
+    }
+  },
+  "csv": "results/cer-results.csv",
+  "perFile": [
+    {
+      "id": "01",
+      "cer": 0.3864,
+      "editDistance": 17,
+      "hypRaw": "欢迎来到《咖啡爱红业品直》播听卧师细腻主播小四今天给大家带来只像刚才和电缆三场专场讲解。"
+    },
+    {
+      "id": "02",
+      "cer": 0.4,
+      "editDistance": 12,
+      "hypRaw": "第一款丝,.001对口瓦愣指向标准老实相型A愣、B愣都可以选。"
+    },
+    {
+      "id": "03",
+      "cer": 0.1579,
+      "editDistance": 6,
+      "hypRaw": "这款纸像今天直播见得旦,加是2.35元一个库存配额1000件小黄车1号链接直截拍。"
+    },
+    {
+      "id": "04",
+      "cer": 0.275,
+      "editDistance": 11,
+      "hypRaw": "替量1000隔起﹐可以享受值﹐播件专项家需要定制愣形和印刷的老板﹐可以在下单﹐被助理说明。"
+    },
+    {
+      "id": "05",
+      "cer": 0.1944,
+      "editDistance": 7,
+      "hypRaw": "接下来是ID-001 热炸钢板牌号国，235B 后，度从 2 毫米到 12 毫米都有限货。"
+    },
+    {
+      "id": "06",
+      "cer": 0.303,
+      "editDistance": 10,
+      "hypRaw": "杀钢材质质宝数随货、同行理机报家、美工净3.9、5元、批量、下单还可以申请所加。"
+    },
+    {
+      "id": "07",
+      "cer": 0.1389,
+      "editDistance": 5,
+      "hypRaw": "当天、下午、三点前确认得定, 单预计48小时内安排出库具体物,刘时效以供单确认为准。"
+    },
+    {
+      "id": "08",
+      "cer": 0.3077,
+      "editDistance": 12,
+      "hypRaw": "第三款CBL-001国标、同心电力电缆按密机加密密58元，小黄车3号链，借，刻意直接自寻。"
+    },
+    {
+      "id": "09",
+      "cer": 0.2162,
+      "editDistance": 8,
+      "hypRaw": "现在给大家发一波直播键专属优惠券圈马泪9000、一满5000元减200元。"
+    },
+    {
+      "id": "10",
+      "cer": 0.2353,
+      "editDistance": 8,
+      "hypRaw": "这张全线量发放有效7120分钟点,即凭木下放的圈包就能领取下单,自动抵扣。"
+    },
+    {
+      "id": "11",
+      "cer": 0.25,
+      "editDistance": 9,
+      "hypRaw": "优老板温斯迪恩-001最少启订量时多少这里统一回负一下,标准相单个就可以下单。"
+    },
+    {
+      "id": "12",
+      "cer": 0.4118,
+      "editDistance": 14,
+      "hypRaw": "订知指向支持音衰落起定量和较或周期,请联系客服或在商品一页提交询价。"
+    },
+    {
+      "id": "13",
+      "cer": 0.3158,
+      "editDistance": 12,
+      "hypRaw": "IDL-001 钢板的重量案理论,集中价格会随钢架波动直播键，包家仪,当天下单所加为准。"
+    },
+    {
+      "id": "14",
+      "cer": 0.2121,
+      "editDistance": 7,
+      "hypRaw": "电缆型号齐全，比日局都有工程批量订单，可以提供检测报告和合格证。"
+    },
+    {
+      "id": "15",
+      "cer": 0.1667,
+      "editDistance": 6,
+      "hypRaw": "点击右下角小黄车1号链,戒指箱2号链,戒钢板3号链,戒电缆点击。上评卡可以看详情。"
+    },
+    {
+      "id": "16",
+      "cer": 0.1613,
+      "editDistance": 5,
+      "hypRaw": "喜欢本场直播的老板,可以点个关注后续,还有插车获加和竖松线专场预告。"
+    },
+    {
+      "id": "17",
+      "cer": 0.1111,
+      "editDistance": 4,
+      "hypRaw": "本场直播由AI虚拟,主播提供讲解商品家、格库存和优惠信息以小黄车与结酸业为证。"
+    },
+    {
+      "id": "18",
+      "cer": 0.0811,
+      "editDistance": 3,
+      "hypRaw": "如需开局,增值涉传,用发票请在下单时填写完整的开, 票资料客服会在一个工作日内核对。"
+    },
+    {
+      "id": "19",
+      "cer": 0.5294,
+      "editDistance": 18,
+      "hypRaw": "售后方面刚才才至一亿,请在售货器天内提出指向印刷质量问题,支持补赢或退款。"
+    },
+    {
+      "id": "20",
+      "cer": 0.2051,
+      "editDistance": 8,
+      "hypRaw": "感谢大家的陪伴本场直播回方会再指,郭剑保留优惠券和销和订单,进度刻意在个人中心查看。"
+    }
+  ]
+}

@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>直播 TTS  MOS 盲听 / A-B 评分</title>
+<style>
+  :root { color-scheme: light; --accent:#7c3aed; --line:#e5e7eb; --muted:#6b7280; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; background:#f8f7ff; color:#1f2430; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:14px 22px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  header .meta { color:var(--muted); font-size:12px; }
+  .progress { flex:1; min-width:180px; height:8px; background:#ede9fe; border-radius:99px; overflow:hidden; }
+  .progress > i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
+  main { max-width:920px; margin:0 auto; padding:22px 18px 120px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12.5px; line-height:1.7; }
+  .clip-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .code { font-weight:700; background:#ede9fe; color:#5b21b6; border-radius:8px; padding:2px 10px; font-size:14px; }
+  .cid { color:var(--muted); font-size:12px; }
+  .reftext { font-size:13px; background:#faf9ff; border-left:3px solid #c4b5fd; padding:8px 12px; border-radius:0 8px 8px 0; margin:10px 0; line-height:1.7; }
+  audio { width:100%; max-width:430px; height:38px; }
+  .dims { display:grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-top:12px; }
+  .dim { border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .dim .label { font-size:13px; font-weight:600; margin-bottom:6px; }
+  .stars { display:flex; gap:4px; }
+  .stars button { width:34px; height:30px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; font-size:13px; color:#9ca3af; }
+  .stars button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+  .ab-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:12px 0; }
+  .ab-cell { border:1px solid var(--line); border-radius:12px; padding:14px; text-align:center; }
+  .ab-cell .tag { font-weight:700; font-size:15px; margin-bottom:8px; }
+  .prefs { display:flex; gap:8px; flex-wrap:wrap; }
+  .prefs button { border:1px solid var(--line); background:#fff; border-radius:99px; padding:7px 16px; cursor:pointer; font-size:13px; }
+  .prefs button.on { background:#111827; color:#fff; border-color:#111827; }
+  .actions { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); padding:12px 20px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap; z-index:6; }
+  .btn { border:none; border-radius:10px; padding:10px 20px; font-size:14px; cursor:pointer; }
+  .btn.primary { background:var(--accent); color:#fff; }
+  .btn.ghost { background:#f3f4f6; color:#1f2430; }
+  input[type=text] { border:1px solid var(--line); border-radius:10px; padding:9px 12px; font-size:13px; min-width:200px; }
+  .done-tip { text-align:center; color:#059669; font-weight:600; display:none; }
+  .legend { font-size:12px; color:var(--muted); line-height:1.8; }
+  @media (max-width:640px){ .ab-grid{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>直播 TTS · MOS 盲听 / A-B 评分</h1>
+  <input id="rater" type="text" placeholder="评分人姓名/编号（必填，导出用）" />
+  <div class="progress"><i id="bar"></i></div>
+  <div class="meta" id="counter"></div>
+</header>
+<main>
+  <div class="card">
+    <h2>评分说明</h2>
+    <div class="sub">
+      ① 请佩戴耳机，逐条播放匿名样本，可反复听；<b>不要根据文本先入为主</b>，数字/型号（如 2.35、LIVE9001、Q235B）以实际朗读为准。<br/>
+      ② 三个维度均为 1–5 分：5 优秀 / 4 良好（可接受上线）/ 3 一般（兜底门槛）/ 2 较差 / 1 不可用。<br/>
+      ③ A-B 偏好题中 X、Y 为同一文案的不同合成引擎，左右顺序已随机；请按整体听感选择。<br/>
+      ④ 页面自动暂存本机浏览器，可随时关闭后继续；完成后点底部「导出评分 JSON / CSV」并发送给项目组汇总（目标 ≥5 名评分人）。
+    </div>
+  </div>
+  <div id="list"></div>
+  <p class="done-tip" id="doneTip">全部题目已作答，可导出结果。感谢评分！</p>
+</main>
+<div class="actions">
+  <button class="btn ghost" id="saveBtn">暂存进度</button>
+  <button class="btn primary" id="exportJson">导出评分 JSON</button>
+  <button class="btn ghost" id="exportCsv">导出长表 CSV</button>
+</div>
+
+<script id="mos-data" type="application/json">{"buildSeed": 20261225, "engineKey": {"piper-huayan-medium": "cGlwZXItaHVheWFuLW1lZGl1bQ==", "sapi-huihui": "c2FwaS1odWlodWk=", "cosyvoice2": "Y29zeXZvaWNlMg=="}, "ratingItems": [{"code": "C01", "id": "03", "engine": "piper-huayan-medium", "src": "../samples/piper/03.wav", "text": "这款纸箱今天直播间的单价是 2.35 元一个，库存配额 1000 件，小黄车一号链接直接拍。"}, {"code": "C02", "id": "20", "engine": "cosyvoice2", "src": "../samples/cosyvoice/20.wav", "text": "感谢大家的陪伴，本场直播回放会在直播间保留，优惠券核销和订单进度可以在个人中心查看。"}, {"code": "C03", "id": "15", "engine": "cosyvoice2", "src": "../samples/cosyvoice/15.wav", "text": "点击右下角小黄车，一号链接纸箱，二号链接钢板，三号链接电缆，点击商品卡可以看详情。"}, {"code": "C04", "id": "11", "engine": "cosyvoice2", "src": "../samples/cosyvoice/11.wav", "text": "有老板问 CTN-001 最少起订量是多少，这里统一回复一下：标准箱单个就可以下单。"}, {"code": "C05", "id": "04", "engine": "cosyvoice2", "src": "../samples/cosyvoice/04.wav", "text": "批量 1000 个起可以享受直播间专享价，需要定制楞型和印刷的老板，可以在下单备注里说明。"}, {"code": "C06", "id": "18", "engine": "piper-huayan-medium", "src": "../samples/piper/18.wav", "text": "如需开具增值税专用发票，请在下单时填写完整的开票资料，客服会在一个工作日内核对。"}, {"code": "C07", "id": "02", "engine": "piper-huayan-medium", "src": "../samples/piper/02.wav", "text": "第一款，CTN-001 对口瓦楞纸箱，标准 RSC 箱型，A 楞 B 楞都可以选。"}, {"code": "C08", "id": "19", "engine": "sapi-huihui", "src": "../samples/sapi/19.wav", "text": "售后方面，钢材材质异议请在收货 7 天内提出，纸箱印刷质量问题支持补印或退款。"}, {"code": "C09", "id": "14", "engine": "piper-huayan-medium", "src": "../samples/piper/14.wav", "text": "电缆型号齐全，BV、YJV、VV 都有，工程批量订单可以提供检测报告和合格证。"}, {"code": "C10", "id": "09", "engine": "sapi-huihui", "src": "../samples/sapi/09.wav", "text": "现在给大家发一波直播间专属优惠券，券码 LIVE9001，满 5000 元减 200 元。"}, {"code": "C11", "id": "08", "engine": "piper-huayan-medium", "src": "../samples/piper/08.wav", "text": "第三款，CBL-001 国标铜芯电力电缆，按米计价，每米 58 元，小黄车三号链接可以直接咨询。"}, {"code": "C12", "id": "05", "engine": "sapi-huihui", "src": "../samples/sapi/05.wav", "text": "接下来是 STL-001 热轧钢板，牌号 Q235B，厚度从 2 毫米到 12 毫米都有现货。"}, {"code": "C13", "id": "05", "engine": "piper-huayan-medium", "src": "../samples/piper/05.wav", "text": "接下来是 STL-001 热轧钢板，牌号 Q235B，厚度从 2 毫米到 12 毫米都有现货。"}, {"code": "C14", "id": "10", "engine": "piper-huayan-medium", "src": "../samples/piper/10.wav", "text": "这张券限量发放，有效期 120 分钟，点击屏幕下方的券包就能领取，下单自动抵扣。"}, {"code": "C15", "id": "04", "engine": "piper-huayan-medium", "src": "../samples/piper/04.wav", "text": "批量 1000 个起可以享受直播间专享价，需要定制楞型和印刷的老板，可以在下单备注里说明。"}, {"code": "C16", "id": "03", "engine": "cosyvoice2", "src": "../samples/cosyvoice/03.wav", "text": "这款纸箱今天直播间的单价是 2.35 元一个，库存配额 1000 件，小黄车一号链接直接拍。"}, {"code": "C17", "id": "05", "engine": "cosyvoice2", "src": "../samples/cosyvoice/05.wav", "text": "接下来是 STL-001 热轧钢板，牌号 Q235B，厚度从 2 毫米到 12 毫米都有现货。"}, {"code": "C18", "id": "09", "engine": "cosyvoice2", "src": "../samples/cosyvoice/09.wav", "text": "现在给大家发一波直播间专属优惠券，券码 LIVE9001，满 5000 元减 200 元。"}, {"code": "C19", "id": "03", "engine": "sapi-huihui", "src": "../samples/sapi/03.wav", "text": "这款纸箱今天直播间的单价是 2.35 元一个，库存配额 1000 件，小黄车一号链接直接拍。"}, {"code": "C20", "id": "07", "engine": "cosyvoice2", "src": "../samples/cosyvoice/07.wav", "text": "当天下午 3 点前确认的订单，预计 48 小时内安排出库，具体物流时效以工单确认为准。"}, {"code": "C21", "id": "15", "engine": "piper-huayan-medium", "src": "../samples/piper/15.wav", "text": "点击右下角小黄车，一号链接纸箱，二号链接钢板，三号链接电缆，点击商品卡可以看详情。"}, {"code": "C22", "id": "12", "engine": "piper-huayan-medium", "src": "../samples/piper/12.wav", "text": "定制纸箱支持印刷 logo，起订量和交货周期请联系客服或在商品页提交询价。"}, {"code": "C23", "id": "13", "engine": "piper-huayan-medium", "src": "../samples/piper/13.wav", "text": "STL-001 钢板的重量按理论计重，价格会随钢价波动，直播间报价以当天下单锁价为准。"}, {"code": "C24", "id": "09", "engine": "piper-huayan-medium", "src": "../samples/piper/09.wav", "text": "现在给大家发一波直播间专属优惠券，券码 LIVE9001，满 5000 元减 200 元。"}, {"code": "C25", "id": "06", "engine": "cosyvoice2", "src": "../samples/cosyvoice/06.wav", "text": "沙钢材质，质保书随货同行，理计报价每公斤 3.95 元，批量下单还可以申请锁价。"}, {"code": "C26", "id": "16", "engine": "cosyvoice2", "src": "../samples/cosyvoice/16.wav", "text": "喜欢本场直播的老板可以点个关注，后续还有叉车、货架和输送线专场预告。"}, {"code": "C27", "id": "07", "engine": "piper-huayan-medium", "src": "../samples/piper/07.wav", "text": "当天下午 3 点前确认的订单，预计 48 小时内安排出库，具体物流时效以工单确认为准。"}, {"code": "C28", "id": "12", "engine": "cosyvoice2", "src": "../samples/cosyvoice/12.wav", "text": "定制纸箱支持印刷 logo，起订量和交货周期请联系客服或在商品页提交询价。"}, {"code": "C29", "id": "02", "engine": "cosyvoice2", "src": "../samples/cosyvoice/02.wav", "text": "第一款，CTN-001 对口瓦楞纸箱，标准 RSC 箱型，A 楞 B 楞都可以选。"}, {"code": "C30", "id": "11", "engine": "sapi-huihui", "src": "../samples/sapi/11.wav", "text": "有老板问 CTN-001 最少起订量是多少，这里统一回复一下：标准箱单个就可以下单。"}, {"code": "C31", "id": "19", "engine": "piper-huayan-medium", "src": "../samples/piper/19.wav", "text": "售后方面，钢材材质异议请在收货 7 天内提出，纸箱印刷质量问题支持补印或退款。"}, {"code": "C32", "id": "16", "engine": "piper-huayan-medium", "src": "../samples/piper/16.wav", "text": "喜欢本场直播的老板可以点个关注，后续还有叉车、货架和输送线专场预告。"}, {"code": "C33", "id": "14", "engine": "cosyvoice2", "src": "../samples/cosyvoice/14.wav", "text": "电缆型号齐全，BV、YJV、VV 都有，工程批量订单可以提供检测报告和合格证。"}, {"code": "C34", "id": "08", "engine": "cosyvoice2", "src": "../samples/cosyvoice/08.wav", "text": "第三款，CBL-001 国标铜芯电力电缆，按米计价，每米 58 元，小黄车三号链接可以直接咨询。"}, {"code": "C35", "id": "01", "engine": "cosyvoice2", "src": "../samples/cosyvoice/01.wav", "text": "欢迎来到 CarpAI 工业品直播厅，我是虚拟主播小C，今天给大家带来纸箱、钢材和电缆三场专场讲解。"}, {"code": "C36", "id": "17", "engine": "sapi-huihui", "src": "../samples/sapi/17.wav", "text": "本场直播由 AI 虚拟主播提供讲解，商品价格、库存和优惠信息以小黄车与结算页为准。"}, {"code": "C37", "id": "01", "engine": "piper-huayan-medium", "src": "../samples/piper/01.wav", "text": "欢迎来到 CarpAI 工业品直播厅，我是虚拟主播小C，今天给大家带来纸箱、钢材和电缆三场专场讲解。"}, {"code": "C38", "id": "18", "engine": "cosyvoice2", "src": "../samples/cosyvoice/18.wav", "text": "如需开具增值税专用发票，请在下单时填写完整的开票资料，客服会在一个工作日内核对。"}, {"code": "C39", "id": "10", "engine": "cosyvoice2", "src": "../samples/cosyvoice/10.wav", "text": "这张券限量发放，有效期 120 分钟，点击屏幕下方的券包就能领取，下单自动抵扣。"}, {"code": "C40", "id": "08", "engine": "sapi-huihui", "src": "../samples/sapi/08.wav", "text": "第三款，CBL-001 国标铜芯电力电缆，按米计价，每米 58 元，小黄车三号链接可以直接咨询。"}, {"code": "C41", "id": "19", "engine": "cosyvoice2", "src": "../samples/cosyvoice/19.wav", "text": "售后方面，钢材材质异议请在收货 7 天内提出，纸箱印刷质量问题支持补印或退款。"}, {"code": "C42", "id": "13", "engine": "cosyvoice2", "src": "../samples/cosyvoice/13.wav", "text": "STL-001 钢板的重量按理论计重，价格会随钢价波动，直播间报价以当天下单锁价为准。"}, {"code": "C43", "id": "17", "engine": "cosyvoice2", "src": "../samples/cosyvoice/17.wav", "text": "本场直播由 AI 虚拟主播提供讲解，商品价格、库存和优惠信息以小黄车与结算页为准。"}, {"code": "C44", "id": "20", "engine": "piper-huayan-medium", "src": "../samples/piper/20.wav", "text": "感谢大家的陪伴，本场直播回放会在直播间保留，优惠券核销和订单进度可以在个人中心查看。"}, {"code": "C45", "id": "11", "engine": "piper-huayan-medium", "src": "../samples/piper/11.wav", "text": "有老板问 CTN-001 最少起订量是多少，这里统一回复一下：标准箱单个就可以下单。"}, {"code": "C46", "id": "17", "engine": "piper-huayan-medium", "src": "../samples/piper/17.wav", "text": "本场直播由 AI 虚拟主播提供讲解，商品价格、库存和优惠信息以小黄车与结算页为准。"}, {"code": "C47", "id": "06", "engine": "piper-huayan-medium", "src": "../samples/piper/06.wav", "text": "沙钢材质，质保书随货同行，理计报价每公斤 3.95 元，批量下单还可以申请锁价。"}, {"code": "C48", "id": "15", "engine": "sapi-huihui", "src": "../samples/sapi/15.wav", "text": "点击右下角小黄车，一号链接纸箱，二号链接钢板，三号链接电缆，点击商品卡可以看详情。"}], "pairTasks": [{"pairCode": "P01", "id": "19", "text": "售后方面，钢材材质异议请在收货 7 天内提出，纸箱印刷质量问题支持补印或退款。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/19.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/19.wav"}}, {"pairCode": "P02", "id": "17", "text": "本场直播由 AI 虚拟主播提供讲解，商品价格、库存和优惠信息以小黄车与结算页为准。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/17.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/17.wav"}}, {"pairCode": "P03", "id": "11", "text": "有老板问 CTN-001 最少起订量是多少，这里统一回复一下：标准箱单个就可以下单。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/11.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/11.wav"}}, {"pairCode": "P04", "id": "09", "text": "现在给大家发一波直播间专属优惠券，券码 LIVE9001，满 5000 元减 200 元。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/09.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/09.wav"}}, {"pairCode": "P05", "id": "12", "text": "定制纸箱支持印刷 logo，起订量和交货周期请联系客服或在商品页提交询价。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/12.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/12.wav"}}, {"pairCode": "P06", "id": "17", "text": "本场直播由 AI 虚拟主播提供讲解，商品价格、库存和优惠信息以小黄车与结算页为准。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/17.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/17.wav"}}, {"pairCode": "P07", "id": "05", "text": "接下来是 STL-001 热轧钢板，牌号 Q235B，厚度从 2 毫米到 12 毫米都有现货。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/05.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/05.wav"}}, {"pairCode": "P08", "id": "05", "text": "接下来是 STL-001 热轧钢板，牌号 Q235B，厚度从 2 毫米到 12 毫米都有现货。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/05.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/05.wav"}}, {"pairCode": "P09", "id": "08", "text": "第三款，CBL-001 国标铜芯电力电缆，按米计价，每米 58 元，小黄车三号链接可以直接咨询。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/08.wav"}, "right": {"engine": "sapi-huihui", "src": "../samples/sapi/08.wav"}}, {"pairCode": "P10", "id": "08", "text": "第三款，CBL-001 国标铜芯电力电缆，按米计价，每米 58 元，小黄车三号链接可以直接咨询。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/08.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/08.wav"}}, {"pairCode": "P11", "id": "16", "text": "喜欢本场直播的老板可以点个关注，后续还有叉车、货架和输送线专场预告。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/16.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/16.wav"}}, {"pairCode": "P12", "id": "07", "text": "当天下午 3 点前确认的订单，预计 48 小时内安排出库，具体物流时效以工单确认为准。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/07.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/07.wav"}}, {"pairCode": "P13", "id": "01", "text": "欢迎来到 CarpAI 工业品直播厅，我是虚拟主播小C，今天给大家带来纸箱、钢材和电缆三场专场讲解。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/01.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/01.wav"}}, {"pairCode": "P14", "id": "11", "text": "有老板问 CTN-001 最少起订量是多少，这里统一回复一下：标准箱单个就可以下单。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/11.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/11.wav"}}, {"pairCode": "P15", "id": "02", "text": "第一款，CTN-001 对口瓦楞纸箱，标准 RSC 箱型，A 楞 B 楞都可以选。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/02.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/02.wav"}}, {"pairCode": "P16", "id": "09", "text": "现在给大家发一波直播间专属优惠券，券码 LIVE9001，满 5000 元减 200 元。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/09.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/09.wav"}}, {"pairCode": "P17", "id": "05", "text": "接下来是 STL-001 热轧钢板，牌号 Q235B，厚度从 2 毫米到 12 毫米都有现货。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/05.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/05.wav"}}, {"pairCode": "P18", "id": "10", "text": "这张券限量发放，有效期 120 分钟，点击屏幕下方的券包就能领取，下单自动抵扣。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/10.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/10.wav"}}, {"pairCode": "P19", "id": "15", "text": "点击右下角小黄车，一号链接纸箱，二号链接钢板，三号链接电缆，点击商品卡可以看详情。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/15.wav"}, "right": {"engine": "sapi-huihui", "src": "../samples/sapi/15.wav"}}, {"pairCode": "P20", "id": "09", "text": "现在给大家发一波直播间专属优惠券，券码 LIVE9001，满 5000 元减 200 元。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/09.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/09.wav"}}, {"pairCode": "P21", "id": "06", "text": "沙钢材质，质保书随货同行，理计报价每公斤 3.95 元，批量下单还可以申请锁价。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/06.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/06.wav"}}, {"pairCode": "P22", "id": "15", "text": "点击右下角小黄车，一号链接纸箱，二号链接钢板，三号链接电缆，点击商品卡可以看详情。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/15.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/15.wav"}}, {"pairCode": "P23", "id": "17", "text": "本场直播由 AI 虚拟主播提供讲解，商品价格、库存和优惠信息以小黄车与结算页为准。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/17.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/17.wav"}}, {"pairCode": "P24", "id": "13", "text": "STL-001 钢板的重量按理论计重，价格会随钢价波动，直播间报价以当天下单锁价为准。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/13.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/13.wav"}}, {"pairCode": "P25", "id": "03", "text": "这款纸箱今天直播间的单价是 2.35 元一个，库存配额 1000 件，小黄车一号链接直接拍。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/03.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/03.wav"}}, {"pairCode": "P26", "id": "19", "text": "售后方面，钢材材质异议请在收货 7 天内提出，纸箱印刷质量问题支持补印或退款。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/19.wav"}, "right": {"engine": "sapi-huihui", "src": "../samples/sapi/19.wav"}}, {"pairCode": "P27", "id": "03", "text": "这款纸箱今天直播间的单价是 2.35 元一个，库存配额 1000 件，小黄车一号链接直接拍。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/03.wav"}, "right": {"engine": "piper-huayan-medium", "src": "../samples/piper/03.wav"}}, {"pairCode": "P28", "id": "04", "text": "批量 1000 个起可以享受直播间专享价，需要定制楞型和印刷的老板，可以在下单备注里说明。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/04.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/04.wav"}}, {"pairCode": "P29", "id": "08", "text": "第三款，CBL-001 国标铜芯电力电缆，按米计价，每米 58 元，小黄车三号链接可以直接咨询。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/08.wav"}, "right": {"engine": "sapi-huihui", "src": "../samples/sapi/08.wav"}}, {"pairCode": "P30", "id": "03", "text": "这款纸箱今天直播间的单价是 2.35 元一个，库存配额 1000 件，小黄车一号链接直接拍。", "left": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/03.wav"}, "right": {"engine": "sapi-huihui", "src": "../samples/sapi/03.wav"}}, {"pairCode": "P31", "id": "14", "text": "电缆型号齐全，BV、YJV、VV 都有，工程批量订单可以提供检测报告和合格证。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/14.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/14.wav"}}, {"pairCode": "P32", "id": "18", "text": "如需开具增值税专用发票，请在下单时填写完整的开票资料，客服会在一个工作日内核对。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/18.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/18.wav"}}, {"pairCode": "P33", "id": "20", "text": "感谢大家的陪伴，本场直播回放会在直播间保留，优惠券核销和订单进度可以在个人中心查看。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/20.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/20.wav"}}, {"pairCode": "P34", "id": "11", "text": "有老板问 CTN-001 最少起订量是多少，这里统一回复一下：标准箱单个就可以下单。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/11.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/11.wav"}}, {"pairCode": "P35", "id": "15", "text": "点击右下角小黄车，一号链接纸箱，二号链接钢板，三号链接电缆，点击商品卡可以看详情。", "left": {"engine": "piper-huayan-medium", "src": "../samples/piper/15.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/15.wav"}}, {"pairCode": "P36", "id": "19", "text": "售后方面，钢材材质异议请在收货 7 天内提出，纸箱印刷质量问题支持补印或退款。", "left": {"engine": "sapi-huihui", "src": "../samples/sapi/19.wav"}, "right": {"engine": "cosyvoice2", "src": "../samples/cosyvoice/19.wav"}}]}</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("mos-data").textContent);
+const STORE_KEY = "sofbiz_tts_mos_v1_" + DATA.buildSeed;
+const DIMS = [
+  ["naturalness", "自然度（停顿/语调/机器人感）"],
+  ["intelligibility", "数字与术语可懂度（价格/库存/券码/型号）"],
+  ["overall", "整体印象（是否适合直播间兜底播报）"]
+];
+let state = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { rater: "", ratings: {}, prefs: {} };
+}
+function saveState() {
+  state.rater = document.getElementById("rater").value.trim();
+  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  updateProgress();
+}
+document.getElementById("rater").value = state.rater || "";
+document.getElementById("rater").addEventListener("input", saveState);
+
+function answeredCount() {
+  let r = 0, p = 0;
+  for (const it of DATA.ratingItems) {
+    const v = state.ratings[it.code];
+    if (v && DIMS.every(([d]) => Number.isInteger(v[d]))) r++;
+  }
+  for (const t of DATA.pairTasks) {
+    if (state.prefs[t.pairCode]) p++;
+  }
+  return { r, p };
+}
+function updateProgress() {
+  const { r, p } = answeredCount();
+  const total = DATA.ratingItems.length + DATA.pairTasks.length;
+  const done = r + p;
+  document.getElementById("bar").style.width = (100 * done / total) + "%";
+  document.getElementById("counter").textContent = done + " / " + total;
+  document.getElementById("doneTip").style.display = done === total ? "block" : "none";
+}
+
+function el(tag, cls, html) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (html !== undefined) n.innerHTML = html;
+  return n;
+}
+
+function renderRatings() {
+  const list = document.getElementById("list");
+  DATA.ratingItems.forEach((item) => {
+    const card = el("section", "card");
+    card.appendChild(el("div", "clip-head",
+      '<span class="code">' + item.code + '</span><span class="cid">语料 ' + item.id + '</span>'));
+    const ref = el("div", "reftext");
+    ref.textContent = "参考文案：" + item.text;
+    card.appendChild(ref);
+    const audio = document.createElement("audio");
+    audio.controls = true; audio.preload = "none"; audio.src = item.src;
+    card.appendChild(audio);
+
+    const dims = el("div", "dims");
+    const cur = state.ratings[item.code] || {};
+    DIMS.forEach(([key, label]) => {
+      const box = el("div", "dim");
+      box.appendChild(el("div", "label", label));
+      const stars = el("div", "stars");
+      for (let score = 1; score <= 5; score++) {
+        const b = el("button", cur[key] === score ? "on" : "", String(score));
+        b.setAttribute("aria-label", label + " " + score + " 分");
+        b.addEventListener("click", () => {
+          state.ratings[item.code] = Object.assign({}, state.ratings[item.code], { [key]: score });
+          saveState(); render();
+        });
+        stars.appendChild(b);
+      }
+      box.appendChild(stars);
+      dims.appendChild(box);
+    });
+    card.appendChild(dims);
+    list.appendChild(card);
+  });
+}
+
+function renderPairs() {
+  const list = document.getElementById("list");
+  if (!DATA.pairTasks.length) return;
+  list.appendChild(el("h2", "", '<div class="card" style="margin-bottom:16px"><b>A-B 偏好题（同一文案，两个匿名引擎）</b><div class="sub">请分别播放 X / Y 后选择偏好；若两者无明显差异可选「均可」，都无法接受选「都差」。</div></div>'));
+  DATA.pairTasks.forEach((t) => {
+    const card = el("section", "card");
+    card.appendChild(el("div", "clip-head",
+      '<span class="code">' + t.pairCode + '</span><span class="cid">语料 ' + t.id + '</span>'));
+    const ref = el("div", "reftext");
+    ref.textContent = "参考文案：" + t.text;
+    card.appendChild(ref);
+
+    const grid = el("div", "ab-grid");
+    [["X", t.left], ["Y", t.right]].forEach(([tag, side]) => {
+      const cell = el("div", "ab-cell");
+      cell.appendChild(el("div", "tag", "样本 " + tag));
+      const a = document.createElement("audio");
+      a.controls = true; a.preload = "none"; a.src = side.src;
+      cell.appendChild(a);
+      grid.appendChild(cell);
+    });
+    card.appendChild(grid);
+
+    const prefRow = el("div", "prefs");
+    const cur = state.prefs[t.pairCode];
+    [["X", "偏好 X"], ["Y", "偏好 Y"], ["TIE", "均可"], ["BAD", "都差"]].forEach(([val, label]) => {
+      const b = el("button", cur === val ? "on" : "", label);
+      b.addEventListener("click", () => { state.prefs[t.pairCode] = val; saveState(); render(); });
+      prefRow.appendChild(b);
+    });
+    card.appendChild(prefRow);
+    list.appendChild(card);
+  });
+}
+
+function render() {
+  // 简单全量重绘（题目数量 < 60，可接受）；暂停中的 audio 会被重建，仅在点击评分后发生
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  renderRatings();
+  renderPairs();
+  updateProgress();
+}
+
+function download(filename, content, mime) {
+  const blob = new Blob([content], { type: mime || "application/json;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function payload() {
+  return {
+    schema: "sofbiz-tts-mos/v1",
+    buildSeed: DATA.buildSeed,
+    exportedAt: new Date().toISOString(),
+    rater: state.rater,
+    engineKey: DATA.engineKey,
+    ratingItems: DATA.ratingItems,
+    pairTasks: DATA.pairTasks,
+    ratings: state.ratings,
+    prefs: state.prefs
+  };
+}
+
+document.getElementById("saveBtn").addEventListener("click", () => { saveState(); alert("进度已暂存到本浏览器。"); });
+document.getElementById("exportJson").addEventListener("click", () => {
+  saveState();
+  if (!state.rater) { alert("请先在顶部填写评分人姓名/编号。"); return; }
+  const stamp = new Date().toISOString().slice(0, 10);
+  download("mos-ratings-" + state.rater.replace(/[^\w\-一-龥]+/g, "_") + "-" + stamp + ".json",
+    JSON.stringify(payload(), null, 2));
+});
+document.getElementById("exportCsv").addEventListener("click", () => {
+  saveState();
+  if (!state.rater) { alert("请先在顶部填写评分人姓名/编号。"); return; }
+  const rows = [["rater", "exportedAt", "taskType", "itemCode", "corpusId", "engine", "dimension", "scoreOrChoice", "engineX", "engineY"]];
+  const p = payload();
+  for (const it of DATA.ratingItems) {
+    const v = state.ratings[it.code] || {};
+    for (const [d] of DIMS) {
+      rows.push([state.rater, p.exportedAt, "mos", it.code, it.id, it.engine, d, v[d] ?? "", "", ""]);
+    }
+  }
+  for (const t of DATA.pairTasks) {
+    rows.push([state.rater, p.exportedAt, "ab", t.pairCode, t.id, "", "preference", state.prefs[t.pairCode] ?? "",
+      t.left.engine, t.right.engine]);
+  }
+  const csv = "\ufeff" + rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  download("mos-ratings-long-" + state.rater + ".csv", csv, "text/csv;charset=utf-8");
+});
+
+render();
+</script>
+</body>
+</html>

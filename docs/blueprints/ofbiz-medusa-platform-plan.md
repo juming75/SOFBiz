@@ -197,7 +197,7 @@ D:\studying\Carpfamily\
 
 | 工具 | 作用 | 状态 |
 |---|---|---|
-| `ofbiz_query` | 只读 SQL 分析 | 已实现 |
+| `ofbiz_query` | 声明式安全网关查询（仅 analytics 视图/宽表，域+设施+门店作用域与财务列隔离，不接受原始 SQL） | 已实现 |
 | `ofbiz_rest` | 调用 `api/*.rest.xml` 端点 | 已实现 |
 | `ofbiz_index` | 组件/实体/服务/界面结构索引 | 已实现 |
 | `medusa_query` | Medusa 只读订单/报价/客户数据 | 计划 |
