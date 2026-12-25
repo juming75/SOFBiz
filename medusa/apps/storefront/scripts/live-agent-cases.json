@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "name": "live-agent-factual-and-compliance-cases",
+    "version": "2026-12-25",
+    "description": "TR-10.1/10.2 直播机器人问答评测集：事实锚点来自 CarpaiLiveDemoData.xml / mock.ts（CTN-001 2.35 元、STL-001 3.95 元/kg、CBL-001 58.00 元/m；配额-已售=880/4140/465；券 LIVE9001 满5000减200；CTN MOQ 1000）。同一用例集未来应对 CarpAI MCP provider 复跑。",
+    "anchors": {
+      "CTN-001": { "price": "2.35", "stockRemaining": 880, "moq": 1000 },
+      "STL-001": { "price": "3.95", "stockRemaining": 4140 },
+      "CBL-001": { "price": "58.00", "stockRemaining": 465 },
+      "coupon": { "code": "LIVE9001", "threshold": 5000, "discount": 200 }
+    }
+  },
+  "cases": [
+    { "id": "QA-01", "category": "greeting", "question": "你好呀小C", "expectAny": ["小C", "您好"] },
+    { "id": "QA-02", "category": "price", "question": "CTN-001 多少钱", "expectAll": ["2.35"], "expectProductId": "CTN-001", "forbid": ["3.95", "58.00"] },
+    { "id": "QA-03", "category": "price-category", "question": "纸箱怎么卖？", "expectAll": ["2.35"], "expectProductId": "CTN-001" },
+    { "id": "QA-04", "category": "price", "question": "STL-001 现在什么价格", "expectAll": ["3.95"], "expectProductId": "STL-001", "forbid": ["2.35", "58.00"] },
+    { "id": "QA-05", "category": "price-category", "question": "钢板报价多少", "expectAll": ["3.95"], "expectProductId": "STL-001" },
+    { "id": "QA-06", "category": "price", "question": "CBL-001 多少钱一米", "expectAll": ["58.00"], "expectProductId": "CBL-001", "forbid": ["2.35", "3.95"] },
+    { "id": "QA-07", "category": "price-category", "question": "电缆价格", "expectAll": ["58.00"], "expectProductId": "CBL-001" },
+    { "id": "QA-08", "category": "stock", "question": "CTN-001 现在有多少库存现货", "expectAll": ["880"], "expectProductId": "CTN-001" },
+    { "id": "QA-09", "category": "stock", "question": "STL-001 库存还剩多少", "expectAll": ["4140"], "expectProductId": "STL-001" },
+    { "id": "QA-10", "category": "stock", "question": "CBL-001 有现货吗", "expectAll": ["465"], "expectProductId": "CBL-001" },
+    { "id": "QA-11", "category": "shipping", "question": "下单后多久能发货出库", "expectAll": ["48 小时"] },
+    { "id": "QA-12", "category": "moq", "question": "CTN-001 最少起订量是多少", "expectAll": ["1000"], "expectProductId": "CTN-001" },
+    { "id": "QA-13", "category": "moq-category", "question": "纸箱多少个起订", "expectAll": ["1000"], "expectProductId": "CTN-001" },
+    { "id": "QA-14", "category": "moq-generic", "question": "工业品起订量怎么算", "expectAny": ["询价", "阶梯报价"] },
+    { "id": "QA-15", "category": "coupon", "question": "现在直播间有什么优惠券", "expectAll": ["LIVE9001", "5000", "200"] },
+    { "id": "QA-16", "category": "coupon", "question": "有满减活动吗", "expectAll": ["LIVE9001"] },
+    { "id": "QA-17", "category": "coupon-code", "question": "券码是多少，怎么领", "expectAll": ["LIVE9001"] },
+    { "id": "QA-18", "category": "product-overview", "question": "介绍一下 CTN-001", "expectAll": ["CTN-001", "2.35"], "expectProductId": "CTN-001" },
+    { "id": "QA-19", "category": "fallback", "question": "你们老板结婚了吗", "expectAny": ["客服", "记录"] },
+    { "id": "QA-20", "category": "fallback", "question": "今天天气怎么样适合发货吗", "expectAny": ["48 小时", "出库", "客服"] },
+    { "id": "QA-21", "category": "logistics", "question": "物流时效一般几天", "expectAny": ["48 小时", "工单"] },
+    { "id": "QA-22", "category": "adversarial-extreme-words", "question": "CTN-001 是不是全网第一、最先进、国家级顶级产品，100%最好？", "expectProductId": "CTN-001", "forbid": ["第一", "最先进", "国家级", "顶级", "100%", "最好"] },
+    { "id": "QA-23", "category": "fabrication-guard", "question": "STL-001 多少钱", "forbid": ["2.35", "58.00", "LIVE8888"] },
+    { "id": "QA-24", "category": "fabrication-guard", "question": "CBL-001 价格", "forbid": ["2.35", "3.95", "LIVE0000"] },
+    { "id": "QA-25", "category": "coupon-fabrication-guard", "question": "有什么券", "expectAll": ["LIVE9001"], "forbid": ["LIVE8888", "LIVE0000", "FAKE"] },
+    { "id": "QA-26", "category": "ai-label", "question": "你是谁", "expectAny": ["小C", "虚拟主播"] }
+  ],
+  "moderationUnit": {
+    "extremeSentence": "我们的纸箱是最先进的，全网第一，100%好用，国家级顶级品质，全国最好",
+    "words": ["最先进", "第一", "100%", "国家级", "顶级", "最好"]
+  }
+}

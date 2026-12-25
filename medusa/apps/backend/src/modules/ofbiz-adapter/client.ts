@@ -7,6 +7,15 @@ import type {
   ErpPriceQuote,
   ErpProduct,
 } from './types'
+import type {
+  LiveMessageDto,
+  LiveOrderAttributionRequest,
+  LiveOrderAttributionResult,
+  LiveProductDto,
+  LiveReconcileResult,
+  LiveRoomDto,
+  LiveSessionDto,
+} from './live-types'
 
 const REQUEST_TIMEOUT_MS = 5000
 const RETRY_DELAYS_MS = [250, 750]
@@ -54,6 +63,7 @@ export class OfbizClient {
   private async request<T>({ method = 'GET', path, body, idempotencyKey }: RequestOptions): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      'Accept-Language': 'zh-CN',
       'X-Trace-Id': randomUUID(),
     }
     if (body !== undefined) {
@@ -113,6 +123,7 @@ export class OfbizClient {
       headers: {
         Authorization: this.authHeader(),
         Accept: 'application/json',
+        'Accept-Language': 'zh-CN',
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
@@ -162,6 +173,76 @@ export class OfbizClient {
       path: '/carpai/orders',
       body: payload,
       idempotencyKey: payload.channelOrderId,
+    })
+  }
+
+  // ── M14 直播频道（/carpai/live/*）：管理端代理与订单归因 ──
+
+  recordLiveOrderAttribution(
+    liveSessionId: string,
+    payload: LiveOrderAttributionRequest
+  ): Promise<LiveOrderAttributionResult> {
+    return this.request<LiveOrderAttributionResult>({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/attribution`,
+      body: payload,
+    })
+  }
+
+  reconcileLiveCounts(liveSessionId: string): Promise<LiveReconcileResult> {
+    return this.request<LiveReconcileResult>({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/reconcile`,
+      body: {},
+    })
+  }
+
+  listLiveRooms(params: { storeId?: string; statusId?: string } = {}): Promise<{ items: LiveRoomDto[]; count: number }> {
+    const search = new URLSearchParams()
+    if (params.storeId) search.set('storeId', params.storeId)
+    if (params.statusId) search.set('statusId', params.statusId)
+    const query = search.toString() ? `?${search.toString()}` : ''
+    return this.request({ path: `/carpai/live/rooms${query}` })
+  }
+
+  listLiveSessions(liveRoomId: string): Promise<{ items: LiveSessionDto[]; count: number }> {
+    return this.request({
+      path: `/carpai/live/rooms/${encodeURIComponent(liveRoomId)}/sessions`,
+    })
+  }
+
+  startLiveSession(liveSessionId: string): Promise<LiveSessionDto> {
+    return this.request({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/start`,
+      body: {},
+    })
+  }
+
+  endLiveSession(liveSessionId: string): Promise<LiveSessionDto> {
+    return this.request({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/end`,
+      body: {},
+    })
+  }
+
+  listLiveMessages(
+    liveSessionId: string,
+    params: { auditStatusId?: string; limit?: number } = {}
+  ): Promise<{ items: LiveMessageDto[]; count: number }> {
+    const search = new URLSearchParams()
+    if (params.auditStatusId) search.set('auditStatusId', params.auditStatusId)
+    if (params.limit !== undefined) search.set('limit', String(params.limit))
+    const query = search.toString() ? `?${search.toString()}` : ''
+    return this.request({
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/messages${query}`,
+    })
+  }
+
+  listLiveProducts(liveSessionId: string): Promise<{ items: LiveProductDto[]; count: number }> {
+    return this.request({
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/products`,
     })
   }
 }

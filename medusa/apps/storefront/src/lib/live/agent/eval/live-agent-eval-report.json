@@ -1,0 +1,163 @@
+{
+  "generatedAt": "2026-12-25T03:55:52.628Z",
+  "provider": "LocalRagAgentProvider + moderateReply + appendAiLabel (offline deterministic)",
+  "note": "真实 MCP 评测待 CARPAI_MCP_ENDPOINT/API_KEY 提供后用同一 cases JSON 复跑。",
+  "totals": {
+    "total": 30,
+    "passed": 30,
+    "failed": 0,
+    "cases": 26
+  },
+  "results": [
+    {
+      "id": "QA-01",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-02",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-03",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-04",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-05",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-06",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-07",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-08",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-09",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-10",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-11",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-12",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-13",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-14",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-16",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-17",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-18",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-19",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-20",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-21",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-22",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-23",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-24",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-25",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "QA-26",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MOD-01",
+      "ok": true,
+      "detail": "命中 100%,最先进,国家级,第一,顶级,最好 并全部替换"
+    },
+    {
+      "id": "MOD-02",
+      "ok": true,
+      "detail": "自定义词表解析为 4 个: 最好/第一/国家级/顶级"
+    },
+    {
+      "id": "MOD-03",
+      "ok": true,
+      "detail": "AI 标识幂等不重复"
+    },
+    {
+      "id": "MOD-04",
+      "ok": true,
+      "detail": "空 suffix 可关闭标识"
+    }
+  ]
+}

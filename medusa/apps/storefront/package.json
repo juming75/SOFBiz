@@ -1,0 +1,32 @@
+{
+  "name": "@dtc/storefront",
+  "version": "0.0.1",
+  "private": true,
+  "description": "SOFBiz 工业品供应链独立站（Next.js + Medusa Store API）",
+  "scripts": {
+    "dev": "next dev -p 8000",
+    "build": "next build",
+    "start": "next start -p 8000",
+    "typecheck": "tsc --noEmit",
+    "eval:live-agent": "node scripts/eval-live-agent.mjs"
+  },
+  "dependencies": {
+    "@medusajs/js-sdk": "2.23.1",
+    "@medusajs/types": "2.23.1",
+    "next": "15.5.29",
+    "pinyin-pro": "^3.29.5",
+    "pixi-live2d-display": "^0.4.0",
+    "pixi.js": "^6.5.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.1",
+    "tailwindcss": "3.4.19",
+    "typescript": "5.9.3"
+  }
+}
