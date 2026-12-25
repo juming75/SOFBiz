@@ -1,0 +1,19 @@
+{
+  "code": 0,
+  "message": "ok",
+  "httpResponseStatus": 201,
+  "data": {
+    "liveMessageId": "LIVE-MSG-9002",
+    "liveSessionId": "LIVE-SES-9001",
+    "liveRoomId": "LIVE-ROOM-9000",
+    "partyId": null,
+    "guestToken": "G-DEMO-0001",
+    "roleTypeId": "ROBOT",
+    "msgType": "TEXT",
+    "content": "您好，CTN-001 对口纸箱单个起订，批量 1000 个起可享直播间专享价 2.35 元/个。（本回复由 AI 虚拟主播生成）",
+    "productId": "CTN-001",
+    "auditStatusId": "MSG_VISIBLE",
+    "filteredFlag": "Y",
+    "createdDate": "2026-12-25T10:05:03+08:00"
+  }
+}

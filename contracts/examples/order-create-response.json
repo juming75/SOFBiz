@@ -1,0 +1,12 @@
+{
+  "code": 0,
+  "message": "ok",
+  "traceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+  "data": {
+    "ofbizOrderId": "M2SO00001",
+    "channelOrderId": "order_01JABCDEF",
+    "status": "ORDER_CREATED",
+    "acceptedAt": "2026-11-28T10:00:01+08:00",
+    "warnings": []
+  }
+}

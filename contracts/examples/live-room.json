@@ -1,0 +1,20 @@
+{
+  "code": 0,
+  "message": "ok",
+  "httpResponseStatus": 200,
+  "data": {
+    "liveRoomId": "LIVE-ROOM-9000",
+    "storeId": "9000",
+    "roomName": "CarpAI 工业品直播厅",
+    "hostType": "ROBOT",
+    "robotConfigId": "LIVE-ROBOT-9000",
+    "coverUrl": null,
+    "intro": "纸箱/线缆/钢材源头工厂直供，虚拟主播小C实时讲解，直播间专享价与满减券限时发放。",
+    "statusId": "LR_LIVE",
+    "scheduledStartDate": "2026-12-25T10:00:00+08:00",
+    "actualStartDate": "2026-12-25T10:00:05+08:00",
+    "actualEndDate": null,
+    "createdByUserLogin": "admin",
+    "createdDate": "2026-12-24T18:00:00+08:00"
+  }
+}

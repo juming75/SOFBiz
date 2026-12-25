@@ -1,0 +1,144 @@
+{
+  "code": 0,
+  "message": "ok",
+  "httpResponseStatus": 200,
+  "data": {
+    "session": {
+      "liveSessionId": "LIVE-SES-9001",
+      "liveRoomId": "LIVE-ROOM-9000",
+      "storeId": "9000",
+      "sessionSeq": 1,
+      "statusId": "LS_LIVE",
+      "scheduledStartDate": "2026-12-25T10:00:00+08:00",
+      "actualStartDate": "2026-12-25T10:00:05+08:00",
+      "actualEndDate": null,
+      "peakViewerCount": 128,
+      "totalViewCount": 1024,
+      "likeCount": 356,
+      "recordingUrl": null,
+      "replayContentId": null,
+      "createdDate": "2026-12-24T18:00:00+08:00"
+    },
+    "room": {
+      "liveRoomId": "LIVE-ROOM-9000",
+      "storeId": "9000",
+      "roomName": "CarpAI 工业品直播厅",
+      "hostType": "ROBOT",
+      "robotConfigId": "LIVE-ROBOT-9000",
+      "coverUrl": null,
+      "intro": "纸箱/线缆/钢材源头工厂直供，虚拟主播小C实时讲解，直播间专享价与满减券限时发放。",
+      "statusId": "LR_LIVE",
+      "scheduledStartDate": "2026-12-25T10:00:00+08:00",
+      "actualStartDate": "2026-12-25T10:00:05+08:00",
+      "actualEndDate": null,
+      "createdByUserLogin": "admin",
+      "createdDate": "2026-12-24T18:00:00+08:00"
+    },
+    "robotConfig": {
+      "robotConfigId": "LIVE-ROBOT-9000",
+      "storeId": "9000",
+      "configName": "小C · 工业品导购主播",
+      "agentId": "CARPAI_MCP_LIVE_GD",
+      "agentEndpoint": "http://localhost:8090/mcp",
+      "modelName": "carpai-guide-local",
+      "promptTemplate": "你是 CarpAI 工业品直播导购，只回答本场商品、价格、库存、发货与优惠问题，回答必须遵守广告法极限词约束，并附加 AI 生成标识。",
+      "knowledgeScope": "LIVE-SES-9001:products,cues,promotions",
+      "voiceId": "zh_CN-huayan-medium",
+      "avatarUrl": null,
+      "localeId": "zh-CN",
+      "moderationWords": "最先进,最好,第一,国家级,顶级,绝无仅有,100%",
+      "aiLabelText": "本直播间由 AI 虚拟主播提供讲解",
+      "enabled": "Y",
+      "createdDate": "2026-12-24T18:05:00+08:00"
+    },
+    "cues": [
+      {
+        "scriptCueId": "LIVE-CUE-9001",
+        "liveSessionId": "LIVE-SES-9001",
+        "cueSeq": 1,
+        "cueType": "TALK",
+        "productId": null,
+        "productPromoId": null,
+        "cueText": "欢迎来到 CarpAI 工业品直播厅，我是虚拟主播小C。",
+        "actionPayload": null,
+        "triggerOffsetSec": 0,
+        "durationSec": 45,
+        "cueStatusId": "CUE_PLAYED"
+      },
+      {
+        "scriptCueId": "LIVE-CUE-9002",
+        "liveSessionId": "LIVE-SES-9001",
+        "cueSeq": 2,
+        "cueType": "PRODUCT_CARD",
+        "productId": "CTN-001",
+        "productPromoId": null,
+        "cueText": "CTN-001 对口瓦楞纸箱，直播间单价 2.35 元，小黄车 1 号链接。",
+        "actionPayload": "{\"cardStyle\":\"SPOTLIGHT\",\"pin\":true}",
+        "triggerOffsetSec": 60,
+        "durationSec": 180,
+        "cueStatusId": "CUE_PLAYED"
+      }
+    ],
+    "products": [
+      {
+        "liveProductId": "LIVE-LP-9001",
+        "liveSessionId": "LIVE-SES-9001",
+        "productId": "CTN-001",
+        "displaySeq": 1,
+        "livePrice": 2.35,
+        "currencyUomId": "CNY",
+        "stockQuota": 1000,
+        "stockSold": 120,
+        "clickCount": 486,
+        "orderCount": 18,
+        "gmvAmount": 2820.0,
+        "lpStatusId": "LP_SHOWING"
+      },
+      {
+        "liveProductId": "LIVE-LP-9002",
+        "liveSessionId": "LIVE-SES-9001",
+        "productId": "STL-001",
+        "displaySeq": 2,
+        "livePrice": 3.95,
+        "currencyUomId": "CNY",
+        "stockQuota": 5000,
+        "stockSold": 860,
+        "clickCount": 352,
+        "orderCount": 9,
+        "gmvAmount": 15680.5,
+        "lpStatusId": "LP_PENDING"
+      }
+    ],
+    "messages": [
+      {
+        "liveMessageId": "LIVE-MSG-9001",
+        "liveSessionId": "LIVE-SES-9001",
+        "liveRoomId": "LIVE-ROOM-9000",
+        "partyId": null,
+        "guestToken": "G-DEMO-0001",
+        "roleTypeId": "VIEWER",
+        "msgType": "TEXT",
+        "content": "CTN-001 最少起订量是多少？",
+        "productId": null,
+        "auditStatusId": "MSG_VISIBLE",
+        "filteredFlag": "N",
+        "createdDate": "2026-12-25T10:03:00+08:00"
+      },
+      {
+        "liveMessageId": "LIVE-MSG-9002",
+        "liveSessionId": "LIVE-SES-9001",
+        "liveRoomId": "LIVE-ROOM-9000",
+        "partyId": null,
+        "guestToken": null,
+        "roleTypeId": "ROBOT",
+        "msgType": "TEXT",
+        "content": "您好，CTN-001 对口纸箱单个起订，批量 1000 个起可享直播间专享价 2.35 元/个。（本回复由 AI 虚拟主播生成）",
+        "productId": "CTN-001",
+        "auditStatusId": "MSG_VISIBLE",
+        "filteredFlag": "Y",
+        "createdDate": "2026-12-25T10:03:03+08:00"
+      }
+    ],
+    "messageCount": 2
+  }
+}

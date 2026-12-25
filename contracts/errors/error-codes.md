@@ -1,0 +1,85 @@
+# 错误码注册表
+
+本表是 OFBiz 与 Medusa 共用的业务错误码唯一来源。两侧不得自定义新码，也不得改动既有码含义。
+
+## 1. 编码规则
+
+- `0` 表示成功。
+- 业务码 = `HTTP 状态码 × 100 + 序号`，例如 `40401` = HTTP 404 的第 1 个场景。
+- HTTP 状态负责传输语义，业务码负责定位场景；客户端先判 `code`，再决定是否重试。
+- 错误响应体遵循 `ErrorEnvelope`：`{ "code": 40401, "message": "商品不存在: CTN-999", "data": null, "traceId": "..." }`。
+
+## 2. 注册表
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 200 / 201 | `0` | 成功 | 双方 | 正常读取 `data` |
+| 400 | `40001` | 请求缺少必填参数（通用；直播模块首发于缺 storeId/liveSessionId/content 等） | 双方 | 不重试；按 `message` 补齐参数 |
+| 400 | `40002` | 请求参数业务前提不满足（如 `cueType=PRODUCT_CARD` 但未给 `productId`） | OFBiz | 不重试；按 `message` 修正请求体 |
+| 401 | `40101` | 签名缺失或 HMAC 校验失败 | Medusa | 不重试；检查共享密钥与原始 body |
+| 401 | `40102` | 园区/SSO 换发的 token 缺少必需 claim（如 party_id） | OFBiz | 不重试；检查 token 签发与 claim 映射，重新走 SSO |
+| 401 | `40103` | SSO 换票/用户映射失败（上游园区平台异常或授权码无效） | OFBiz | 可重试一次；持续失败检查 SSO 配置与上游可用性 |
+| 404 | `40401` | 商品、价格或订单不存在（直播挂车时商品不存在也用此码） | OFBiz | 不重试；修正 ID 或转人工 |
+| 404 | `40402` | 直播间（CarpaiLiveRoom）不存在 | OFBiz | 不重试；修正 liveRoomId |
+| 404 | `40403` | 直播场次（CarpaiLiveSession）不存在 | OFBiz | 不重试；修正 liveSessionId |
+| 404 | `40404` | 讲解脚本 cue（CarpaiLiveScript）不存在 | OFBiz | 不重试；刷新脚本列表 |
+| 404 | `40405` | 小黄车商品（CarpaiLiveProduct）不存在 | OFBiz | 不重试；刷新小黄车 |
+| 404 | `40406` | 直播建间/换绑时店铺（ProductStore）不存在 | OFBiz | 不重试；先补店铺主数据 |
+| 409 | `40901` | 幂等键内容冲突（同键不同体） | OFBiz | 不重试；核对 body 后换新键 |
+| 409 | `40902` | 该店铺已存在直播间（一店一间唯一约束 `CARPAI_LR_STORE_UQ` 冲突；首次预检响应 `data.existingLiveRoomId` 带回已有房间 ID） | OFBiz | 不重试；跳转/编辑已有房间，或换店铺 |
+| 422 | `42201` | 请求字段缺失或非法 | 双方 | 不重试；按 `message` 修正请求 |
+| 422 | `42202` | `Idempotency-Key` 与 `channelOrderId` 不一致 | OFBiz | 不重试；统一两者取值 |
+| 422 | `42203` | 客户（Party）或店铺（ProductStore）不存在 | OFBiz | 不重试；先补主数据 |
+| 500 | `50001` | 未捕获异常（直播各服务的查询/写入异常统一收敛到此码，`message` 保留模块与操作上下文；Park 桥的拉取/发布/接收等内部异常也统一用此码） | 双方 | 可重试；连续失败告警 |
+| 502 | `50201` | OFBiz 调用上游园区平台被拒（webhook/发布返回非成功 HTTP 状态，`message` 带 responseCode） | OFBiz | 按上游返回修正鉴权/报文后重试；持续失败联系园区平台 |
+| 502 | `50202` | Medusa 代理层向 OFBiz 回写失败（管理端归因重试接口返回，`record.last_error` 附原因） | Medusa | 可重试；持续失败检查 OFBiz 可用性与 `last_error` |
+| 503 | `50301` | Park 桥 SSO 共享密钥未配置，无法签发/校验 SSO token | OFBiz | 在 `carpai.properties` 配置 `carpai.park.sso.shared.secret` 后重试 |
+
+> 直播模块（`/rest/carpai/live/*`）的完整接口契约见
+> [../openapi/live-commerce.yaml](../openapi/live-commerce.yaml)，响应信封为
+> `{ code, message, httpResponseStatus, data }`（不含 body 内 `traceId`，链路 ID 走 `X-Trace-Id` 头）。
+
+### 2.1 直播模块开发期临时码纠偏记录（2026-12-25）
+
+直播 Groovy 服务在契约评审前曾使用一版不符合本文编码规则的临时码，因尚无外部客户端对接，已在同一迭代内统一纠偏，任何文档/脚本不得再使用旧码：
+
+| 旧临时码 | 新注册码 | 含义 |
+|---|---|---|
+| `40411` | `40406` | 店铺不存在 |
+| `41041` | `40402` | 直播间不存在 |
+| `41042` | `40403` | 直播场次不存在 |
+| `41043` | `40404` | 讲解 cue 不存在 |
+| `41044` | `40405` | 小黄车商品不存在 |
+| `40901`（直播房间冲突用法） | `40902` | 一店一间冲突；`40901` 保留给幂等键内容冲突 |
+| `51001`–`51062` | `50001` | 直播服务端未捕获异常，按 `message` 前缀定位具体操作 |
+| Park 桥 `40411` | `40406` | 园区/店铺不存在（与直播建间共用店铺码） |
+| Park 桥 `50002`–`50004` | `50001` | Park 桥内部异常统一兜底；上游平台拒绝用已登记的 `50201`，SSO 鉴权失败用 `40102/40103` |
+| Medusa 回写失败误用 `50201` | `50202` | `50201` 保留给 OFBiz 调用上游园区平台被拒；Medusa 代理层回写失败改用 `50202` |
+
+### 2.2 Medusa 路由层字符串错误码（Store 加购等本地校验）
+
+以下字符串码由 Medusa 路由层本地校验直接返回（不进入 OFBiz 业务信封），与数字业务码共存；仅限本表已登记项，不得新增未登记字符串码：
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 400 | `LIVE_CART_ID_REQUIRED` | 加购缺少 `cart_id` | Medusa | 不重试；补齐购物车 ID |
+| 400 | `LIVE_SESSION_REQUIRED` | 加购缺少 `live_session_id` | Medusa | 不重试；补齐直播场次 ID |
+| 400 | `LIVE_ITEMS_REQUIRED` | 加购缺少 `items` | Medusa | 不重试；补齐待加购商品 |
+| 404 | `CART_NOT_FOUND` | 购物车不存在 | Medusa | 不重试；重新创建或刷新购物车 |
+| 404 | `LIVE_PRODUCT_NOT_SYNCED` | 直播商品未同步到商城 | Medusa | 不重试；先同步商品或转人工 |
+
+## 3. 传输层错误（不进入业务信封）
+
+| HTTP | 场景 | 触发端 | 说明 |
+|---|---|---|---|
+| 401 | HTTP Basic 认证失败 | OFBiz | 检查 `OFBIZ_REST_USER` / `OFBIZ_REST_PASSWORD` |
+| 401 | `X-SOFBiz-Signature` HMAC 校验失败 | Medusa | 检查共享密钥与原始 body 编码 |
+| 405 | 方法不支持 | 双方 | 对照 OpenAPI 的 `operationId` |
+| 415 | `Content-Type` 不是 `application/json` | 双方 | 修正请求头 |
+
+## 4. 新增错误码流程
+
+1. 在本表登记 HTTP、code、场景、触发端、客户端处理；
+2. 更新对应 OpenAPI 契约（`openapi/sof-erp-commerce.yaml` 或直播模块 `openapi/live-commerce.yaml`）中对应响应的 `example`；
+3. 在两侧同一迭代内实现；
+4. 不复用已废弃码，废弃时在表中标注 `deprecated` 并保留至少一个大版本。

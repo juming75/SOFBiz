@@ -1,0 +1,39 @@
+{
+  "channelOrderId": "order_01JABCDEF",
+  "storeId": "9000",
+  "customer": {
+    "partyId": "DemoCustCompany",
+    "email": "buyer@example.com",
+    "name": "示例采购部"
+  },
+  "currencyUomId": "CNY",
+  "lines": [
+    {
+      "lineId": "li_1",
+      "productId": "CTN-001",
+      "quantity": 10,
+      "unitPrice": "3.50",
+      "uomId": "UOM_PIECE",
+      "discountAmount": "0.00"
+    }
+  ],
+  "totals": {
+    "subtotal": "35.00",
+    "discount": "0.00",
+    "shipping": "0.00",
+    "tax": "0.00",
+    "grandTotal": "35.00"
+  },
+  "shippingAddress": {
+    "contactName": "张三",
+    "address1": "示例路 1 号",
+    "address2": "A 栋 101",
+    "city": "上海",
+    "province": "上海",
+    "postalCode": "200000",
+    "country": "CN",
+    "phone": "13800000000"
+  },
+  "placedAt": "2026-11-28T10:00:00+08:00",
+  "note": "示例订单"
+}

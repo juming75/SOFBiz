@@ -1,0 +1,1573 @@
+openapi: 3.1.0
+info:
+  title: SOFBiz Live Commerce Contract（M14 虚拟直播第二形态）
+  version: 0.1.0
+  description: |
+    CarpAI 虚拟直播间（LIVE 频道）前后端契约：直播间、场次与开播/关播、
+    讲解脚本 cue、小黄车商品、互动消息（观众弹幕 / ROBOT 自动应答 / 系统事件）、
+    直播券发放留痕、机器人配置。
+
+    ## 实际路由前缀
+
+    OFBiz REST 网关前缀为 `/rest/carpai`，本文件 server 写
+    `http://localhost:8089/rest`，路径以 `/carpai/live/...` 开头，
+    与 `plugins/carpai-erp-bridge/api/carpai.rest.xml` 的资源路径一一对应。
+
+    ## 统一响应信封（直播模块现状）
+
+    成功与业务失败均返回 HTTP 200/4xx/5xx + 以下信封（由 Groovy 服务统一构造）：
+
+    ```json
+    { "code": 0, "message": "ok", "httpResponseStatus": 200, "data": { } }
+    ```
+
+    - `code = 0` 成功；非 0 为业务错误码，编码规则见
+      [../errors/error-codes.md](../errors/error-codes.md)。
+    - `httpResponseStatus` 是服务端建议的 HTTP 状态（与真实状态行一致）。
+    - 注意：直播模块信封**不含** `traceId` 字段（与主契约
+      `sof-erp-commerce.yaml` 的 `{code,message,traceId,data}` 略有差异）；
+      链路 ID 仍可通过 `X-Trace-Id` 请求/响应头透传。后续统一信封时以
+      error-codes.md 注册表为准做兼容演进。
+
+    ## 机器人应答边界
+
+    `POST .../messages` 只负责消息持久化与审核状态，**不内置大模型**。
+    机器人自动应答由编排层（storefront server action / CarpAI MCP 编排服务）
+    生成后，以 `roleTypeId=ROBOT` 再次调用同一接口落库。
+
+    字段语义与状态枚举以
+    `.trae/specs/live-commerce-channel/spec.md` 及
+    `plugins/carpai-erp/entitydef/entitymodel.xml` 为准。
+  contact:
+    name: SOFBiz maintainers
+    url: https://github.com/juming75/SOFBiz
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+
+x-error-code-registry: ../errors/error-codes.md
+x-contract-artifacts:
+  live-room: ../examples/live-room.json
+  live-session-state: ../examples/live-session-state.json
+  live-message: ../examples/live-message.json
+  live-product: ../examples/live-product.json
+
+servers:
+  - url: http://localhost:8089/rest
+    description: 本地 OFBiz REST 网关（carpai-erp-bridge，端口见 docs/deployment/local-config.md）
+
+security:
+  - ofbizBasic: []
+
+tags:
+  - name: live-rooms
+    description: 直播间（一店一间，storeId 唯一约束 CARPAI_LR_STORE_UQ）
+  - name: live-sessions
+    description: 直播场次、开播/关播与聚合状态
+  - name: live-cues
+    description: 讲解脚本 cue（TALK / PRODUCT_CARD / COUPON）
+  - name: live-products
+    description: 小黄车商品、讲解价、配额与点击计数
+  - name: live-messages
+    description: 互动消息：观众弹幕、ROBOT 回复、系统事件
+  - name: live-coupons
+    description: 直播券发放留痕
+  - name: live-robot-configs
+    description: 虚拟主播/机器人配置（Prompt、知识范围、审核词、音色）
+
+paths:
+  # ── 1. 直播间 ──────────────────────────────────────────────────────────
+  /carpai/live/rooms:
+    get:
+      tags: [live-rooms]
+      operationId: carpaiLiveListRooms
+      summary: 查询直播间列表
+      description: 可按 storeId / statusId 过滤，按创建时间倒序。
+      parameters:
+        - name: storeId
+          in: query
+          required: false
+          schema: { type: string, example: "9000" }
+        - name: statusId
+          in: query
+          required: false
+          description: 房间状态 LR_SETUP / LR_READY / LR_LIVE / LR_DISABLED
+          schema: { type: string, enum: [LR_SETUP, LR_READY, LR_LIVE, LR_DISABLED] }
+      responses:
+        "200":
+          description: 直播间列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRoomListEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-rooms]
+      operationId: carpaiLiveCreateRoom
+      summary: 创建直播间（一店一间）
+      description: |
+        `storeId` 必填且必须是已存在的 ProductStore。同一店铺重复创建返回
+        `409 / 40902`，响应 `data.existingLiveRoomId` 带回已存在房间 ID
+        （并发场景下由唯一索引 CARPAI_LR_STORE_UQ + 异常链识别兜底）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveRoomCreateRequest"
+            examples:
+              default:
+                $ref: "#/components/examples/RoomCreate"
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRoomEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          description: 店铺不存在（40406）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              examples:
+                storeNotFound:
+                  $ref: "#/components/examples/StoreNotFoundError"
+        "409":
+          description: 该店铺已存在直播间（40902）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRoomConflictEnvelope"
+              examples:
+                duplicateStore:
+                  $ref: "#/components/examples/RoomConflictError"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/rooms/{liveRoomId}:
+    parameters:
+      - $ref: "#/components/parameters/LiveRoomId"
+    get:
+      tags: [live-rooms]
+      operationId: carpaiLiveGetRoom
+      summary: 直播间详情
+      responses:
+        "200":
+          description: 直播间详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRoomEnvelope"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    patch:
+      tags: [live-rooms]
+      operationId: carpaiLiveUpdateRoom
+      summary: 更新直播间（允许换绑 storeId，仍受一店一间约束）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveRoomUpdateRequest"
+      responses:
+        "200":
+          description: 更新后的直播间
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRoomEnvelope"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "409":
+          description: 目标店铺已存在直播间（40902）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/rooms/{liveRoomId}/sessions:
+    parameters:
+      - $ref: "#/components/parameters/LiveRoomId"
+    get:
+      tags: [live-sessions]
+      operationId: carpaiLiveListSessions
+      summary: 查询直播间下的场次
+      parameters:
+        - name: statusId
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [LS_SCHEDULED, LS_LIVE, LS_ENDED, LS_CANCELLED]
+      responses:
+        "200":
+          description: 场次列表（按 scheduledStartDate 升序）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSessionListEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 2. 场次与开播 ──────────────────────────────────────────────────────
+  /carpai/live/sessions:
+    post:
+      tags: [live-sessions]
+      operationId: carpaiLiveCreateSession
+      summary: 为直播间创建直播场次
+      description: 不传 sessionSeq 时按该房间已有场次数 +1 生成；scheduledStartDate 缺省取当前时间。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveSessionCreateRequest"
+      responses:
+        "201":
+          description: 已创建场次
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSessionEnvelope"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/sessions/{liveSessionId}/state:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    get:
+      tags: [live-sessions]
+      operationId: carpaiLiveSessionState
+      summary: 直播间聚合状态（首屏一次拉齐）
+      description: |
+        返回 session、room、robotConfig、cues（按 cueSeq）、products（按 displaySeq）、
+        最近 100 条 MSG_VISIBLE 消息及 messageCount。前台轮询本端点即可。
+      responses:
+        "200":
+          description: 聚合状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSessionStateEnvelope"
+              # 完整示例见 contracts/examples/live-session-state.json 与 x-contract-artifacts
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/sessions/{liveSessionId}/start:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    post:
+      tags: [live-sessions]
+      operationId: carpaiLiveStartSession
+      summary: 开播
+      description: 场次置 LS_LIVE（补 actualStartDate），所属房间同时置 LR_LIVE。幂等：已 LIVE 不重复改时间。
+      responses:
+        "200":
+          description: 开播后的场次
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSessionEnvelope"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/sessions/{liveSessionId}/end:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    post:
+      tags: [live-sessions]
+      operationId: carpaiLiveEndSession
+      summary: 关播
+      description: 场次置 LS_ENDED（补 actualEndDate），房间回到 LR_READY。
+      responses:
+        "200":
+          description: 关播后的场次
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSessionEnvelope"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 3. 讲解 cue ────────────────────────────────────────────────────────
+  /carpai/live/sessions/{liveSessionId}/cues:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    get:
+      tags: [live-cues]
+      operationId: carpaiLiveListCues
+      summary: 查询场次的讲解脚本
+      responses:
+        "200":
+          description: cue 列表（按 cueSeq 升序）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCueListEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-cues]
+      operationId: carpaiLiveCreateCue
+      summary: 新增讲解 cue
+      description: |
+        `cueType=PRODUCT_CARD` 时必须提供 `productId`，否则返回 `400 / 40002`。
+        cueSeq 缺省追加到末尾。(liveSessionId, cueSeq) 有唯一约束。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCueCreateRequest"
+            examples:
+              productCard:
+                summary: 商品卡 cue
+                value:
+                  cueSeq: 2
+                  cueType: PRODUCT_CARD
+                  productId: CTN-001
+                  cueText: "CTN-001 直播间专享价 2.35 元/个，小黄车 1 号链接。"
+                  triggerOffsetSec: 60
+                  durationSec: 180
+                  cueStatusId: CUE_READY
+      responses:
+        "201":
+          description: 已创建 cue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCueEnvelope"
+        "400":
+          description: 缺少参数（40001）或 PRODUCT_CARD 缺 productId（40002）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              examples:
+                cueMissingProduct:
+                  $ref: "#/components/examples/CueMissingProductError"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/cues/{scriptCueId}:
+    parameters:
+      - $ref: "#/components/parameters/ScriptCueId"
+    patch:
+      tags: [live-cues]
+      operationId: carpaiLiveUpdateCue
+      summary: 更新讲解 cue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCueUpdateRequest"
+      responses:
+        "200":
+          description: 更新后的 cue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCueEnvelope"
+        "404":
+          $ref: "#/components/responses/CueNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    delete:
+      tags: [live-cues]
+      operationId: carpaiLiveDeleteCue
+      summary: 删除讲解 cue
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedEnvelope"
+        "404":
+          $ref: "#/components/responses/CueNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 4. 小黄车 ──────────────────────────────────────────────────────────
+  /carpai/live/sessions/{liveSessionId}/products:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    get:
+      tags: [live-products]
+      operationId: carpaiLiveListProducts
+      summary: 查询小黄车商品
+      responses:
+        "200":
+          description: 小黄车列表（按 displaySeq 升序）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveProductListEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-products]
+      operationId: carpaiLiveAddProduct
+      summary: 加入小黄车（幂等 upsert）
+      description: |
+        (liveSessionId, productId) 有唯一约束。已存在时更新讲解价、币种、配额、
+        排序与状态并返回 200；不存在时新建并返回 201。
+        `productId` 必须是已存在的 OFBiz Product，否则 `404 / 40401`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveProductAddRequest"
+            examples:
+              addCarton:
+                $ref: "#/components/examples/ProductAdd"
+      responses:
+        "200":
+          description: 已存在并更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveProductEnvelope"
+        "201":
+          description: 新加入小黄车
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveProductEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          description: 场次不存在（40403）或商品不存在（40401）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              examples:
+                productNotFound:
+                  $ref: "#/components/examples/ProductNotFoundError"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/products/{liveProductId}:
+    parameters:
+      - $ref: "#/components/parameters/LiveProductId"
+    patch:
+      tags: [live-products]
+      operationId: carpaiLiveUpdateProduct
+      summary: 更新小黄车商品（讲解价 / 排序 / 状态 / 配额）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveProductUpdateRequest"
+      responses:
+        "200":
+          description: 更新后的小黄车商品
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveProductEnvelope"
+        "404":
+          $ref: "#/components/responses/LiveProductNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    delete:
+      tags: [live-products]
+      operationId: carpaiLiveRemoveProduct
+      summary: 移出小黄车
+      description: 仅删除直播挂车记录；订单归因保留在 OrderAttribute（liveSessionId/liveRoomId/anchorType）。
+      responses:
+        "200":
+          description: 已移出
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedEnvelope"
+        "404":
+          $ref: "#/components/responses/LiveProductNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/products/{liveProductId}/click:
+    parameters:
+      - $ref: "#/components/parameters/LiveProductId"
+    post:
+      tags: [live-products]
+      operationId: carpaiLiveProductClick
+      summary: 商品卡点击计数 +1
+      responses:
+        "200":
+          description: 最新点击数
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductClickEnvelope"
+        "404":
+          $ref: "#/components/responses/LiveProductNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 5. 互动消息 ────────────────────────────────────────────────────────
+  /carpai/live/sessions/{liveSessionId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    get:
+      tags: [live-messages]
+      operationId: carpaiLiveListMessages
+      summary: 查询直播消息
+      parameters:
+        - name: auditStatusId
+          in: query
+          required: false
+          description: 默认 MSG_VISIBLE；传 ALL 返回全部审核状态
+          schema: { type: string, default: MSG_VISIBLE }
+        - name: limit
+          in: query
+          required: false
+          description: 返回最近 N 条，服务端夹紧到 1–500，默认 100
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200":
+          description: 消息列表（按 createdDate 升序）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveMessageListEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-messages]
+      operationId: carpaiLivePostMessage
+      summary: 发送消息（观众弹幕 / 机器人回复 / 系统事件共用）
+      description: |
+        - 观众端调用时 `roleTypeId` 默认 `VIEWER`；未登录时传 `guestToken` 做匿名归因，
+          服务端不写 partyId。
+        - 机器人编排层生成回复后，以 `roleTypeId=ROBOT`、`filteredFlag=Y` 调用本端点落库。
+        - 本服务不做内容生成；敏感词审核由编排层/审核后台负责，`auditStatusId`
+          可显式传 MSG_PENDING / MSG_BLOCKED。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveMessageCreateRequest"
+            examples:
+              viewer:
+                $ref: "#/components/examples/MessageViewer"
+              robot:
+                $ref: "#/components/examples/MessageRobot"
+      responses:
+        "201":
+          description: 已落库消息
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveMessageEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 6. 直播券 ──────────────────────────────────────────────────────────
+  /carpai/live/sessions/{liveSessionId}/coupons:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    get:
+      tags: [live-coupons]
+      operationId: carpaiLiveListCouponGrants
+      summary: 查询场次的发券记录
+      responses:
+        "200":
+          description: 发券记录（按 grantedDate 倒序）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCouponGrantListEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-coupons]
+      operationId: carpaiLiveGrantCoupon
+      summary: 直播发券留痕
+      description: productPromoId 与 couponCode 至少提供一个，否则 400/40001。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCouponGrantRequest"
+      responses:
+        "201":
+          description: 已留痕的发券记录（初始 CG_GRANTED）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCouponGrantEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 7. 机器人配置 ──────────────────────────────────────────────────────
+  /carpai/live/robot-configs:
+    get:
+      tags: [live-robot-configs]
+      operationId: carpaiLiveListRobotConfigs
+      summary: 查询机器人/数字人配置
+      parameters:
+        - name: storeId
+          in: query
+          required: false
+          schema: { type: string, example: "9000" }
+      responses:
+        "200":
+          description: 配置列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRobotConfigListEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-robot-configs]
+      operationId: carpaiLiveCreateRobotConfig
+      summary: 新增机器人/数字人配置（一店可多版本）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveRobotConfigCreateRequest"
+            examples:
+              default:
+                value:
+                  storeId: "9000"
+                  configName: "小C · 工业品导购主播"
+                  agentId: CARPAI_MCP_LIVE_GD
+                  agentEndpoint: "https://mcp.carpai.local/mcp"
+                  modelName: carpai-guide-local
+                  promptTemplate: "你是 CarpAI 工业品直播导购，只回答本场商品、价格、库存、发货与优惠问题。"
+                  knowledgeScope: "LIVE-SES-9001:products,cues,promotions"
+                  voiceId: zh_CN-huayan-medium
+                  localeId: zh-CN
+                  moderationWords: "最先进,最好,第一,国家级,顶级,绝无仅有,100%"
+                  aiLabelText: "本直播间由 AI 虚拟主播提供讲解"
+                  enabled: "Y"
+      responses:
+        "201":
+          description: 已创建配置
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRobotConfigEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/sessions/{liveSessionId}/attribution:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    post:
+      tags: [live-attribution]
+      operationId: carpaiLiveRecordOrderAttribution
+      summary: 记录直播订单归因并累加小黄车计数（T8）
+      description: |
+        - 由下单侧（Medusa 订单 `order.placed` 订阅器 / 对账补偿）调用，把 `liveSessionId/liveRoomId/anchorType`
+          写入 OFBiz `OrderAttribute`，并累加对应小黄车商品的 `orderCount/stockSold/gmvAmount`。
+        - 幂等：订单已有 `LIVE_SESSION_ID` 且与本次一致直接返回 `alreadyRecorded=true`，不重复计数；
+          同一订单归属到其它场次返回 `409/40901`。
+        - `orderId` 与 `channelOrderId` 二选一：`channelOrderId` 按 `OrderHeader.externalId` 解析出 OFBiz 订单号。
+        - 商品不在本场小黄车时不阻断归因，记入 `warnings` 并跳过该商品计数。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveOrderAttributionRequest"
+            examples:
+              byChannelOrder:
+                value:
+                  channelOrderId: order_01JDEMO0000000000000000001
+                  anchorType: ROBOT
+                  items:
+                    - productId: CTN-001
+                      quantity: 10
+                      amount: "23.50"
+      responses:
+        "200":
+          description: 归因结果（重复调用返回 alreadyRecorded=true）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveOrderAttributionEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          description: 直播场次（40403）或订单（40401）不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              example:
+                code: 40401
+                message: "订单不存在: order_404"
+                httpResponseStatus: 404
+                data: null
+        "409":
+          description: 订单已归属其它直播场次（40901 幂等键内容冲突）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              example:
+                code: 40901
+                message: "订单 10020 已归属直播场次 LIVE-SES-9001，不能重复归属到 LIVE-SES-9002"
+                httpResponseStatus: 409
+                data: null
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/sessions/{liveSessionId}/reconcile:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    post:
+      tags: [live-attribution]
+      operationId: carpaiLiveReconcileCounts
+      summary: 按归因订单重算小黄车计数（对账/补偿）
+      description: |
+        按 `OrderAttribute(LIVE_SESSION_ID)` 反查订单，用实际商品行重算 `CarpaiLiveProduct` 的
+        `orderCount`（含该商品的订单数）/`stockSold`（数量合计）/`gmvAmount`（quantity×unitPrice）。
+        用于归因回写失败后的补偿与运营对账。
+      responses:
+        "200":
+          description: 校准结果（before/after 对照）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveReconcileEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+# ──────────────────────────────────────────────────────────────────────────
+components:
+  securitySchemes:
+    ofbizBasic:
+      type: http
+      scheme: basic
+      description: OFBiz REST 网关 HTTP Basic 认证（carpai-erp-bridge 服务 auth=true）
+
+  parameters:
+    LiveRoomId:
+      name: liveRoomId
+      in: path
+      required: true
+      schema: { type: string, example: LIVE-ROOM-9000 }
+    LiveSessionId:
+      name: liveSessionId
+      in: path
+      required: true
+      schema: { type: string, example: LIVE-SES-9001 }
+    ScriptCueId:
+      name: scriptCueId
+      in: path
+      required: true
+      schema: { type: string, example: LIVE-CUE-9002 }
+    LiveProductId:
+      name: liveProductId
+      in: path
+      required: true
+      schema: { type: string, example: LIVE-LP-9001 }
+
+  responses:
+    MissingParam:
+      description: 请求参数缺失或不合法（40001 / 40002）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LiveErrorEnvelope"
+          examples:
+            missingStore:
+              $ref: "#/components/examples/MissingParamError"
+    RoomNotFound:
+      description: 直播间不存在（40402）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LiveErrorEnvelope"
+          example:
+            code: 40402
+            message: "直播间不存在: LIVE-ROOM-404"
+            httpResponseStatus: 404
+            data: null
+    SessionNotFound:
+      description: 直播场次不存在（40403）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LiveErrorEnvelope"
+          example:
+            code: 40403
+            message: "直播场次不存在: LIVE-SES-404"
+            httpResponseStatus: 404
+            data: null
+    CueNotFound:
+      description: 讲解 cue 不存在（40404）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LiveErrorEnvelope"
+          example:
+            code: 40404
+            message: "讲解 cue 不存在: LIVE-CUE-404"
+            httpResponseStatus: 404
+            data: null
+    LiveProductNotFound:
+      description: 小黄车商品不存在（40405）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LiveErrorEnvelope"
+          example:
+            code: 40405
+            message: "小黄车商品不存在: LIVE-LP-404"
+            httpResponseStatus: 404
+            data: null
+    ServerError:
+      description: 服务端未捕获异常（50001，message 含模块上下文）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LiveErrorEnvelope"
+          example:
+            code: 50001
+            message: "查询直播状态失败: ..."
+            httpResponseStatus: 500
+            data: null
+
+  examples:
+    RoomCreate:
+      summary: 创建直播间
+      value:
+        storeId: "9000"
+        roomName: CarpAI 工业品直播厅
+        hostType: ROBOT
+        robotConfigId: LIVE-ROBOT-9000
+        intro: 纸箱/线缆/钢材源头工厂直供，虚拟主播小C实时讲解。
+        statusId: LR_SETUP
+        scheduledStartDate: "2026-12-25 10:00:00"
+    RoomConflictError:
+      summary: 一店一间冲突
+      value:
+        code: 40902
+        message: "该店铺已存在直播间（一店一间）: LIVE-ROOM-9000"
+        httpResponseStatus: 409
+        data:
+          existingLiveRoomId: LIVE-ROOM-9000
+    StoreNotFoundError:
+      value:
+        code: 40406
+        message: "店铺不存在: 9999"
+        httpResponseStatus: 404
+        data: null
+    MissingParamError:
+      value:
+        code: 40001
+        message: 缺少 storeId
+        httpResponseStatus: 400
+        data: null
+    CueMissingProductError:
+      value:
+        code: 40002
+        message: PRODUCT_CARD 类型 cue 必须提供 productId
+        httpResponseStatus: 400
+        data: null
+    ProductNotFoundError:
+      value:
+        code: 40401
+        message: "商品不存在: NO-SUCH-SKU"
+        httpResponseStatus: 404
+        data: null
+    ProductAdd:
+      value:
+        productId: CTN-001
+        displaySeq: 1
+        livePrice: 2.35
+        currencyUomId: CNY
+        stockQuota: 1000
+        lpStatusId: LP_SHOWING
+    MessageViewer:
+      value:
+        content: CTN-001 最少起订量是多少？
+        guestToken: G-DEMO-0009
+        roleTypeId: VIEWER
+        msgType: TEXT
+    MessageRobot:
+      value:
+        content: "CTN-001 单个起订，1000 个起享直播间专享价 2.35 元/个。（本回复由 AI 虚拟主播生成）"
+        roleTypeId: ROBOT
+        msgType: TEXT
+        productId: CTN-001
+        auditStatusId: MSG_VISIBLE
+        filteredFlag: "Y"
+
+  schemas:
+    # ── 信封 ──
+    LiveEnvelope:
+      type: object
+      required: [code, message, httpResponseStatus, data]
+      properties:
+        code:
+          type: integer
+          description: 0 成功；非 0 见错误码注册表
+          example: 0
+        message:
+          type: string
+          example: ok
+        httpResponseStatus:
+          type: integer
+          description: 服务端建议/实际 HTTP 状态码
+          example: 200
+        data:
+          description: 业务载荷
+    LiveErrorEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            code:
+              type: integer
+              example: 40001
+            message:
+              type: string
+            httpResponseStatus:
+              type: integer
+            data:
+              description: 业务失败时固定为 null（个别 409 场景会带回上下文对象，见 LiveRoomConflictEnvelope）
+              example: null
+    LiveRoomConflictEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveErrorEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                existingLiveRoomId:
+                  type: string
+                  example: LIVE-ROOM-9000
+
+    # ── 实体 ──
+    LiveRoom:
+      type: object
+      required: [liveRoomId, storeId, roomName, hostType, statusId]
+      properties:
+        liveRoomId: { type: string, example: LIVE-ROOM-9000 }
+        storeId: { type: string, example: "9000", description: 一店一间唯一约束 }
+        roomName: { type: string, example: CarpAI 工业品直播厅 }
+        hostType: { type: string, enum: [ROBOT, HUMAN, HYBRID], example: ROBOT }
+        robotConfigId: { type: [string, "null"], example: LIVE-ROBOT-9000 }
+        coverUrl: { type: [string, "null"], format: uri }
+        intro: { type: [string, "null"] }
+        statusId:
+          type: string
+          enum: [LR_SETUP, LR_READY, LR_LIVE, LR_DISABLED]
+          example: LR_LIVE
+        scheduledStartDate: { type: [string, "null"], format: date-time }
+        actualStartDate: { type: [string, "null"], format: date-time }
+        actualEndDate: { type: [string, "null"], format: date-time }
+        createdByUserLogin: { type: [string, "null"] }
+        createdDate: { type: [string, "null"], format: date-time }
+
+    LiveSession:
+      type: object
+      required: [liveSessionId, liveRoomId, storeId, statusId]
+      properties:
+        liveSessionId: { type: string, example: LIVE-SES-9001 }
+        liveRoomId: { type: string, example: LIVE-ROOM-9000 }
+        storeId: { type: string, example: "9000" }
+        sessionSeq: { type: [integer, "null"], example: 1 }
+        statusId:
+          type: string
+          enum: [LS_SCHEDULED, LS_LIVE, LS_ENDED, LS_CANCELLED]
+          example: LS_LIVE
+        scheduledStartDate: { type: [string, "null"], format: date-time }
+        actualStartDate: { type: [string, "null"], format: date-time }
+        actualEndDate: { type: [string, "null"], format: date-time }
+        peakViewerCount: { type: [integer, "null"], example: 128 }
+        totalViewCount: { type: [integer, "null"], example: 1024 }
+        likeCount: { type: [integer, "null"], example: 356 }
+        recordingUrl: { type: [string, "null"] }
+        replayContentId: { type: [string, "null"] }
+        createdDate: { type: [string, "null"], format: date-time }
+
+    LiveCue:
+      type: object
+      required: [scriptCueId, liveSessionId, cueSeq, cueType]
+      properties:
+        scriptCueId: { type: string, example: LIVE-CUE-9002 }
+        liveSessionId: { type: string, example: LIVE-SES-9001 }
+        cueSeq: { type: integer, example: 2, description: 同场次内唯一 }
+        cueType: { type: string, enum: [TALK, PRODUCT_CARD, COUPON], example: PRODUCT_CARD }
+        productId: { type: [string, "null"], example: CTN-001 }
+        productPromoId: { type: [string, "null"] }
+        cueText: { type: [string, "null"], description: 主播口播文案 }
+        actionPayload:
+          type: [string, "null"]
+          description: 字符串化 JSON，如商品卡样式/券配置
+          example: '{"cardStyle":"SPOTLIGHT","pin":true}'
+        triggerOffsetSec: { type: [integer, "null"] }
+        durationSec: { type: [integer, "null"] }
+        cueStatusId:
+          type: string
+          enum: [CUE_DRAFT, CUE_READY, CUE_PLAYED, CUE_SKIPPED]
+          example: CUE_READY
+
+    LiveProduct:
+      type: object
+      required: [liveProductId, liveSessionId, productId, lpStatusId]
+      properties:
+        liveProductId: { type: string, example: LIVE-LP-9001 }
+        liveSessionId: { type: string, example: LIVE-SES-9001 }
+        productId: { type: string, example: CTN-001 }
+        displaySeq: { type: [integer, "null"], example: 1 }
+        livePrice:
+          type: [number, string, "null"]
+          description: 直播讲解价，BigDecimal 序列化为数字；前端按字符串十进制处理
+          example: "2.35"
+        currencyUomId: { type: [string, "null"], example: CNY }
+        stockQuota: { type: [integer, "null"], example: 1000 }
+        stockSold: { type: [integer, "null"], example: 120 }
+        clickCount: { type: [integer, "null"], example: 486 }
+        orderCount: { type: [integer, "null"], example: 18 }
+        gmvAmount: { type: [number, string, "null"], example: "2820.00" }
+        lpStatusId:
+          type: string
+          enum: [LP_PENDING, LP_SHOWING, LP_PINNED, LP_REMOVED]
+          example: LP_SHOWING
+
+    LiveMessage:
+      type: object
+      required: [liveMessageId, liveSessionId, roleTypeId, msgType, content, auditStatusId]
+      properties:
+        liveMessageId: { type: string, example: LIVE-MSG-9002 }
+        liveSessionId: { type: string, example: LIVE-SES-9001 }
+        liveRoomId: { type: [string, "null"], example: LIVE-ROOM-9000 }
+        partyId: { type: [string, "null"], description: 已登录用户；匿名时为空 }
+        guestToken: { type: [string, "null"], description: 匿名访客令牌 }
+        roleTypeId:
+          type: string
+          enum: [VIEWER, ROBOT, HOST, SYSTEM]
+          example: ROBOT
+        msgType:
+          type: string
+          enum: [TEXT, PRODUCT_CARD, ENTER, COUPON, ORDER]
+          example: TEXT
+        content: { type: string, example: "您好，CTN-001 直播间价 2.35 元/个。（本回复由 AI 虚拟主播生成）" }
+        productId: { type: [string, "null"], example: CTN-001 }
+        auditStatusId:
+          type: string
+          enum: [MSG_PENDING, MSG_VISIBLE, MSG_BLOCKED]
+          example: MSG_VISIBLE
+        filteredFlag:
+          type: string
+          enum: ["Y", "N"]
+          description: Y 表示经过审核词/合规过滤或为机器人产生
+          example: "Y"
+        createdDate: { type: [string, "null"], format: date-time }
+
+    LiveCouponGrant:
+      type: object
+      required: [couponGrantId, liveSessionId, grantStatusId]
+      properties:
+        couponGrantId: { type: string, example: LIVE-CG-9001 }
+        liveSessionId: { type: string }
+        liveRoomId: { type: [string, "null"] }
+        productPromoId: { type: [string, "null"] }
+        couponCode: { type: [string, "null"], example: LIVE9001 }
+        partyId: { type: [string, "null"] }
+        liveMessageId: { type: [string, "null"] }
+        grantStatusId:
+          type: string
+          enum: [CG_GRANTED, CG_CLAIMED, CG_USED, CG_EXPIRED]
+          example: CG_GRANTED
+        grantedDate: { type: [string, "null"], format: date-time }
+        claimedDate: { type: [string, "null"], format: date-time }
+        usedDate: { type: [string, "null"], format: date-time }
+        orderId: { type: [string, "null"] }
+
+    LiveRobotConfig:
+      type: object
+      required: [robotConfigId, storeId, configName, localeId, enabled]
+      properties:
+        robotConfigId: { type: string, example: LIVE-ROBOT-9000 }
+        storeId: { type: string, example: "9000" }
+        configName: { type: string, example: "小C · 工业品导购主播" }
+        agentId: { type: [string, "null"], example: CARPAI_MCP_LIVE_GD }
+        agentEndpoint: { type: [string, "null"], description: CarpAI MCP / Agent 端点（仅服务端使用） }
+        modelName: { type: [string, "null"] }
+        promptTemplate: { type: [string, "null"] }
+        knowledgeScope: { type: [string, "null"], description: 可访问知识范围，如本场 products/cues/promotions }
+        voiceId: { type: [string, "null"], example: zh_CN-huayan-medium }
+        avatarUrl: { type: [string, "null"] }
+        localeId: { type: string, example: zh-CN }
+        moderationWords:
+          type: [string, "null"]
+          description: 逗号分隔的极限词/违禁词表
+          example: "最先进,最好,第一,国家级,顶级,绝无仅有,100%"
+        aiLabelText: { type: [string, "null"], example: 本直播间由 AI 虚拟主播提供讲解 }
+        enabled: { type: string, enum: ["Y", "N"], example: "Y" }
+        createdDate: { type: [string, "null"], format: date-time }
+
+    LiveSessionState:
+      type: object
+      required: [session, room, cues, products, messages, messageCount]
+      properties:
+        session: { $ref: "#/components/schemas/LiveSession" }
+        room: { $ref: "#/components/schemas/LiveRoom" }
+        robotConfig:
+          oneOf:
+            - $ref: "#/components/schemas/LiveRobotConfig"
+            - type: "null"
+        cues:
+          type: array
+          items: { $ref: "#/components/schemas/LiveCue" }
+        products:
+          type: array
+          items: { $ref: "#/components/schemas/LiveProduct" }
+        messages:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/LiveMessage" }
+        messageCount: { type: integer, description: 场次内可见消息总数（messages 可能只取最近 100 条） }
+
+    # ── 列表 data 包装 ──
+    LiveRoomList:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LiveRoom" } }
+        count: { type: integer }
+    LiveSessionList:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LiveSession" } }
+        count: { type: integer }
+    LiveCueList:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LiveCue" } }
+        count: { type: integer }
+    LiveProductList:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LiveProduct" } }
+        count: { type: integer }
+    LiveMessageList:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LiveMessage" } }
+        count: { type: integer }
+    LiveCouponGrantList:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LiveCouponGrant" } }
+        count: { type: integer }
+    LiveRobotConfigList:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LiveRobotConfig" } }
+        count: { type: integer }
+    DeletedResult:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: { type: string }
+    ProductClickResult:
+      type: object
+      required: [liveProductId, clickCount]
+      properties:
+        liveProductId: { type: string }
+        clickCount: { type: integer }
+    LiveOrderAttributionItem:
+      type: object
+      properties:
+        liveProductId: { type: string }
+        productId: { type: string }
+        quantity: { type: number }
+        amount: { type: string, description: 十进制字符串金额 }
+        orderCount: { type: integer }
+        stockSold: { type: integer }
+        gmvAmount: { type: string }
+    LiveOrderAttributionResult:
+      type: object
+      required: [orderId, liveSessionId, alreadyRecorded]
+      properties:
+        orderId: { type: string, description: OFBiz 订单号 }
+        channelOrderId: { type: [string, "null"], description: 渠道订单号（OrderHeader.externalId） }
+        liveSessionId: { type: string }
+        liveRoomId: { type: string }
+        anchorType: { type: string, enum: [ROBOT, HUMAN, HYBRID] }
+        alreadyRecorded: { type: boolean, description: true 表示幂等命中，未重复计数 }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LiveOrderAttributionItem" }
+        warnings:
+          type: array
+          items: { type: string }
+    LiveReconcileItem:
+      type: object
+      properties:
+        liveProductId: { type: string }
+        productId: { type: string }
+        before:
+          type: object
+          properties:
+            orderCount: { type: integer }
+            stockSold: { type: integer }
+            gmvAmount: { type: string }
+        after:
+          type: object
+          properties:
+            orderCount: { type: integer }
+            stockSold: { type: integer }
+            gmvAmount: { type: string }
+    LiveReconcileResult:
+      type: object
+      required: [liveSessionId, attributedOrders, items]
+      properties:
+        liveSessionId: { type: string }
+        attributedOrders: { type: integer, description: 带本场归因的订单数 }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LiveReconcileItem" }
+        reconciledAt: { type: string, format: date-time }
+
+    # ── 成功信封 ──
+    LiveRoomEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveRoom" }
+    LiveRoomListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveRoomList" }
+    LiveSessionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveSession" }
+    LiveSessionListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveSessionList" }
+    LiveSessionStateEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveSessionState" }
+    LiveCueEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCue" }
+    LiveCueListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCueList" }
+    LiveProductEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveProduct" }
+    LiveProductListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveProductList" }
+    LiveMessageEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveMessage" }
+    LiveMessageListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveMessageList" }
+    LiveCouponGrantEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCouponGrant" }
+    LiveCouponGrantListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCouponGrantList" }
+    LiveRobotConfigEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveRobotConfig" }
+    LiveRobotConfigListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveRobotConfigList" }
+    DeletedEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/DeletedResult" }
+    ProductClickEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/ProductClickResult" }
+    LiveOrderAttributionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveOrderAttributionResult" }
+    LiveReconcileEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveReconcileResult" }
+
+    # ── 请求体 ──
+    LiveRoomCreateRequest:
+      type: object
+      required: [storeId]
+      properties:
+        liveRoomId: { type: string, description: 不传则由 OFBiz 序列生成 }
+        storeId: { type: string }
+        roomName: { type: string }
+        hostType: { type: string, enum: [ROBOT, HUMAN, HYBRID], default: ROBOT }
+        robotConfigId: { type: string }
+        coverUrl: { type: string }
+        intro: { type: string }
+        statusId: { type: string, default: LR_SETUP }
+        scheduledStartDate: { type: string, description: "yyyy-MM-dd HH:mm:ss 或 RFC3339/毫秒" }
+    LiveRoomUpdateRequest:
+      type: object
+      properties:
+        storeId: { type: string, description: 换绑店铺；目标店铺已有房间时 40902 }
+        roomName: { type: string }
+        hostType: { type: string, enum: [ROBOT, HUMAN, HYBRID] }
+        robotConfigId: { type: string }
+        coverUrl: { type: string }
+        intro: { type: string }
+        statusId: { type: string, enum: [LR_SETUP, LR_READY, LR_LIVE, LR_DISABLED] }
+        scheduledStartDate: { type: string }
+        actualStartDate: { type: string }
+        actualEndDate: { type: string }
+
+    LiveSessionCreateRequest:
+      type: object
+      required: [liveRoomId]
+      properties:
+        liveSessionId: { type: string }
+        liveRoomId: { type: string }
+        sessionSeq: { type: integer }
+        statusId: { type: string, default: LS_SCHEDULED }
+        scheduledStartDate: { type: string }
+        actualStartDate: { type: string }
+        actualEndDate: { type: string }
+        peakViewerCount: { type: integer }
+        totalViewCount: { type: integer }
+        likeCount: { type: integer }
+        recordingUrl: { type: string }
+        replayContentId: { type: string }
+
+    LiveCueCreateRequest:
+      type: object
+      required: [cueType]
+      properties:
+        scriptCueId: { type: string }
+        cueSeq: { type: integer }
+        cueType: { type: string, enum: [TALK, PRODUCT_CARD, COUPON] }
+        productId: { type: string, description: cueType=PRODUCT_CARD 时必填 }
+        productPromoId: { type: string }
+        cueText: { type: string }
+        actionPayload: { type: string, description: 字符串化 JSON }
+        triggerOffsetSec: { type: integer }
+        durationSec: { type: integer }
+        cueStatusId: { type: string, default: CUE_DRAFT }
+    LiveCueUpdateRequest:
+      type: object
+      properties:
+        cueSeq: { type: integer }
+        cueType: { type: string, enum: [TALK, PRODUCT_CARD, COUPON] }
+        productId: { type: string }
+        productPromoId: { type: string }
+        cueText: { type: string }
+        actionPayload: { type: string }
+        triggerOffsetSec: { type: integer }
+        durationSec: { type: integer }
+        cueStatusId: { type: string, enum: [CUE_DRAFT, CUE_READY, CUE_PLAYED, CUE_SKIPPED] }
+
+    LiveProductAddRequest:
+      type: object
+      required: [productId]
+      properties:
+        liveProductId: { type: string }
+        productId: { type: string }
+        displaySeq: { type: integer }
+        livePrice: { type: number, description: 直播讲解价（BigDecimal） }
+        currencyUomId: { type: string, default: CNY }
+        stockQuota: { type: integer }
+        lpStatusId: { type: string, enum: [LP_PENDING, LP_SHOWING, LP_PINNED, LP_REMOVED], default: LP_PENDING }
+    LiveProductUpdateRequest:
+      type: object
+      properties:
+        livePrice: { type: number }
+        currencyUomId: { type: string }
+        displaySeq: { type: integer }
+        stockQuota: { type: integer }
+        lpStatusId: { type: string, enum: [LP_PENDING, LP_SHOWING, LP_PINNED, LP_REMOVED] }
+
+    LiveMessageCreateRequest:
+      type: object
+      required: [content]
+      properties:
+        liveMessageId: { type: string }
+        content: { type: string, maxLength: 500 }
+        msgType: { type: string, enum: [TEXT, PRODUCT_CARD, ENTER, COUPON, ORDER], default: TEXT }
+        roleTypeId: { type: string, enum: [VIEWER, ROBOT, HOST, SYSTEM], default: VIEWER }
+        productId: { type: string }
+        partyId: { type: string, description: 服务端优先取登录 userLoginId，未登录才使用 body.partyId }
+        guestToken: { type: string }
+        auditStatusId: { type: string, enum: [MSG_PENDING, MSG_VISIBLE, MSG_BLOCKED], default: MSG_VISIBLE }
+        filteredFlag: { type: string, enum: ["Y", "N"], default: "N" }
+
+    LiveCouponGrantRequest:
+      type: object
+      properties:
+        couponGrantId: { type: string }
+        productPromoId: { type: string }
+        couponCode: { type: string }
+        partyId: { type: string }
+        liveMessageId: { type: string }
+
+    LiveRobotConfigCreateRequest:
+      type: object
+      required: [storeId, configName]
+      properties:
+        robotConfigId: { type: string }
+        storeId: { type: string }
+        configName: { type: string }
+        agentId: { type: string }
+        agentEndpoint: { type: string }
+        modelName: { type: string }
+        promptTemplate: { type: string }
+        knowledgeScope: { type: string }
+        voiceId: { type: string }
+        avatarUrl: { type: string }
+        localeId: { type: string, default: zh-CN }
+        moderationWords: { type: string }
+        aiLabelText: { type: string, default: 本直播间由 AI 虚拟主播提供讲解 }
+        enabled: { type: string, enum: ["Y", "N"], default: "Y" }
+
+    LiveOrderAttributionRequest:
+      type: object
+      description: orderId 与 channelOrderId 至少提供一个
+      properties:
+        orderId: { type: string, description: OFBiz 订单号，优先使用 }
+        channelOrderId: { type: string, description: 渠道/Medusa 订单号，按 OrderHeader.externalId 解析 }
+        liveRoomId: { type: string, description: 缺省取场次所属房间 }
+        anchorType: { type: string, enum: [ROBOT, HUMAN, HYBRID], default: ROBOT }
+        items:
+          type: array
+          description: 可选商品行快照；缺省读取订单实际 OrderItem 行
+          items:
+            type: object
+            required: [productId]
+            properties:
+              productId: { type: string }
+              quantity: { type: number, default: 1 }
+              amount: { type: string, description: 行金额（十进制字符串），缺省 0 }

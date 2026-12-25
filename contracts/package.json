@@ -1,0 +1,18 @@
+{
+  "name": "@sofbiz/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SOFBiz language-neutral contracts between OFBiz and Medusa",
+  "scripts": {
+    "lint": "redocly lint openapi/sof-erp-commerce.yaml",
+    "gen:ts": "openapi-typescript openapi/sof-erp-commerce.yaml -o ../medusa/apps/backend/src/modules/ofbiz-adapter/openapi.d.ts",
+    "gen:java": "node scripts/gen-java.mjs",
+    "gen": "npm run gen:ts && npm run gen:java",
+    "check:ts": "npm run gen:ts && git diff --exit-code -- ../medusa/apps/backend/src/modules/ofbiz-adapter/openapi.d.ts"
+  },
+  "devDependencies": {
+    "@openapitools/openapi-generator-cli": "^2.20.0",
+    "@redocly/cli": "^1.34.5",
+    "openapi-typescript": "^7.9.1"
+  }
+}

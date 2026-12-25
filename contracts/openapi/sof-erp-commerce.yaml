@@ -10,6 +10,8 @@ info:
     金额一律字符串十进制；时间一律 RFC 3339；数量必须带 uomId。
 
     详细写路径与字段映射见 contracts/mappings/core-objects.md。
+    业务错误码见 contracts/errors/error-codes.md。
+    共用请求/响应夹具见 contracts/examples/。
   contact:
     name: SOFBiz maintainers
     url: https://github.com/juming75/SOFBiz
@@ -17,11 +19,24 @@ info:
     name: Apache-2.0
     identifier: Apache-2.0
 
+x-error-code-registry: ../errors/error-codes.md
+x-contract-artifacts:
+  product: ../examples/product.json
+  inventory: ../examples/inventory.json
+  price: ../examples/price.json
+  order-create-request: ../examples/order-create-request.json
+  order-create-response: ../examples/order-create-response.json
+  order-status-event: ../examples/order-status-event.json
+  error: ../examples/error.json
+
 servers:
   - url: http://localhost:8089/rest
     description: OFBiz REST 网关（商品/库存/价格查询、订单受理）
   - url: http://localhost:9000
     description: Medusa 后端（订单状态回传）
+
+security:
+  - ofbizBasic: []
 
 tags:
   - name: catalog
@@ -191,6 +206,8 @@ paths:
         只更新状态与物流信息，不回写金额。
       servers:
         - url: http://localhost:9000
+      security:
+        - webhookHmac: []
       parameters:
         - name: X-SOFBiz-Signature
           in: header
@@ -230,6 +247,17 @@ components:
         type: string
         example: 0f8fad5b-d9cb-469f-a165-70867728950e
 
+  securitySchemes:
+    ofbizBasic:
+      type: http
+      scheme: basic
+      description: OFBiz REST 网关 HTTP Basic 认证
+    webhookHmac:
+      type: apiKey
+      in: header
+      name: X-SOFBiz-Signature
+      description: HMAC-SHA256(body, shared_secret)，十六进制
+
   headers:
     XTraceId:
       description: 透传的链路追踪 ID
@@ -266,7 +294,6 @@ components:
           type: string
         data:
           description: 业务载荷，空响应时为 null
-          nullable: true
 
     ProductEnvelope:
       allOf:
@@ -568,8 +595,7 @@ components:
               type: string
               example: 商品不存在
             data:
-              type: object
-              nullable: true
+              type: [object, "null"]
               properties:
                 field:
                   type: string

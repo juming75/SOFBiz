@@ -1,6 +1,7 @@
 # 6 个核心对象：写路径与权威归属
 
 原则：**每个字段只有一个写入方**，另一方只读或保存投影；所有跨系统写入必须走契约接口。
+同一概念只允许一个字段名（`productId`、`facilityId`、`channelOrderId` 等），禁止 `sku`、`goods_id` 之类别名。
 
 ## 1. 总表
 
@@ -11,7 +12,7 @@
 | 库存 Inventory | OFBiz | Medusa | OFBiz → Medusa | `productId` + `facilityId` + `asOf` | 以 OFBiz ATP 为准，Medusa 仅保存快照 |
 | 订单 Order | Medusa（受理）→ OFBiz（执行） | 双方 | Medusa → OFBiz（创建）；OFBiz → Medusa（状态） | `channelOrderId` | 以 OFBiz 订单状态为准，Medusa 只读 |
 | 客户 Customer | OFBiz（Party 主数据） | Medusa | Medusa → OFBiz（注册/改资料）；OFBiz → Medusa（partyId/信用） | 邮箱 + `partyId` | 以 OFBiz Party 为准 |
-| 结算 Settlement | Medusa（算账）→ OFBiz（记账） | 双方 | Medusa → OFBiz（结算单/发票）；OFBiz → Medusa（回执） | `settlementId` | 金额以 OFBiz 记账为准 |
+| 结算 Settlement | Medusa（结算单/分账）→ OFBiz（记账） | 双方 | Medusa → OFBiz（结算单/发票）；OFBiz → Medusa（回执） | `settlementId` | 结算单金额以 Medusa 为准；记账/应收以 OFBiz 为准 |
 
 ## 2. 各对象写路径
 
@@ -88,8 +89,8 @@ Medusa（A 模式平台收款）
   → OFBiz 回执（记账状态）→ Medusa 更新结算单状态
 ```
 
-- Medusa 负责：分账规则、佣金、结算周期、店铺应收计算。
-- OFBiz 负责：发票、应收应付、总账凭证；金额以 OFBiz 记账结果为准。
+- Medusa 负责：分账规则、佣金、结算周期、店铺应收计算；**结算单金额以 Medusa 为准**。
+- OFBiz 负责：发票、应收应付、总账凭证；**记账凭证与应收余额以 OFBiz 为准**，差异走调整单。
 - 退款/调整先由 Medusa 生成调整单，再推 OFBiz 冲销。
 
 ## 3. 字段映射

@@ -1,0 +1,10 @@
+{
+  "eventId": "evt_01JABCDEF",
+  "ofbizOrderId": "M2SO00001",
+  "channelOrderId": "order_01JABCDEF",
+  "status": "ORDER_SHIPPED",
+  "occurredAt": "2026-11-28T15:30:00+08:00",
+  "trackingNumber": "SF1234567890",
+  "carrierPartyId": "CARRIER_SF",
+  "note": "已交承运商"
+}

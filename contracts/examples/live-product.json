@@ -1,0 +1,19 @@
+{
+  "code": 0,
+  "message": "ok",
+  "httpResponseStatus": 200,
+  "data": {
+    "liveProductId": "LIVE-LP-9001",
+    "liveSessionId": "LIVE-SES-9001",
+    "productId": "CTN-001",
+    "displaySeq": 1,
+    "livePrice": 2.35,
+    "currencyUomId": "CNY",
+    "stockQuota": 1000,
+    "stockSold": 120,
+    "clickCount": 486,
+    "orderCount": 18,
+    "gmvAmount": 2820.0,
+    "lpStatusId": "LP_SHOWING"
+  }
+}

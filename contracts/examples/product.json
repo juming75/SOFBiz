@@ -1,0 +1,30 @@
+{
+  "code": 0,
+  "message": "ok",
+  "traceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+  "data": {
+    "productId": "CTN-001",
+    "productName": "三层瓦楞纸箱 400x300x300",
+    "productTypeId": "FINISHED_GOOD",
+    "quantityUomId": "UOM_PIECE",
+    "features": [
+      {
+        "typeId": "BOX_TYPE",
+        "id": "BOX_TYPE_RSC",
+        "description": "对口箱"
+      },
+      {
+        "typeId": "FLUTE",
+        "id": "FLUTE_B",
+        "description": "B 楞"
+      }
+    ],
+    "attributes": {
+      "PRINT_COLORS": "2",
+      "MATERIAL": "130/110/130",
+      "MIN_ORDER_QTY": "500"
+    },
+    "version": 3,
+    "updatedAt": "2026-11-28T10:00:00+08:00"
+  }
+}
