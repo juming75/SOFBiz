@@ -26,7 +26,7 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
 <api name="CarpaiErpApi"
      displayName="CarpAI ERP Bridge API"
      apiGroupPath="carpai"
-     description="Read-only ERP endpoints consumed by carpai-desk agent."
+     description="CarpAI commerce contract endpoints: product/inventory/price queries and order intake."
      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
      xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/rest-api.xsd">
 
@@ -51,6 +51,205 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="orders" path="/orders">
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiCreateOrder"/>
+        </operation>
+    </resource>
+
+    <!-- ========== SOFBiz ↔ 园区平台 对接端点 (4 个新增 + token) ========== -->
+
+    <!-- 0. 园区平台换 JWT: API key/secret → HS256 自签 token
+         POST /rest/carpai/auth/token
+         Rust sync/push 先调这个拿 bearer token。端点凭 api_key/api_secret 自鉴权，免会话 JWT。 -->
+    <resource name="auth-token" path="/auth/token">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiAuthToken"/>
+        </operation>
+    </resource>
+
+    <!-- 1. 园区平台 Pull: 拉企业独立站快照
+         GET /rest/content/website/{storeId}
+         园区平台 cron 或手动 sync 时调用 -->
+    <resource name="website" path="/content/website/{storeId}">
+        <!-- auth="false"：园区平台用 carpaiAuthToken 换取的 HS256 token 自校验，
+             OFBiz 框架 JWT 只认 HS512/RSA，无法校验桥接自签 token -->
+        <operation verb="get" produces="application/json" auth="false">
+            <service name="carpaiGetWebsite"/>
+        </operation>
+    </resource>
+
+    <!-- 2. 园区平台 Pull: 拉店铺商品列表
+         GET /rest/carpai/store/{storeId}/products -->
+    <resource name="store-products" path="/store/{storeId}/products">
+        <operation verb="get" produces="application/json" auth="false">
+            <service name="carpaiListStoreProducts"/>
+        </operation>
+    </resource>
+
+    <!-- 3. SOFBiz → 园区平台 Push: 发布到园区
+         POST /rest/carpai/publish-hook
+         触发方: SOFBiz Content CMS 的 "发布" 按钮 / 自动 Publish 事件 -->
+    <resource name="publish-hook" path="/publish-hook">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiPublishToPark"/>
+        </operation>
+    </resource>
+
+    <!-- 3b. 园区平台 → SOFBiz: 回推自建独立站到 SOFBiz CMS
+         POST /rest/carpai/receive-site
+         园区平台用户在 admin 点"推送到 SOFBiz"时调用.
+         把自建的 title/about/products 等写回 OFBiz Content -->
+    <resource name="receive-site" path="/receive-site">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiReceiveSite"/>
+        </operation>
+    </resource>
+
+    <!-- 4. SSO: 园区平台 JWT → SOFBiz 登录态
+         POST /rest/carpai/auth/sso。端点自行验签/解析园区 token，免 SOFBiz 会话 JWT。 -->
+    <resource name="sso" path="/auth/sso">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiSso"/>
+        </operation>
+    </resource>
+
+    <!-- ==================== M14 虚拟直播第二形态：/rest/carpai/live/* ====================
+         归属：直播间跟随 ProductStore，一店一间（CarpaiLiveRoom.storeId 唯一）。
+         编排：前端直播广场 GET /live/rooms；直播间首屏 GET /live/sessions/{id}/state；
+         弹幕 GET+POST /live/sessions/{id}/messages；机器人回复由 Agent 侧以 roleTypeId=ROBOT 调同一 POST。 -->
+
+    <!-- 1. 直播间 -->
+    <resource name="live-rooms" path="/live/rooms">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListRooms"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveCreateRoom"/>
+        </operation>
+    </resource>
+
+    <resource name="live-room" path="/live/rooms/{liveRoomId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveGetRoom"/>
+        </operation>
+        <operation verb="patch" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveUpdateRoom"/>
+        </operation>
+    </resource>
+
+    <resource name="live-room-sessions" path="/live/rooms/{liveRoomId}/sessions">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListSessions"/>
+        </operation>
+    </resource>
+
+    <!-- 2. 场次：创建 / 开播 / 关播 / 聚合状态 -->
+    <resource name="live-sessions" path="/live/sessions">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveCreateSession"/>
+        </operation>
+    </resource>
+
+    <resource name="live-session-state" path="/live/sessions/{liveSessionId}/state">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveSessionState"/>
+        </operation>
+    </resource>
+
+    <resource name="live-session-start" path="/live/sessions/{liveSessionId}/start">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveStartSession"/>
+        </operation>
+    </resource>
+
+    <resource name="live-session-end" path="/live/sessions/{liveSessionId}/end">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveEndSession"/>
+        </operation>
+    </resource>
+
+    <!-- 3. 讲解脚本 cue（场次维度列表/新增，单条改删） -->
+    <resource name="live-session-cues" path="/live/sessions/{liveSessionId}/cues">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListCues"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveCreateCue"/>
+        </operation>
+    </resource>
+
+    <resource name="live-cue" path="/live/cues/{scriptCueId}">
+        <operation verb="patch" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveUpdateCue"/>
+        </operation>
+        <operation verb="delete" produces="application/json">
+            <service name="carpaiLiveDeleteCue"/>
+        </operation>
+    </resource>
+
+    <!-- 4. 小黄车商品（场次维度列表/加入，单条改删/点击） -->
+    <resource name="live-session-products" path="/live/sessions/{liveSessionId}/products">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListProducts"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveAddProduct"/>
+        </operation>
+    </resource>
+
+    <resource name="live-product" path="/live/products/{liveProductId}">
+        <operation verb="patch" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveUpdateProduct"/>
+        </operation>
+        <operation verb="delete" produces="application/json">
+            <service name="carpaiLiveRemoveProduct"/>
+        </operation>
+    </resource>
+
+    <resource name="live-product-click" path="/live/products/{liveProductId}/click">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveProductClick"/>
+        </operation>
+    </resource>
+
+    <!-- 5. 互动消息（弹幕/机器人回复） -->
+    <resource name="live-session-messages" path="/live/sessions/{liveSessionId}/messages">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListMessages"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLivePostMessage"/>
+        </operation>
+    </resource>
+
+    <!-- 6. 直播券发放记录 -->
+    <resource name="live-session-coupons" path="/live/sessions/{liveSessionId}/coupons">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListCouponGrants"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveGrantCoupon"/>
+        </operation>
+    </resource>
+
+    <!-- 7. 虚拟机器人/数字人配置 -->
+    <resource name="live-robot-configs" path="/live/robot-configs">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListRobotConfigs"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveCreateRobotConfig"/>
+        </operation>
+    </resource>
+
+    <!-- 8. 订单归因（OrderAttribute）与计数校准（T8） -->
+    <resource name="live-session-attribution" path="/live/sessions/{liveSessionId}/attribution">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveRecordOrderAttribution"/>
+        </operation>
+    </resource>
+
+    <resource name="live-session-reconcile" path="/live/sessions/{liveSessionId}/reconcile">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveReconcileCounts"/>
         </operation>
     </resource>
 

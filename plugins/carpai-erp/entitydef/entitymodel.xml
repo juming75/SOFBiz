@@ -76,4 +76,237 @@
         </index>
     </entity>
 
+    <!-- 渠道订单状态推送队列：OFBiz -> Medusa webhook 的可靠投递载体 -->
+    <entity entity-name="CarpaiStatusPush" package-name="carpai.erp"
+            title="订单状态推送队列">
+        <field name="pushQueueId" type="id"><description>主键</description></field>
+        <field name="orderId" type="id"><description>OFBiz 订单 ID</description></field>
+        <field name="channelOrderId" type="id"><description>渠道订单 ID（OrderHeader.externalId）</description></field>
+        <field name="statusId" type="id"><description>契约状态（ORDER_APPROVED 等）</description></field>
+        <field name="eventId" type="id-long"><description>事件唯一 ID，Medusa 侧幂等键</description></field>
+        <field name="payload" type="very-long"><description>待发送的 compact JSON，签名与发送共用同一字节串</description></field>
+        <field name="pushStatusId" type="id"><description>PENDING/FAILED/PUSHED/FAILED_FINAL</description></field>
+        <field name="attempts" type="numeric"><description>已尝试次数</description></field>
+        <field name="nextRetryDate" type="date-time"><description>下次重试时间</description></field>
+        <field name="pushedDate" type="date-time"><description>成功投递时间</description></field>
+        <field name="lastError" type="description"><description>最近一次失败原因</description></field>
+        <field name="createdDate" type="date-time"><description>入队时间</description></field>
+        <prim-key field="pushQueueId"/>
+        <index name="CARPAI_SP_ORDER" unique="false">
+            <index-field name="orderId"/>
+        </index>
+        <index name="CARPAI_SP_DUE" unique="false">
+            <index-field name="pushStatusId"/>
+            <index-field name="nextRetryDate"/>
+        </index>
+    </entity>
+
+    <!-- 阶梯价/客户专属价：补齐 ProductPrice 无 partyId 与阶梯数量的模型缺口（决策 D5） -->
+    <entity entity-name="CarpaiPriceTier" package-name="carpai.erp"
+            title="阶梯价格">
+        <field name="priceTierId" type="id"><description>主键</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="partyId" type="id"><description>客户 Party；为空表示通用阶梯</description></field>
+        <field name="currencyUomId" type="id"><description>币种，空按 CNY</description></field>
+        <field name="fromQuantity" type="fixed-point"><description>阶梯起始数量（含）</description></field>
+        <field name="thruQuantity" type="fixed-point"><description>阶梯结束数量（不含）；空表示无上限</description></field>
+        <field name="unitPrice" type="currency-amount"><description>该阶梯单价</description></field>
+        <field name="validFromDate" type="date-time"><description>生效时间</description></field>
+        <field name="validThruDate" type="date-time"><description>失效时间</description></field>
+        <field name="description" type="description"><description>备注</description></field>
+        <prim-key field="priceTierId"/>
+        <index name="CARPAI_PT_PRODUCT" unique="false">
+            <index-field name="productId"/>
+        </index>
+    </entity>
+
+    <!-- ==================== M14 虚拟直播第二形态（LIVE 频道） ====================
+         归属原则：直播间跟随 ProductStore（店铺），不做全商城共享直播间。
+         首期一店一间：CarpaiLiveRoom.storeId 唯一索引；模型保留一店多间扩展能力时需先删除该唯一索引。
+         订单归因不改 OrderHeader：通过 OrderAttribute(liveSessionId/liveRoomId/anchorType) 关联。 -->
+
+    <!-- 直播间：一个 ProductStore 至多一间（CARPAI_LR_STORE_UQ 唯一约束） -->
+    <entity entity-name="CarpaiLiveRoom" package-name="carpai.erp"
+            title="虚拟直播间">
+        <field name="liveRoomId" type="id"><description>直播间主键</description></field>
+        <field name="storeId" type="id"><description>所属店铺 ProductStore.storeId；业务层必填，全店唯一</description></field>
+        <field name="roomName" type="name"><description>直播间名称</description></field>
+        <field name="hostType" type="id"><description>主播类型：ROBOT 虚拟机器人 / HUMAN 真人 / HYBRID 人机协同</description></field>
+        <field name="robotConfigId" type="id"><description>虚拟机器人配置 CarpaiLiveRobotConfig.robotConfigId</description></field>
+        <field name="coverUrl" type="url"><description>直播间封面</description></field>
+        <field name="intro" type="long-varchar"><description>直播间简介</description></field>
+        <field name="statusId" type="id"><description>状态：LR_SETUP 筹备 / LR_READY 待开播 / LR_LIVE 直播中 / LR_DISABLED 停用</description></field>
+        <field name="scheduledStartDate" type="date-time"><description>预告开播时间</description></field>
+        <field name="actualStartDate" type="date-time"><description>实际开播时间</description></field>
+        <field name="actualEndDate" type="date-time"><description>实际关播时间</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人 UserLoginId</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="liveRoomId"/>
+        <index name="CARPAI_LR_STORE_UQ" unique="true">
+            <index-field name="storeId"/>
+        </index>
+        <index name="CARPAI_LR_STATUS" unique="false">
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 直播场次：每次开播一条，直播间 1:N 场次 -->
+    <entity entity-name="CarpaiLiveSession" package-name="carpai.erp"
+            title="直播场次">
+        <field name="liveSessionId" type="id"><description>场次主键</description></field>
+        <field name="liveRoomId" type="id"><description>所属直播间</description></field>
+        <field name="storeId" type="id"><description>冗余店铺 ID，便于按店查询与订单归因</description></field>
+        <field name="sessionSeq" type="numeric"><description>店内场次序号</description></field>
+        <field name="statusId" type="id"><description>状态：LS_SCHEDULED 已预告 / LS_LIVE 直播中 / LS_ENDED 已结束 / LS_CANCELLED 已取消</description></field>
+        <field name="scheduledStartDate" type="date-time"><description>计划开播时间</description></field>
+        <field name="actualStartDate" type="date-time"><description>实际开播时间</description></field>
+        <field name="actualEndDate" type="date-time"><description>实际结束时间</description></field>
+        <field name="peakViewerCount" type="numeric"><description>累计在线峰值</description></field>
+        <field name="totalViewCount" type="numeric"><description>累计观看人次</description></field>
+        <field name="likeCount" type="numeric"><description>点赞数</description></field>
+        <field name="recordingUrl" type="url"><description>回放/录制地址</description></field>
+        <field name="replayContentId" type="id"><description>回放内容 Content.contentId</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="liveSessionId"/>
+        <index name="CARPAI_LS_ROOM" unique="false">
+            <index-field name="liveRoomId"/>
+        </index>
+        <index name="CARPAI_LS_STORE" unique="false">
+            <index-field name="storeId"/>
+        </index>
+        <index name="CARPAI_LS_STATUS" unique="false">
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 讲解脚本 cue 表：场次内按 cueSeq 顺序驱动机器人讲解/推卡/发券 -->
+    <entity entity-name="CarpaiLiveScript" package-name="carpai.erp"
+            title="直播讲解脚本">
+        <field name="scriptCueId" type="id"><description>脚本 cue 主键</description></field>
+        <field name="liveSessionId" type="id"><description>所属场次</description></field>
+        <field name="cueSeq" type="integer"><description>场次内播放顺序</description></field>
+        <field name="cueType" type="id"><description>cue 类型：TALK 话术讲解 / PRODUCT_CARD 推商品卡 / COUPON 发券</description></field>
+        <field name="productId" type="id"><description>关联商品（PRODUCT_CARD 时必填）</description></field>
+        <field name="productPromoId" type="id"><description>关联促销/券（COUPON 时使用）</description></field>
+        <field name="cueText" type="very-long"><description>机器人播报话术/字幕文本（须经极限词过滤）</description></field>
+        <field name="actionPayload" type="very-long"><description>附加动作参数 JSON（券模板、卡片样式、跳转等）</description></field>
+        <field name="triggerOffsetSec" type="integer"><description>开播后触发偏移秒数；为空按 cueSeq 顺序触发</description></field>
+        <field name="durationSec" type="integer"><description>预计讲解时长（秒）</description></field>
+        <field name="cueStatusId" type="id"><description>状态：CUE_DRAFT 草稿 / CUE_READY 就绪 / CUE_PLAYED 已播 / CUE_SKIPPED 跳过</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="scriptCueId"/>
+        <index name="CARPAI_LSC_SES_UQ" unique="true">
+            <index-field name="liveSessionId"/>
+            <index-field name="cueSeq"/>
+        </index>
+        <index name="CARPAI_LSC_PRODUCT" unique="false">
+            <index-field name="productId"/>
+        </index>
+    </entity>
+
+    <!-- 小黄车商品：场次维度的讲解商品、直播专享价与点击/成交计数 -->
+    <entity entity-name="CarpaiLiveProduct" package-name="carpai.erp"
+            title="直播小黄车商品">
+        <field name="liveProductId" type="id"><description>主键</description></field>
+        <field name="liveSessionId" type="id"><description>所属场次</description></field>
+        <field name="productId" type="id"><description>商品 Product.productId</description></field>
+        <field name="displaySeq" type="integer"><description>小黄车展示顺序</description></field>
+        <field name="livePrice" type="currency-amount"><description>直播专享价；为空沿用 ProductPrice</description></field>
+        <field name="currencyUomId" type="id"><description>币种，空按 CNY</description></field>
+        <field name="stockQuota" type="numeric"><description>本场直播库存配额；为空不设场次配额，共享总库存</description></field>
+        <field name="stockSold" type="numeric"><description>场次配额已售数</description></field>
+        <field name="clickCount" type="numeric"><description>商品卡/小黄车点击数</description></field>
+        <field name="orderCount" type="numeric"><description>归因成交订单数</description></field>
+        <field name="gmvAmount" type="currency-amount"><description>归因成交金额</description></field>
+        <field name="lpStatusId" type="id"><description>状态：LP_PENDING 待讲解 / LP_SHOWING 讲解中 / LP_PINNED 置顶 / LP_REMOVED 已下架</description></field>
+        <field name="createdDate" type="date-time"><description>加入小黄车时间</description></field>
+        <prim-key field="liveProductId"/>
+        <index name="CARPAI_LP_SES_PROD_UQ" unique="true">
+            <index-field name="liveSessionId"/>
+            <index-field name="productId"/>
+        </index>
+        <index name="CARPAI_LP_PRODUCT" unique="false">
+            <index-field name="productId"/>
+        </index>
+    </entity>
+
+    <!-- 直播消息流：观众弹幕、机器人/主播回复、系统事件；同时承担内容审计与回放 -->
+    <entity entity-name="CarpaiLiveMessage" package-name="carpai.erp"
+            title="直播互动消息">
+        <field name="liveMessageId" type="id"><description>消息主键</description></field>
+        <field name="liveSessionId" type="id"><description>所属场次</description></field>
+        <field name="liveRoomId" type="id"><description>所属直播间</description></field>
+        <field name="partyId" type="id"><description>发送方 Party；空表示未登录观众（用 guestToken 标识）</description></field>
+        <field name="guestToken" type="id-vlong"><description>未登录观众临时标识</description></field>
+        <field name="roleTypeId" type="id"><description>发送角色：VIEWER 观众 / ROBOT 虚拟主播 / HOST 真人主播 / SYSTEM 系统</description></field>
+        <field name="msgType" type="id"><description>消息类型：TEXT 文本 / PRODUCT_CARD 商品卡 / ENTER 进场 / COUPON 发券 / ORDER 成交通知</description></field>
+        <field name="content" type="very-long"><description>文本内容或卡片 JSON</description></field>
+        <field name="productId" type="id"><description>关联商品（商品卡/问答引用时）</description></field>
+        <field name="auditStatusId" type="id"><description>审核状态：MSG_PENDING 待审 / MSG_VISIBLE 可见 / MSG_BLOCKED 拦截</description></field>
+        <field name="filteredFlag" type="indicator"><description>是否经敏感词/合规过滤（Y/N）</description></field>
+        <field name="createdDate" type="date-time"><description>发送时间</description></field>
+        <prim-key field="liveMessageId"/>
+        <index name="CARPAI_LM_SES_TIME" unique="false">
+            <index-field name="liveSessionId"/>
+            <index-field name="createdDate"/>
+        </index>
+        <index name="CARPAI_LM_ROOM" unique="false">
+            <index-field name="liveRoomId"/>
+        </index>
+        <index name="CARPAI_LM_AUDIT" unique="false">
+            <index-field name="auditStatusId"/>
+        </index>
+    </entity>
+
+    <!-- 虚拟机器人配置：一个店铺可保留多版配置（不做唯一约束），直播间引用其中一版 -->
+    <entity entity-name="CarpaiLiveRobotConfig" package-name="carpai.erp"
+            title="虚拟主播机器人配置">
+        <field name="robotConfigId" type="id"><description>配置主键</description></field>
+        <field name="storeId" type="id"><description>所属店铺</description></field>
+        <field name="configName" type="name"><description>配置名称/主播艺名</description></field>
+        <field name="agentId" type="id"><description>CarpAI MCP/Agent 标识</description></field>
+        <field name="agentEndpoint" type="url"><description>Agent/MCP 调用地址</description></field>
+        <field name="modelName" type="name"><description>模型标识</description></field>
+        <field name="promptTemplate" type="very-long"><description>主播人设与系统提示词模板</description></field>
+        <field name="knowledgeScope" type="very-long"><description>知识范围 JSON（商品类目、Content ID、售后政策等）</description></field>
+        <field name="voiceId" type="id"><description>TTS 音色标识</description></field>
+        <field name="avatarUrl" type="url"><description>数字人/头像资源地址</description></field>
+        <field name="localeId" type="id"><description>语言区域，空按 zh-CN</description></field>
+        <field name="moderationWords" type="very-long"><description>合规过滤词表（极限词/违禁词，JSON 或换行分隔）</description></field>
+        <field name="aiLabelText" type="name"><description>AI 虚拟身份显著标识文案（AI 生成内容合规要求）</description></field>
+        <field name="enabled" type="indicator"><description>是否启用（Y/N）</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="robotConfigId"/>
+        <index name="CARPAI_LRC_STORE" unique="false">
+            <index-field name="storeId"/>
+        </index>
+    </entity>
+
+    <!-- 直播券发放记录：每次机器人/主播发券与观众领取、核销留痕 -->
+    <entity entity-name="CarpaiLiveCouponGrant" package-name="carpai.erp"
+            title="直播优惠券发放记录">
+        <field name="couponGrantId" type="id"><description>发放记录主键</description></field>
+        <field name="liveSessionId" type="id"><description>所属场次</description></field>
+        <field name="liveRoomId" type="id"><description>所属直播间</description></field>
+        <field name="productPromoId" type="id"><description>促销/券模板 ProductPromo.productPromoId</description></field>
+        <field name="couponCode" type="value"><description>券码（如为码券）</description></field>
+        <field name="partyId" type="id"><description>领取观众 Party；未领取时为空</description></field>
+        <field name="liveMessageId" type="id"><description>触发发券的直播消息</description></field>
+        <field name="grantStatusId" type="id"><description>状态：CG_GRANTED 已发放 / CG_CLAIMED 已领取 / CG_USED 已核销 / CG_EXPIRED 已过期</description></field>
+        <field name="grantedDate" type="date-time"><description>发放时间</description></field>
+        <field name="claimedDate" type="date-time"><description>领取时间</description></field>
+        <field name="usedDate" type="date-time"><description>核销时间</description></field>
+        <field name="orderId" type="id"><description>核销订单 OrderHeader.orderId</description></field>
+        <prim-key field="couponGrantId"/>
+        <index name="CARPAI_LCG_SES" unique="false">
+            <index-field name="liveSessionId"/>
+        </index>
+        <index name="CARPAI_LCG_PARTY" unique="false">
+            <index-field name="partyId"/>
+        </index>
+        <index name="CARPAI_LCG_PROMO" unique="false">
+            <index-field name="productPromoId"/>
+        </index>
+    </entity>
+
 </entitymodel>

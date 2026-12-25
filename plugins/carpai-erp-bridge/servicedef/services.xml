@@ -64,20 +64,42 @@ under the License.
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiBridgeServices.groovy"
             invoke="carpaiCreateOrder">
         <description>Accepts a channel order and writes an OFBiz sales order.</description>
-        <attribute name="channelOrderId" type="String" mode="IN" optional="false"/>
-        <attribute name="storeId" type="String" mode="IN" optional="false"/>
-        <attribute name="currencyUomId" type="String" mode="IN" optional="false"/>
+        <!-- 必填校验由服务内完成，返回契约的 422/42201 信封，而非 REST 层的 400。 -->
+        <attribute name="channelOrderId" type="String" mode="IN" optional="true"/>
+        <attribute name="storeId" type="String" mode="IN" optional="true"/>
+        <attribute name="currencyUomId" type="String" mode="IN" optional="true"/>
         <attribute name="customer" type="java.util.Map" mode="IN" optional="true"/>
-        <attribute name="lines" type="java.util.List" mode="IN" optional="false"/>
-        <attribute name="totals" type="java.util.Map" mode="IN" optional="false"/>
+        <attribute name="lines" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="totals" type="java.util.Map" mode="IN" optional="true"/>
         <attribute name="shippingAddress" type="java.util.Map" mode="IN" optional="true"/>
-        <attribute name="placedAt" type="String" mode="IN" optional="false"/>
+        <attribute name="placedAt" type="String" mode="IN" optional="true"/>
         <attribute name="note" type="String" mode="IN" optional="true"/>
         <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiEnqueueOrderStatusPush" engine="groovy" auth="false" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPushServices.groovy"
+            invoke="carpaiEnqueueOrderStatusPush">
+        <description>Queues a contract status event for the Medusa order-status webhook.</description>
+        <attribute name="orderId" type="String" mode="IN" optional="false"/>
+        <attribute name="statusId" type="String" mode="IN" optional="false"/>
+        <attribute name="statusDatetime" type="java.sql.Timestamp" mode="IN" optional="true"/>
+        <attribute name="pushQueueId" type="String" mode="OUT" optional="true"/>
+        <attribute name="duplicated" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiPushOrderStatuses" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPushServices.groovy"
+            invoke="carpaiPushOrderStatuses">
+        <description>Delivers queued order status events to the Medusa webhook with HMAC signatures.</description>
+        <attribute name="processed" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="pushed" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="retryScheduled" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="finalFailed" type="Integer" mode="OUT" optional="true"/>
     </service>
 
 </services>

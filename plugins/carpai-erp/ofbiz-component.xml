@@ -8,5 +8,8 @@
             location="entitydef/entitymodel.xml"/>
     <entity-resource type="data" reader-name="seed" loader="main"
             location="data/CarpaiErpSeedData.xml"/>
+    <!-- 直播演示数据挂 ext reader：本地 readers=seed,seed-initial,ext 会装载，生产纯 seed 不装载 -->
+    <entity-resource type="data" reader-name="ext" loader="main"
+            location="data/CarpaiLiveDemoData.xml"/>
     <test-suite loader="main" location="testdef/m2-flow-tests.xml"/>
 </ofbiz-component>

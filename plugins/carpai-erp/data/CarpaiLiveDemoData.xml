@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  M14 虚拟直播第二形态 · 演示数据（ext reader）。
+  本地加载命令 readers=seed,seed-initial,ext 会装载本文件；纯生产 seed 安装不装载演示业务数据。
+  全部使用确定性主键，按主键重复加载为 upsert，可反复执行。
+  依赖：CarpaiErpSeedData.xml 中的 ProductStore 9000 与商品 CTN-001 / CBL-001 / STL-001。
+-->
+<entity-engine-xml>
+
+    <!-- 虚拟主播机器人配置：小C（CarpAI 工业品导购） -->
+    <CarpaiLiveRobotConfig robotConfigId="LIVE-ROBOT-9000" storeId="9000" configName="小C · 工业品导购主播"
+                           agentId="CARPAI_MCP_LIVE_GD" agentEndpoint="mcp://carpai-mcp/live-guide"
+                           modelName="carpai-live-agent" localeId="zh-CN"
+                           voiceId="zh-CN-XiaoxiaoNeural" avatarUrl="/live2d/hiyori/Hiyori.model3.json"
+                           promptTemplate="你是 CarpAI 工业品直播厅的虚拟主播小C，负责讲解纸箱、线缆、传感器与钢材商品。回答必须基于商品知识库与实时查询的价格库存，不得编造参数与优惠；话术遵守广告法，不使用极限词；成交与售后引导用户通过小黄车下单。"
+                           knowledgeScope='{"categoryIds":["CARPAI_CAT_CARTON","CARPAI_CAT_CABLE","CARPAI_CAT_STEEL"],"productIds":["CTN-001","CBL-001","STL-001","SEN-001"],"contentTypes":["PROFILE_ABOUT","NEWS"]}'
+                           moderationWords="最先进,最好,第一,国家级,顶级,绝无仅有,100%"
+                           aiLabelText="本直播间由 AI 虚拟主播提供讲解" enabled="Y"
+                           createdDate="2026-01-14 09:00:00.0"/>
+
+    <!-- 直播间：店铺 9000 唯一房间（命中 CARPAI_LR_STORE_UQ），状态直播中 -->
+    <CarpaiLiveRoom liveRoomId="LIVE-ROOM-9000" storeId="9000" roomName="CarpAI 工业品直播厅"
+                    hostType="ROBOT" robotConfigId="LIVE-ROBOT-9000"
+                    coverUrl="/carpai/live/cover-9000.png"
+                    intro="纸箱/线缆/钢材源头工厂直供，虚拟主播小C实时讲解，直播间专享价与满减券限时发放。"
+                    statusId="LR_LIVE"
+                    scheduledStartDate="2026-01-15 10:00:00.0"
+                    actualStartDate="2026-01-15 10:00:05.0"
+                    createdByUserLogin="admin" createdDate="2026-01-14 09:05:00.0"/>
+
+    <!-- 场次：2026-01-15 上午场，直播中并带演示计数 -->
+    <CarpaiLiveSession liveSessionId="LIVE-SES-9001" liveRoomId="LIVE-ROOM-9000" storeId="9000"
+                       sessionSeq="1" statusId="LS_LIVE"
+                       scheduledStartDate="2026-01-15 10:00:00.0"
+                       actualStartDate="2026-01-15 10:00:05.0"
+                       peakViewerCount="128" totalViewCount="1024" likeCount="356"
+                       recordingUrl="/carpai/live/records/LIVE-SES-9001.mp4"
+                       createdDate="2026-01-14 09:10:00.0"/>
+
+    <!-- 讲解脚本 cue 表：开场话术 → 纸箱 → 钢材 → 发券 -->
+    <CarpaiLiveScript scriptCueId="LIVE-CUE-9001" liveSessionId="LIVE-SES-9001" cueSeq="1"
+                      cueType="TALK" cueStatusId="CUE_PLAYED"
+                      cueText="欢迎来到 CarpAI 工业品直播厅，我是虚拟主播小C。今天带来纸箱、线缆和钢材三场专场讲解，直播间下单享专享价，还有满减券不定时发放。"
+                      triggerOffsetSec="0" durationSec="45" createdDate="2026-01-14 09:20:00.0"/>
+    <CarpaiLiveScript scriptCueId="LIVE-CUE-9002" liveSessionId="LIVE-SES-9001" cueSeq="2"
+                      cueType="PRODUCT_CARD" productId="CTN-001" cueStatusId="CUE_PLAYED"
+                      cueText="第一款是 CTN-001 对口瓦楞纸箱，RSC 标准箱型，A 楞/B 楞可选，面纸 150g 加芯纸 110g，承重稳定，今天直播间单价 2.35 元，库存 1200 件，小黄车 1 号链接。"
+                      actionPayload='{"cardStyle":"SPOTLIGHT","pin":true,"durationSec":180}'
+                      triggerOffsetSec="60" durationSec="180" createdDate="2026-01-14 09:21:00.0"/>
+    <CarpaiLiveScript scriptCueId="LIVE-CUE-9003" liveSessionId="LIVE-SES-9001" cueSeq="3"
+                      cueType="PRODUCT_CARD" productId="STL-001" cueStatusId="CUE_READY"
+                      cueText="接下来是 STL-001 Q235B 热轧钢板，厚度 2 到 12 毫米可选，沙钢材质带质保书，理计报价 3.95 元每公斤，批量下单可锁价，小黄车 2 号链接可直接咨询。"
+                      actionPayload='{"cardStyle":"SPOTLIGHT","pin":true,"durationSec":240}'
+                      triggerOffsetSec="260" durationSec="240" createdDate="2026-01-14 09:22:00.0"/>
+    <CarpaiLiveScript scriptCueId="LIVE-CUE-9004" liveSessionId="LIVE-SES-9001" cueSeq="4"
+                      cueType="COUPON" cueStatusId="CUE_DRAFT"
+                      cueText="现在发放直播间满减券：满 5000 减 200，限本场使用，点击屏幕券包即可领取，下单自动抵扣。"
+                      actionPayload='{"couponCode":"LIVE9001","thresholdAmount":5000,"discountAmount":200,"currencyUomId":"CNY","validMinutes":120}'
+                      triggerOffsetSec="520" durationSec="60" createdDate="2026-01-14 09:23:00.0"/>
+
+    <!-- 小黄车：3 个商品，含直播专享价、配额与演示转化计数 -->
+    <CarpaiLiveProduct liveProductId="LIVE-LP-9001" liveSessionId="LIVE-SES-9001" productId="CTN-001"
+                       displaySeq="1" livePrice="2.35" currencyUomId="CNY"
+                       stockQuota="1000" stockSold="120" clickCount="486" orderCount="18"
+                       gmvAmount="2820.00" lpStatusId="LP_SHOWING" createdDate="2026-01-14 09:30:00.0"/>
+    <CarpaiLiveProduct liveProductId="LIVE-LP-9002" liveSessionId="LIVE-SES-9001" productId="STL-001"
+                       displaySeq="2" livePrice="3.95" currencyUomId="CNY"
+                       stockQuota="5000" stockSold="860" clickCount="352" orderCount="9"
+                       gmvAmount="15680.50" lpStatusId="LP_PENDING" createdDate="2026-01-14 09:31:00.0"/>
+    <CarpaiLiveProduct liveProductId="LIVE-LP-9003" liveSessionId="LIVE-SES-9001" productId="CBL-001"
+                       displaySeq="3" livePrice="58.00" currencyUomId="CNY"
+                       stockQuota="500" stockSold="35" clickCount="198" orderCount="11"
+                       gmvAmount="20300.00" lpStatusId="LP_PENDING" createdDate="2026-01-14 09:32:00.0"/>
+
+    <!-- 互动消息：观众提问与机器人回复（含 AI 主播身份提示），均已过审可见 -->
+    <CarpaiLiveMessage liveMessageId="LIVE-MSG-9001" liveSessionId="LIVE-SES-9001" liveRoomId="LIVE-ROOM-9000"
+                       guestToken="G-DEMO-0001" roleTypeId="VIEWER" msgType="TEXT"
+                       content="CTN-001 最少起订量是多少？" auditStatusId="MSG_VISIBLE" filteredFlag="N"
+                       createdDate="2026-01-15 10:03:12.0"/>
+    <CarpaiLiveMessage liveMessageId="LIVE-MSG-9002" liveSessionId="LIVE-SES-9001" liveRoomId="LIVE-ROOM-9000"
+                       roleTypeId="ROBOT" msgType="TEXT" productId="CTN-001"
+                       content="您好，CTN-001 对口纸箱单个起订，批量 1000 个起可享直播间专享价 2.35 元/个，需要定制楞型和印刷可以在下单备注或联系客服。（本回复由 AI 虚拟主播生成）"
+                       auditStatusId="MSG_VISIBLE" filteredFlag="Y"
+                       createdDate="2026-01-15 10:03:15.0"/>
+    <CarpaiLiveMessage liveMessageId="LIVE-MSG-9003" liveSessionId="LIVE-SES-9001" liveRoomId="LIVE-ROOM-9000"
+                       guestToken="G-DEMO-0002" roleTypeId="VIEWER" msgType="TEXT"
+                       content="STL-001 今天能发货吗？" auditStatusId="MSG_VISIBLE" filteredFlag="N"
+                       createdDate="2026-01-15 10:08:40.0"/>
+    <CarpaiLiveMessage liveMessageId="LIVE-MSG-9004" liveSessionId="LIVE-SES-9001" liveRoomId="LIVE-ROOM-9000"
+                       roleTypeId="ROBOT" msgType="TEXT" productId="STL-001"
+                       content="STL-001 常规厚度有现货，沙钢材质质保书随货同行；当天 15 点前确认的订单预计 48 小时内安排出库，具体物流时效以工单确认为准。（本回复由 AI 虚拟主播生成）"
+                       auditStatusId="MSG_VISIBLE" filteredFlag="Y"
+                       createdDate="2026-01-15 10:08:44.0"/>
+    <CarpaiLiveMessage liveMessageId="LIVE-MSG-9005" liveSessionId="LIVE-SES-9001" liveRoomId="LIVE-ROOM-9000"
+                       roleTypeId="SYSTEM" msgType="COUPON"
+                       content='{"couponCode":"LIVE9001","text":"直播间满 5000 减 200 券已开抢"}'
+                       auditStatusId="MSG_VISIBLE" filteredFlag="N"
+                       createdDate="2026-01-15 10:10:00.0"/>
+
+    <!-- 直播券发放留痕（演示已发放状态，未绑定领取人） -->
+    <CarpaiLiveCouponGrant couponGrantId="LIVE-CG-9001" liveSessionId="LIVE-SES-9001" liveRoomId="LIVE-ROOM-9000"
+                           couponCode="LIVE9001" liveMessageId="LIVE-MSG-9005"
+                           grantStatusId="CG_GRANTED" grantedDate="2026-01-15 10:10:00.0"/>
+
+</entity-engine-xml>

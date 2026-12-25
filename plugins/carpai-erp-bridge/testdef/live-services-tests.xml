@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+直播服务关键路径回归：一店一间冲突、小黄车幂等、开播关播幂等、归因幂等/冲突与对账。
+运行方式: gradle "ofbiz [test] component=carpai-erp-bridge [test] suitename=carpailivesvc"
+前提: 已加载 ext readers（含 LIVE-ROOM-9000 / LIVE-SES-9001 演示数据）。
+-->
+<test-suite suite-name="carpailivesvc"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/test-suite.xsd">
+
+    <test-case case-name="liveServices">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiLiveServicesTests"/>
+    </test-case>
+</test-suite>

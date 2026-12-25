@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  园区平台双轨对接服务（CarpaiParkBridgeServices.groovy）。
+  与 api/carpai.rest.xml 中 /content/website、/store、/publish-hook、/receive-site、/auth/* 对应。
+  注意：OFBiz REST 用 makeValidContext(IN_PARAM) 按本文件声明的 IN 属性过滤请求参数，
+  因此园区回推使用的 snake_case 字段（store_id/about_html 等）必须在此显式声明。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CarpAI Park Platform Bridge Services (website snapshot / publish / SSO)</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <!-- 0. API Key/Secret 换 JWT：端点自鉴权，服务层 auth=false，REST operation auth="false" -->
+    <service name="carpaiAuthToken" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
+            invoke="carpaiAuthToken">
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="api_key" type="String" mode="IN" optional="true"/>
+        <attribute name="api_secret" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 1. 企业独立站完整快照 GET /rest/carpai/content/website/{storeId} -->
+    <service name="carpaiGetWebsite" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
+            invoke="carpaiGetWebsite">
+        <attribute name="storeId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 2. 店铺商品列表 GET /rest/carpai/store/{storeId}/products -->
+    <service name="carpaiListStoreProducts" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
+            invoke="carpaiListStoreProducts">
+        <attribute name="storeId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 3. 发布独立站到园区平台 webhook POST /rest/carpai/publish-hook -->
+    <service name="carpaiPublishToPark" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
+            invoke="carpaiPublishToPark">
+        <attribute name="storeId" type="String" mode="IN" optional="true"/>
+        <attribute name="partyId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 3b. 园区平台回推独立站内容 POST /rest/carpai/receive-site（body 为 snake_case 契约） -->
+    <service name="carpaiReceiveSite" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
+            invoke="carpaiReceiveSite">
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="store_id" type="String" mode="IN" optional="true"/>
+        <attribute name="party_id" type="String" mode="IN" optional="true"/>
+        <attribute name="title" type="String" mode="IN" optional="true"/>
+        <attribute name="subtitle" type="String" mode="IN" optional="true"/>
+        <!-- allow-html：独立站正文是 HTML 片段，需放开 < > 校验 -->
+        <attribute name="about_html" type="String" mode="IN" optional="true" allow-html="any"/>
+        <attribute name="products_html" type="String" mode="IN" optional="true" allow-html="any"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 4. 园区 JWT 换 SOFBiz 登录态：端点自验 token，服务层 auth=false，REST operation auth="false" -->
+    <service name="carpaiSso" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
+            invoke="carpaiSso">
+        <attribute name="token" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 5. CMS Content 提交后自动发布到园区平台（ECA 触发，按快照哈希幂等） -->
+    <service name="carpaiPublishOnContentCommit" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
+            invoke="carpaiPublishOnContentCommit">
+        <attribute name="contentId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
+    </service>
+
+</services>

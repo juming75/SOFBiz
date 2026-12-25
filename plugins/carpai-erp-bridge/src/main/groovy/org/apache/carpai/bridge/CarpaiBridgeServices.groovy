@@ -153,6 +153,14 @@ Map carpaiGetPrice() {
         }
 
         Timestamp now = UtilDateTime.nowTimestamp()
+
+        // 决策 D5 修复：优先匹配 CarpaiPriceTier（客户专属阶梯价 > 通用阶梯价）。
+        Map<String, Object> tierQuote = matchPriceTier(productId, parameters.partyId,
+                (BigDecimal) parameters.quantity, now)
+        if (tierQuote != null) {
+            return ok(tierQuote)
+        }
+
         GenericValue price = EntityQuery.use(delegator).from('ProductPrice')
                 .where('productId', productId, 'currencyUomId', 'CNY',
                         'productPriceTypeId', 'DEFAULT_PRICE')
@@ -197,9 +205,69 @@ Map carpaiGetPrice() {
     }
 }
 
+/**
+ * Resolves a CarpaiPriceTier hit for the product. Customer-specific tiers
+ * (partyId match) win over generic tiers; among candidates the highest
+ * fromQuantity <= requested quantity applies (thruQuantity is exclusive).
+ * Returns null when no tier matches so the caller falls back to
+ * ProductPrice/CarpaiPriceLock.
+ */
+Map<String, Object> matchPriceTier(String productId, String partyId, BigDecimal quantity, Timestamp now) {
+    List<GenericValue> tiers = EntityQuery.use(delegator).from('CarpaiPriceTier')
+            .where('productId', productId)
+            .filterByDate(now, 'validFromDate', 'validThruDate')
+            .queryList()
+            .findAll { !it.getString('currencyUomId') || it.getString('currencyUomId') == 'CNY' }
+    if (tiers.isEmpty()) {
+        return null
+    }
+    BigDecimal qty = quantity ?: BigDecimal.ONE
+    List<GenericValue> matching = tiers.findAll { tier ->
+        BigDecimal from = (BigDecimal) (tier.get('fromQuantity') ?: BigDecimal.ZERO)
+        BigDecimal thru = (BigDecimal) tier.get('thruQuantity')
+        qty >= from && (thru == null || qty < thru)
+    }
+    if (matching.isEmpty()) {
+        return null
+    }
+    List<GenericValue> partyTiers = partyId
+            ? matching.findAll { it.getString('partyId') == partyId }
+            : []
+    List<GenericValue> candidates = partyTiers.isEmpty()
+            ? matching.findAll { !it.getString('partyId') }
+            : partyTiers
+    if (candidates.isEmpty()) {
+        return null
+    }
+    GenericValue chosen = candidates.max {
+        (BigDecimal) (it.get('fromQuantity') ?: BigDecimal.ZERO)
+    }
+    Map<String, Object> data = [
+            productId    : productId,
+            partyId      : chosen.getString('partyId'),
+            quantity     : qty,
+            unitPrice    : money((BigDecimal) (chosen.get('unitPrice') ?: BigDecimal.ZERO)),
+            currencyUomId: chosen.getString('currencyUomId') ?: 'CNY',
+            validFrom    : rfc3339(chosen.getTimestamp('validFromDate')),
+            validThru    : rfc3339(chosen.getTimestamp('validThruDate')),
+            tier         : [
+                    minQuantity: chosen.get('fromQuantity') ?: BigDecimal.ZERO,
+                    maxQuantity: chosen.get('thruQuantity')
+            ]
+    ]
+    return data
+}
+
 Map carpaiCreateOrder() {
     try {
         String channelOrderId = parameters.channelOrderId
+        if (!channelOrderId) {
+            return fail(422, 42201, 'channelOrderId 不能为空')
+        }
+        String storeId = parameters.storeId
+        if (!storeId) {
+            return fail(422, 42201, 'storeId 不能为空')
+        }
         String headerKey = parameters.get('Idempotency-Key')
         if (headerKey && headerKey != channelOrderId) {
             return fail(422, 42202, 'Idempotency-Key 与 channelOrderId 不一致')
@@ -240,7 +308,7 @@ Map carpaiCreateOrder() {
             GenericValue existingHash = EntityQuery.use(delegator).from('OrderAttribute')
                     .where('orderId', existingOrder.getString('orderId'),
                             'attrName', 'CARPAI_REQUEST_HASH').queryOne()
-            if (existingHash != null && requestHash != existingHash.getString('attrValue')) {
+            if (existingHash == null || requestHash != existingHash.getString('attrValue')) {
                 return fail(409, 40901, '幂等键冲突：相同 channelOrderId 的请求内容不一致')
             }
             return ok([
@@ -256,7 +324,6 @@ Map carpaiCreateOrder() {
         if (!partyId) {
             return fail(422, 42203, '客户不存在：请提供有效 partyId 或已注册邮箱')
         }
-        String storeId = parameters.storeId
         GenericValue productStore = EntityQuery.use(delegator).from('ProductStore')
                 .where('productStoreId', storeId).queryOne()
         if (productStore == null) {
@@ -265,6 +332,9 @@ Map carpaiCreateOrder() {
 
         for (Object rawLine : lines) {
             Map line = (Map) rawLine
+            if (!line.get('lineId') || !line.get('productId') || !line.get('uomId')) {
+                return fail(422, 42201, "订单行缺少 lineId/productId/uomId: ${line.get('lineId')}")
+            }
             GenericValue product = EntityQuery.use(delegator).from('Product')
                     .where('productId', line.get('productId')).queryOne()
             if (product == null) {
@@ -365,8 +435,15 @@ Map carpaiCreateOrder() {
         ]).create()
 
         List<String> warnings = []
-        if (parameters.shippingAddress != null) {
-            warnings.add('shippingAddress 暂未写入 OrderContactMech')
+        persistShippingAddress(orderId, partyId, (Map) parameters.shippingAddress, placedAt)
+        // 渠道订单已受理：入队 ORDER_CREATED 推送，后续状态由 changeOrderStatus ECA 驱动。
+        Map enqueueResult = dispatcher.runSync('carpaiEnqueueOrderStatusPush', [
+                orderId       : orderId,
+                statusId      : 'ORDER_CREATED',
+                statusDatetime: placedAt
+        ])
+        if (ServiceUtil.isError(enqueueResult)) {
+            warnings.add('状态推送入队失败: ' + ServiceUtil.getErrorMessage(enqueueResult))
         }
         return ok([
                 ofbizOrderId  : orderId,
@@ -377,8 +454,132 @@ Map carpaiCreateOrder() {
         ], 201)
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiBridgeServices')
+        // This service runs in a transaction. Roll it back here so the failure
+        // envelope is returned instead of a commit-time rollback exception;
+        // the dispatcher then has no transaction left to commit.
+        try {
+            org.apache.ofbiz.entity.transaction.TransactionUtil.rollback()
+        } catch (Exception ignored) {
+            Debug.logWarning(ignored, 'CarpaiBridgeServices')
+        }
         return fail(500, 50001, e.getMessage())
     }
+}
+
+/**
+ * Persists the channel shipping address as PostalAddress/TelecomNumber and
+ * links it to both the customer party and the sales order.
+ */
+void persistShippingAddress(String orderId, String partyId, Map address, Timestamp now) {
+    if (address == null) {
+        return
+    }
+    String postalContactMechId = delegator.getNextSeqId('ContactMech')
+    delegator.makeValue('ContactMech', [
+            contactMechId    : postalContactMechId,
+            contactMechTypeId: 'POSTAL_ADDRESS'
+    ]).create()
+    String countryGeoId = resolveCountryGeoId(address.country?.toString())
+    delegator.makeValue('PostalAddress', [
+            contactMechId     : postalContactMechId,
+            toName            : address.contactName?.toString(),
+            address1          : address.address1?.toString(),
+            address2          : address.address2?.toString(),
+            city              : address.city?.toString(),
+            stateProvinceGeoId: resolveProvinceGeoId(countryGeoId, address.province?.toString()),
+            postalCode        : address.postalCode?.toString(),
+            countryGeoId      : countryGeoId
+    ]).create()
+    createPartyContactMech(partyId, postalContactMechId, 'SHIPPING_LOCATION', now)
+    delegator.makeValue('OrderContactMech', [
+            orderId                 : orderId,
+            contactMechId           : postalContactMechId,
+            contactMechPurposeTypeId: 'SHIPPING_LOCATION'
+    ]).create()
+
+    String phone = address.phone?.toString()
+    if (phone) {
+        String telecomContactMechId = delegator.getNextSeqId('ContactMech')
+        delegator.makeValue('ContactMech', [
+                contactMechId    : telecomContactMechId,
+                contactMechTypeId: 'TELECOM_NUMBER'
+        ]).create()
+        delegator.makeValue('TelecomNumber', [
+                contactMechId: telecomContactMechId,
+                countryCode  : '86',
+                contactNumber: phone
+        ]).create()
+        createPartyContactMech(partyId, telecomContactMechId, 'PHONE_SHIPPING', now)
+        delegator.makeValue('OrderContactMech', [
+                orderId                 : orderId,
+                contactMechId           : telecomContactMechId,
+                contactMechPurposeTypeId: 'PHONE_SHIPPING'
+        ]).create()
+    }
+}
+
+void createPartyContactMech(String partyId, String contactMechId, String purposeTypeId, Timestamp fromDate) {
+    delegator.makeValue('PartyContactMech', [
+            partyId      : partyId,
+            contactMechId: contactMechId,
+            fromDate     : fromDate
+    ]).create()
+    delegator.makeValue('PartyContactMechPurpose', [
+            partyId                 : partyId,
+            contactMechId           : contactMechId,
+            contactMechPurposeTypeId: purposeTypeId,
+            fromDate                : fromDate
+    ]).create()
+}
+
+/**
+ * Resolves an incoming country code (ISO-2 such as CN, ISO-3 such as CHN, or a
+ * geoId) to a Geo.geoId so PostalAddress foreign keys stay valid.
+ */
+String resolveCountryGeoId(String country) {
+    if (!country) {
+        return 'CHN'
+    }
+    GenericValue byId = EntityQuery.use(delegator).from('Geo')
+            .where('geoId', country, 'geoTypeId', 'COUNTRY').queryOne()
+    if (byId != null) {
+        return country
+    }
+    GenericValue byCode = EntityQuery.use(delegator).from('Geo')
+            .where('geoCode', country, 'geoTypeId', 'COUNTRY').queryFirst()
+    return byCode?.getString('geoId')
+}
+
+/**
+ * Resolves a province/state name (e.g. 上海) or code to a Geo entry under the
+ * given country. Unknown values return null so the nullable FK stays empty.
+ */
+String resolveProvinceGeoId(String countryGeoId, String province) {
+    if (!province) {
+        return null
+    }
+    GenericValue byId = EntityQuery.use(delegator).from('Geo')
+            .where('geoId', province).queryOne()
+    if (byId != null) {
+        return province
+    }
+    if (!countryGeoId) {
+        return null
+    }
+    List<String> childIds = []
+    EntityQuery.use(delegator).from('GeoAssoc')
+            .where('geoId', countryGeoId)
+            .queryList()
+            .each { childIds.add(it.getString('geoIdTo')) }
+    if (childIds.isEmpty()) {
+        return null
+    }
+    GenericValue byName = EntityQuery.use(delegator).from('Geo')
+            .where(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('geoId',
+                    org.apache.ofbiz.entity.condition.EntityOperator.IN, childIds))
+            .where('geoName', province)
+            .queryFirst()
+    return byName?.getString('geoId')
 }
 
 String resolveCustomerPartyId(Map customer) {
@@ -407,7 +608,27 @@ String resolveCustomerPartyId(Map customer) {
 }
 
 Map ok(Object data, int httpStatus = 200) {
-    return [code: 0, message: 'ok', httpResponseStatus: httpStatus, data: data]
+    return [code: 0, message: 'ok', httpResponseStatus: httpStatus, data: compact(data)]
+}
+
+/**
+ * Removes null entries recursively so the JSON payload matches the OpenAPI
+ * schemas, which express optional fields as absent keys rather than null.
+ */
+Object compact(Object value) {
+    if (value instanceof Map) {
+        Map result = new LinkedHashMap()
+        ((Map) value).each { Object key, Object entry ->
+            if (entry != null) {
+                result[key] = compact(entry)
+            }
+        }
+        return result
+    }
+    if (value instanceof List) {
+        return ((List) value).collect { compact(it) }
+    }
+    return value
 }
 
 Map fail(int httpStatus, int code, String message) {
@@ -415,7 +636,9 @@ Map fail(int httpStatus, int code, String message) {
 }
 
 String money(BigDecimal amount) {
-    return amount.setScale(2, RoundingMode.HALF_UP).toPlainString()
+    BigDecimal plain = amount.stripTrailingZeros()
+    int scale = Math.max(plain.scale(), 2)
+    return plain.setScale(scale, RoundingMode.UNNECESSARY).toPlainString()
 }
 
 String rfc3339(Timestamp timestamp) {

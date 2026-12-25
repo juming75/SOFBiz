@@ -505,5 +505,82 @@
     <WorkEffortAssoc workEffortAssocTypeId="ROUTING_COMPONENT" workEffortIdFrom="M2-ROUTING-STL-001" workEffortIdTo="M2-RT-STL-PACK" sequenceNum="2" fromDate="2026-01-01 00:00:00.0"/>
     <WorkEffortCostCalc workEffortId="M2-RT-STL-CUT" costComponentTypeId="LABOR_COST" costComponentCalcId="M2-LABOR-RATE" fromDate="2026-01-01 00:00:00.0"/>
     <WorkEffortCostCalc workEffortId="M2-RT-STL-PACK" costComponentTypeId="LABOR_COST" costComponentCalcId="M2-LABOR-RATE" fromDate="2026-01-01 00:00:00.0"/>
+
+    <!-- M4 渠道契约验收数据：契约示例使用的店铺与客户，seed-only 安装即可创建销售订单 -->
+    <ProductStore productStoreId="9000" storeName="CarpAI 渠道店铺" companyName="CarpAI" title="CarpAI Commerce"
+                  defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
+    <Party partyId="DemoCustCompany" partyTypeId="PARTY_GROUP" statusId="PARTY_ENABLED"/>
+    <PartyGroup partyId="DemoCustCompany" groupName="示例采购部"/>
+    <PartyRole partyId="DemoCustCompany" roleTypeId="CUSTOMER"/>
+
+    <!-- ==================== M14 虚拟直播第二形态：状态机与类型枚举 ==================== -->
+
+    <!-- 直播间状态 -->
+    <StatusType statusTypeId="CARPAI_LR_STATUS" description="虚拟直播间状态" hasTable="N"/>
+    <StatusItem statusId="LR_SETUP" statusTypeId="CARPAI_LR_STATUS" statusCode="LR_SETUP" sequenceId="01" description="筹备中"/>
+    <StatusItem statusId="LR_READY" statusTypeId="CARPAI_LR_STATUS" statusCode="LR_READY" sequenceId="02" description="待开播"/>
+    <StatusItem statusId="LR_LIVE" statusTypeId="CARPAI_LR_STATUS" statusCode="LR_LIVE" sequenceId="03" description="直播中"/>
+    <StatusItem statusId="LR_DISABLED" statusTypeId="CARPAI_LR_STATUS" statusCode="LR_DISABLED" sequenceId="04" description="已停用"/>
+
+    <!-- 直播场次状态 -->
+    <StatusType statusTypeId="CARPAI_LS_STATUS" description="直播场次状态" hasTable="N"/>
+    <StatusItem statusId="LS_SCHEDULED" statusTypeId="CARPAI_LS_STATUS" statusCode="LS_SCHEDULED" sequenceId="01" description="已预告"/>
+    <StatusItem statusId="LS_LIVE" statusTypeId="CARPAI_LS_STATUS" statusCode="LS_LIVE" sequenceId="02" description="直播中"/>
+    <StatusItem statusId="LS_ENDED" statusTypeId="CARPAI_LS_STATUS" statusCode="LS_ENDED" sequenceId="03" description="已结束"/>
+    <StatusItem statusId="LS_CANCELLED" statusTypeId="CARPAI_LS_STATUS" statusCode="LS_CANCELLED" sequenceId="04" description="已取消"/>
+
+    <!-- 讲解脚本 cue 状态 -->
+    <StatusType statusTypeId="CARPAI_CUE_STATUS" description="直播讲解脚本状态" hasTable="N"/>
+    <StatusItem statusId="CUE_DRAFT" statusTypeId="CARPAI_CUE_STATUS" statusCode="CUE_DRAFT" sequenceId="01" description="草稿"/>
+    <StatusItem statusId="CUE_READY" statusTypeId="CARPAI_CUE_STATUS" statusCode="CUE_READY" sequenceId="02" description="就绪"/>
+    <StatusItem statusId="CUE_PLAYED" statusTypeId="CARPAI_CUE_STATUS" statusCode="CUE_PLAYED" sequenceId="03" description="已播"/>
+    <StatusItem statusId="CUE_SKIPPED" statusTypeId="CARPAI_CUE_STATUS" statusCode="CUE_SKIPPED" sequenceId="04" description="跳过"/>
+
+    <!-- 小黄车商品状态 -->
+    <StatusType statusTypeId="CARPAI_LP_STATUS" description="直播小黄车商品状态" hasTable="N"/>
+    <StatusItem statusId="LP_PENDING" statusTypeId="CARPAI_LP_STATUS" statusCode="LP_PENDING" sequenceId="01" description="待讲解"/>
+    <StatusItem statusId="LP_SHOWING" statusTypeId="CARPAI_LP_STATUS" statusCode="LP_SHOWING" sequenceId="02" description="讲解中"/>
+    <StatusItem statusId="LP_PINNED" statusTypeId="CARPAI_LP_STATUS" statusCode="LP_PINNED" sequenceId="03" description="置顶"/>
+    <StatusItem statusId="LP_REMOVED" statusTypeId="CARPAI_LP_STATUS" statusCode="LP_REMOVED" sequenceId="04" description="已下架"/>
+
+    <!-- 直播消息审核状态 -->
+    <StatusType statusTypeId="CARPAI_MSG_AUDIT" description="直播消息审核状态" hasTable="N"/>
+    <StatusItem statusId="MSG_PENDING" statusTypeId="CARPAI_MSG_AUDIT" statusCode="MSG_PENDING" sequenceId="01" description="待审核"/>
+    <StatusItem statusId="MSG_VISIBLE" statusTypeId="CARPAI_MSG_AUDIT" statusCode="MSG_VISIBLE" sequenceId="02" description="可见"/>
+    <StatusItem statusId="MSG_BLOCKED" statusTypeId="CARPAI_MSG_AUDIT" statusCode="MSG_BLOCKED" sequenceId="03" description="已拦截"/>
+
+    <!-- 直播券发放状态 -->
+    <StatusType statusTypeId="CARPAI_CG_STATUS" description="直播券发放状态" hasTable="N"/>
+    <StatusItem statusId="CG_GRANTED" statusTypeId="CARPAI_CG_STATUS" statusCode="CG_GRANTED" sequenceId="01" description="已发放"/>
+    <StatusItem statusId="CG_CLAIMED" statusTypeId="CARPAI_CG_STATUS" statusCode="CG_CLAIMED" sequenceId="02" description="已领取"/>
+    <StatusItem statusId="CG_USED" statusTypeId="CARPAI_CG_STATUS" statusCode="CG_USED" sequenceId="03" description="已核销"/>
+    <StatusItem statusId="CG_EXPIRED" statusTypeId="CARPAI_CG_STATUS" statusCode="CG_EXPIRED" sequenceId="04" description="已过期"/>
+
+    <!-- 主播类型 -->
+    <EnumerationType enumTypeId="CARPAI_HOST_TYPE" description="直播主播类型" hasTable="N"/>
+    <Enumeration enumId="ROBOT" enumTypeId="CARPAI_HOST_TYPE" enumCode="ROBOT" sequenceId="01" description="虚拟机器人"/>
+    <Enumeration enumId="HUMAN" enumTypeId="CARPAI_HOST_TYPE" enumCode="HUMAN" sequenceId="02" description="真人主播"/>
+    <Enumeration enumId="HYBRID" enumTypeId="CARPAI_HOST_TYPE" enumCode="HYBRID" sequenceId="03" description="人机协同"/>
+
+    <!-- 互动消息发送角色 -->
+    <EnumerationType enumTypeId="CARPAI_LIVE_ROLE" description="直播互动角色" hasTable="N"/>
+    <Enumeration enumId="VIEWER" enumTypeId="CARPAI_LIVE_ROLE" enumCode="VIEWER" sequenceId="01" description="观众"/>
+    <Enumeration enumId="ROBOT" enumTypeId="CARPAI_LIVE_ROLE" enumCode="ROBOT" sequenceId="02" description="虚拟主播"/>
+    <Enumeration enumId="HOST" enumTypeId="CARPAI_LIVE_ROLE" enumCode="HOST" sequenceId="03" description="真人主播"/>
+    <Enumeration enumId="SYSTEM" enumTypeId="CARPAI_LIVE_ROLE" enumCode="SYSTEM" sequenceId="04" description="系统"/>
+
+    <!-- 互动消息类型 -->
+    <EnumerationType enumTypeId="CARPAI_LIVE_MSG_TYPE" description="直播消息类型" hasTable="N"/>
+    <Enumeration enumId="TEXT" enumTypeId="CARPAI_LIVE_MSG_TYPE" enumCode="TEXT" sequenceId="01" description="文本"/>
+    <Enumeration enumId="PRODUCT_CARD" enumTypeId="CARPAI_LIVE_MSG_TYPE" enumCode="PRODUCT_CARD" sequenceId="02" description="商品卡"/>
+    <Enumeration enumId="ENTER" enumTypeId="CARPAI_LIVE_MSG_TYPE" enumCode="ENTER" sequenceId="03" description="进场"/>
+    <Enumeration enumId="COUPON" enumTypeId="CARPAI_LIVE_MSG_TYPE" enumCode="COUPON" sequenceId="04" description="发券"/>
+    <Enumeration enumId="ORDER" enumTypeId="CARPAI_LIVE_MSG_TYPE" enumCode="ORDER" sequenceId="05" description="成交通知"/>
+
+    <!-- 讲解 cue 类型 -->
+    <EnumerationType enumTypeId="CARPAI_LIVE_CUE_TYPE" description="直播讲解 cue 类型" hasTable="N"/>
+    <Enumeration enumId="TALK" enumTypeId="CARPAI_LIVE_CUE_TYPE" enumCode="TALK" sequenceId="01" description="话术讲解"/>
+    <Enumeration enumId="PRODUCT_CARD" enumTypeId="CARPAI_LIVE_CUE_TYPE" enumCode="PRODUCT_CARD" sequenceId="02" description="推商品卡"/>
+    <Enumeration enumId="COUPON" enumTypeId="CARPAI_LIVE_CUE_TYPE" enumCode="COUPON" sequenceId="03" description="发券"/>
 </entity-engine-xml>
 

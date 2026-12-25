@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+推送链路 E2E 联调：入队 -> 同步投递 -> Medusa webhook。
+运行方式: gradle "ofbiz [test] component=carpai-erp-bridge [test] suitename=carpaipushe2e"
+前提: Medusa 后端已启动 (端口 9000) 且 webhook secret 两侧一致。
+-->
+<test-suite suite-name="carpaipushe2e"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/test-suite.xsd">
+
+    <test-case case-name="pushE2e">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiPushE2eTests"/>
+    </test-case>
+</test-suite>
