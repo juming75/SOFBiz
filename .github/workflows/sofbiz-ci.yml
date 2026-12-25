@@ -1,0 +1,96 @@
+# SOFBiz 增量质量门禁（main 分支）：
+# 契约一致性、密钥边界扫描、契约回归测试、OpenAPI lint、TTSC、OFBiz + 插件编译。
+name: SOFBiz Quality Gate
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+
+      - name: Contract consistency check
+        run: python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py
+
+      - name: Secret boundary scan
+        run: python scripts/ci/secret_scan.py
+
+      - name: Contract regression tests
+        run: node --test scripts/tests/contracts.test.mjs
+
+      - name: OpenAPI lint
+        working-directory: contracts
+        run: |
+          npm ci
+          npm run lint
+          npx redocly lint openapi/live-commerce.yaml
+
+  medusa-types:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+
+      - name: Install Medusa workspace dependencies
+        working-directory: medusa
+        run: npm ci
+
+      - name: Backend TypeScript check
+        working-directory: medusa/apps/backend
+        run: npx tsc --noEmit
+
+      - name: Storefront typecheck
+        working-directory: medusa/apps/storefront
+        run: npm run typecheck
+
+  ofbiz-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: gradle
+
+      - name: Compile OFBiz and plugins (Java/Groovy/tests)
+        run: |
+          chmod +x gradlew gradle/init-gradle-wrapper.sh
+          ./gradle/init-gradle-wrapper.sh
+          ./gradlew --no-daemon compileJava compileGroovy compileTestGroovy \
+            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp

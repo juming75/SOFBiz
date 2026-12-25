@@ -29,3 +29,8 @@ Dockerfile
 /plugins/.git
 /buildSrc/.gradle
 /buildSrc/build
+medusa/node_modules/
+medusa/.turbo/
+medusa/apps/backend/node_modules/
+medusa/apps/backend/.medusa/
+contracts/node_modules/

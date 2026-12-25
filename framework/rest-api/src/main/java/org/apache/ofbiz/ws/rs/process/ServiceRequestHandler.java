@@ -18,7 +18,6 @@
  *******************************************************************************/
 package org.apache.ofbiz.ws.rs.process;
 
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -120,6 +119,27 @@ public final class ServiceRequestHandler extends RestRequestHandler {
                     message, traceId);
         }
         return RestApiUtil.buildErrorFromServiceResult(service, result, locale);
+    }
+
+    /**
+     * Returns the payload placed in the response {@code data} field.
+     * <p>
+     * Bridge services declare an OUT parameter named {@code data} alongside
+     * {@code code}/{@code message}/{@code httpResponseStatus}. Using the
+     * {@code data} value directly keeps the contract envelope flat
+     * ({@code {code, message, traceId, data}}) instead of nesting the payload
+     * under a second {@code data} key. Services without a {@code data} OUT
+     * parameter keep the legacy map of OUT values.
+     *
+     * @param svc    the model service that produced the result
+     * @param result the raw service result map
+     * @return the response payload
+     */
+    private static Object extractPayload(ModelService svc, Map<String, Object> result) {
+        if (svc.getOutParamNames().contains("data")) {
+            return result.get("data");
+        }
+        return ServiceRequestWorker.extractResponseData(svc, result);
     }
 
     /**

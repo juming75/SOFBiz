@@ -1,0 +1,157 @@
+# M14 LIVE 直播后端冒烟（T7/T8/T17）：
+# 在 CI 临时环境中拉起 PostgreSQL + Redis + OFBiz + Medusa，运行
+# plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs（含完整结账 → order.placed → OFBiz 归因闭环）。
+name: Live API Smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'plugins/carpai-erp-bridge/**'
+      - 'plugins/carpai-erp/**'
+      - 'medusa/apps/backend/**'
+      - 'contracts/openapi/live-commerce.yaml'
+      - '.github/workflows/live-api-smoke.yml'
+  pull_request:
+    paths:
+      - 'plugins/carpai-erp-bridge/**'
+      - 'plugins/carpai-erp/**'
+      - 'medusa/apps/backend/**'
+      - 'contracts/openapi/live-commerce.yaml'
+      - '.github/workflows/live-api-smoke.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  live-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ofbiz
+          POSTGRES_PASSWORD: ofbiz
+          POSTGRES_DB: ofbiz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ofbiz -d ofbiz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      PGPASSWORD: ofbiz
+      # Medusa（与 medusa/apps/backend/.env.template 同口径；CI 临时值，非真实密钥）
+      DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-live-smoke-jwt
+      COOKIE_SECRET: ci-live-smoke-cookie
+      OFBIZ_REST_URL: http://127.0.0.1:8089/rest
+      OFBIZ_REST_USER: admin
+      OFBIZ_REST_PASSWORD: ofbiz
+      OFBIZ_LIVE_MOCK: 'false'
+      MEDUSA_ADMIN_EMAIL: admin@sofbiz.local
+      MEDUSA_ADMIN_PASSWORD: sofbiz-dev-123
+      # 冒烟脚本读取
+      SMOKE_OFBIZ_BASE: http://127.0.0.1:8089
+      SMOKE_MEDUSA_BASE: http://127.0.0.1:9000
+      OFBIZ_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/ofbiz
+      MEDUSA_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
+      # 冒烟脚本会写入测试数据：CI 环境为一次性容器，显式允许
+      SMOKE_ALLOW_WRITES: '1'
+      SMOKE_ALLOW_WRITES: '1'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: gradle
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+
+      - name: Create auxiliary PostgreSQL databases
+        run: |
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE ofbizolap OWNER ofbiz;"
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE ofbiztenant OWNER ofbiz;"
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE medusa_cn OWNER ofbiz;"
+
+      - name: Load OFBiz seed + live demo data and admin user
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon "ofbiz --load-data readers=seed,seed-initial,ext" \
+            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+          ./gradlew --no-daemon loadAdminUserLogin -PuserLoginId=admin
+
+      - name: Start OFBiz
+        run: |
+          nohup ./gradlew --no-daemon ofbiz \
+            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp > "$RUNNER_TEMP/ofbiz-run.log" 2>&1 &
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8089/accounting || true)
+            if [ "$code" = "302" ] || [ "$code" = "200" ]; then
+              echo "OFBiz is up (HTTP $code)"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "OFBiz did not start in time"; tail -n 80 "$RUNNER_TEMP/ofbiz-run.log"; exit 1
+
+      - name: Install and prepare Medusa backend
+        working-directory: medusa
+        run: |
+          npm ci
+          cd apps/backend
+          npx medusa db:migrate
+          npx medusa user -e "$MEDUSA_ADMIN_EMAIL" -p "$MEDUSA_ADMIN_PASSWORD"
+          npx medusa build
+
+      - name: Start Medusa backend
+        working-directory: medusa/apps/backend/.medusa/server
+        run: |
+          NODE_ENV=production nohup node ../../../../node_modules/@medusajs/cli/cli.js start > "$RUNNER_TEMP/medusa-backend.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -s http://127.0.0.1:9000/health | grep -q OK; then
+              echo "Medusa is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Medusa did not start in time"; tail -n 80 "$RUNNER_TEMP/medusa-backend.log"; exit 1
+
+      - name: Run live API smoke
+        run: |
+          NODE_PATH="$GITHUB_WORKSPACE/medusa/node_modules" node plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs
+
+      - name: Dump service logs on failure
+        if: failure()
+        run: |
+          echo "===== OFBiz log ====="; tail -n 120 "$RUNNER_TEMP/ofbiz-run.log" || true
+          echo "===== Medusa log ====="; tail -n 120 "$RUNNER_TEMP/medusa-backend.log" || true

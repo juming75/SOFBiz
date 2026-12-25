@@ -28,6 +28,10 @@ rc.ofbiz.*   text
 *.adoc       text
 *.sh         text
 
+# Container entrypoint hooks are bind-mounted on Windows; CRLF would break sh.
+docker/initdb/*.sh             text eol=lf
+docker/compose-hooks/**/*.sh   text eol=lf
+
 # Declare files that will always have CRLF line endings on checkout.
 *.bat        text eol=crlf
 

@@ -1,0 +1,142 @@
+# Local development stack: OFBiz (8089) + Medusa (9000) + PostgreSQL + Redis.
+# Defaults are development-only credentials; override via environment or a
+# local .env file (never commit real secrets).
+name: sofbiz
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sofbiz_dev_password}
+      OFBIZ_POSTGRES_OFBIZ_DB: ${OFBIZ_POSTGRES_OFBIZ_DB:-ofbiz}
+      OFBIZ_POSTGRES_OFBIZ_USER: ${OFBIZ_POSTGRES_OFBIZ_USER:-ofbiz}
+      OFBIZ_POSTGRES_OFBIZ_PASSWORD: ${OFBIZ_POSTGRES_OFBIZ_PASSWORD:-sofbiz_dev_password}
+      OFBIZ_POSTGRES_OLAP_DB: ${OFBIZ_POSTGRES_OLAP_DB:-ofbizolap}
+      OFBIZ_POSTGRES_OLAP_USER: ${OFBIZ_POSTGRES_OLAP_USER:-ofbizolap}
+      OFBIZ_POSTGRES_OLAP_PASSWORD: ${OFBIZ_POSTGRES_OLAP_PASSWORD:-sofbiz_dev_password}
+      OFBIZ_POSTGRES_TENANT_DB: ${OFBIZ_POSTGRES_TENANT_DB:-ofbiztenant}
+      OFBIZ_POSTGRES_TENANT_USER: ${OFBIZ_POSTGRES_TENANT_USER:-ofbiztenant}
+      OFBIZ_POSTGRES_TENANT_PASSWORD: ${OFBIZ_POSTGRES_TENANT_PASSWORD:-sofbiz_dev_password}
+      MEDUSA_DB: ${MEDUSA_DB:-medusa_cn}
+      MEDUSA_DB_USER: ${MEDUSA_DB_USER:-medusa}
+      MEDUSA_DB_PASSWORD: ${MEDUSA_DB_PASSWORD:-sofbiz_dev_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ofbiz:
+    build:
+      context: .
+      target: runtime
+    image: sofbiz/ofbiz:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OFBIZ_POSTGRES_HOST: postgres
+      OFBIZ_POSTGRES_OFBIZ_DB: ${OFBIZ_POSTGRES_OFBIZ_DB:-ofbiz}
+      OFBIZ_POSTGRES_OFBIZ_USER: ${OFBIZ_POSTGRES_OFBIZ_USER:-ofbiz}
+      OFBIZ_POSTGRES_OFBIZ_PASSWORD: ${OFBIZ_POSTGRES_OFBIZ_PASSWORD:-sofbiz_dev_password}
+      OFBIZ_POSTGRES_OLAP_DB: ${OFBIZ_POSTGRES_OLAP_DB:-ofbizolap}
+      OFBIZ_POSTGRES_OLAP_USER: ${OFBIZ_POSTGRES_OLAP_USER:-ofbizolap}
+      OFBIZ_POSTGRES_OLAP_PASSWORD: ${OFBIZ_POSTGRES_OLAP_PASSWORD:-sofbiz_dev_password}
+      OFBIZ_POSTGRES_TENANT_DB: ${OFBIZ_POSTGRES_TENANT_DB:-ofbiztenant}
+      OFBIZ_POSTGRES_TENANT_USER: ${OFBIZ_POSTGRES_TENANT_USER:-ofbiztenant}
+      OFBIZ_POSTGRES_TENANT_PASSWORD: ${OFBIZ_POSTGRES_TENANT_PASSWORD:-sofbiz_dev_password}
+      OFBIZ_DATA_LOAD: ${OFBIZ_DATA_LOAD:-seed}
+      OFBIZ_HOST: localhost,127.0.0.1
+      OFBIZ_CONTENT_URL_PREFIX: http://localhost:8089
+    volumes:
+      - ofbiz_config:/ofbiz/config
+      - ofbiz_runtime:/ofbiz/runtime
+      - ofbiz_lib_extra:/ofbiz/lib-extra
+      - ./docker/compose-hooks:/docker-entrypoint-hooks:ro
+    ports:
+      - "8089:8089"
+      - "8443:8443"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8089/ || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+
+  medusa:
+    image: node:22-bookworm
+    restart: unless-stopped
+    working_dir: /app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://${MEDUSA_DB_USER:-medusa}:${MEDUSA_DB_PASSWORD:-sofbiz_dev_password}@postgres:5432/${MEDUSA_DB:-medusa_cn}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-sofbiz_dev_jwt_secret}
+      COOKIE_SECRET: ${COOKIE_SECRET:-sofbiz_dev_cookie_secret}
+      STORE_CORS: http://localhost:8000
+      ADMIN_CORS: http://localhost:9000
+      AUTH_CORS: http://localhost:9000
+      OFBIZ_REST_URL: http://ofbiz:8089/rest
+      OFBIZ_REST_USER: ${OFBIZ_REST_USER:-admin}
+      OFBIZ_REST_PASSWORD: ${OFBIZ_REST_PASSWORD:-ofbiz}
+      OFBIZ_WEBHOOK_SECRET: ${OFBIZ_WEBHOOK_SECRET:-sofbiz_dev_webhook_secret}
+    volumes:
+      - ./medusa:/app
+      - medusa_node_modules:/app/node_modules
+      - medusa_backend_node_modules:/app/apps/backend/node_modules
+    command:
+      - sh
+      - -c
+      - |
+        if [ ! -d node_modules/@medusajs ]; then npm ci; fi
+        cd apps/backend
+        npx medusa db:migrate
+        npm run dev
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:9000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+
+volumes:
+  postgres_data:
+  redis_data:
+  ofbiz_config:
+  ofbiz_runtime:
+  ofbiz_lib_extra:
+  medusa_node_modules:
+  medusa_backend_node_modules:
