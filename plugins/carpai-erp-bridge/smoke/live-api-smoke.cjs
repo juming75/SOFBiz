@@ -131,6 +131,43 @@ async function main() {
     "Content-Type": "application/json",
   }
 
+  // 2.5 一店一间并发双创建：两个真实事务同时写入，验证唯一索引兜底（409/40902）
+  const raceStoreId = env.SMOKE_RACE_STORE_ID || "RentalStore"
+  try {
+    const cleanDb = new Client({ connectionString: OFBIZ_DB_URL })
+    await cleanDb.connect()
+    await cleanDb.query("DELETE FROM carpai_live_room WHERE store_id = $1", [raceStoreId])
+    await cleanDb.end()
+
+    const payload = JSON.stringify({ storeId: raceStoreId, roomName: "并发创建冒烟房间" })
+    const [r1, r2] = await Promise.all([
+      jfetch(`${OFBIZ_REST}/carpai/live/rooms`, { method: "POST", headers: auth, body: payload }),
+      jfetch(`${OFBIZ_REST}/carpai/live/rooms`, { method: "POST", headers: auth, body: payload }),
+    ])
+    const results = [r1, r2]
+    const successes = results.filter((r) => [200, 201].includes(r.status) && r.body?.code === 0)
+    const conflicts = results.filter((r) => r.status === 409 && r.body?.code === 40902)
+    const raceRoomId = successes[0]?.body?.data?.liveRoomId ?? null
+    check(
+      "并发双创建同一店铺仅一间成功（另一 409/40902）",
+      successes.length === 1 && conflicts.length === 1 && Boolean(raceRoomId),
+      `status=${results.map((r) => r.status).join("/")} code=${results.map((r) => r.body?.code).join("/")} room=${raceRoomId}`
+    )
+
+    const verifyDb = new Client({ connectionString: OFBIZ_DB_URL })
+    await verifyDb.connect()
+    const rows = await verifyDb.query("SELECT live_room_id FROM carpai_live_room WHERE store_id = $1", [raceStoreId])
+    check(
+      "并发后数据库中该店铺仅保留一间房",
+      rows.rowCount === 1 && rows.rows[0].live_room_id === raceRoomId,
+      JSON.stringify(rows.rows)
+    )
+    await verifyDb.query("DELETE FROM carpai_live_room WHERE store_id = $1", [raceStoreId])
+    await verifyDb.end()
+  } catch (e) {
+    check("并发双创建同一店铺仅一间成功（另一 409/40902）", false, e.message)
+  }
+
   // 3. GET rooms
   try {
     const r = await jfetch(`${OFBIZ_REST}/carpai/live/rooms`, { headers: auth })

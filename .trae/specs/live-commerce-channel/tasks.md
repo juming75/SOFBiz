@@ -372,7 +372,7 @@
   - `rubric` TR-19.2: 演示可复现性；scale 1-5；threshold ≥4；证据：陌生同事按步骤可独立跑通的评审记录。
 - **Completion Evidence**（2026-12-25）:
   - `npx tsc --noEmit` 退出 0；`next build` ✓ Compiled successfully / ✓ Generating static pages (6/6)，路由表含 `ƒ /live` 与 `ƒ /live/[sessionId]`；storefront 未配置独立 ESLint flat config（`next build` 输出 "Skipping linting"），故以 tsc + 生产构建 + 浏览器走查替代 lint 门禁；
-  - 演示步骤（可复现）：`cd medusa/apps/storefront && npm run build && npm start`（默认 8000；验证时用 `next start -p 8123`）→ 打开 `http://localhost:8000/live` → 点「CarpAI 工业品直播厅」→ 发弹幕/点小黄车/加购；默认 `OFBIZ_LIVE_MOCK` 未显式置 false 时 config 兜底为 mock，无需 OFBiz 与 Medusa 后端。
+  - 演示步骤（可复现）：`cd medusa/apps/storefront && npm run build && npm start`（默认 8000；验证时用 `next start -p 8123`）→ 打开 `http://localhost:8000/live` → 点「CarpAI 工业品直播厅」→ 发弹幕/点小黄车/加购；默认走真实 OFBiz/Medusa；仅离线演示时显式设置 `OFBIZ_LIVE_MOCK=true` 启用内置 mock（生产默认关闭，避免静默展示假数据）。
 
 ## Task 20: T17 管理端直播模块契约交接包 [T17][M14]
 
@@ -389,7 +389,8 @@
 - **Progress Evidence**（2026-12-25）:
   - 交接包已交付：[admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md)，覆盖 7 类页面 → OFBiz REST(operationId) → Medusa Admin 代理路由三方映射、关键实体字段、四条状态机、错误码表（含 40901/40902/40401–40406/50201/50202 与 store 端字符串码）、7 项权限点（Q7 职责分离）、演示账号/固定 ID 与归因联调路径、未覆盖清单；
   - 形态结论：T17 采用 Medusa Admin 扩展（`medusa/apps/backend/src/admin`），T20 第二条的"独立 T17 仓库登记"不适用；
-  - **待补**：TR-20.2 的 T17 owner 评审确认记录（尚未评审）。
+  - **待补**：TR-20.2 的 T17 owner 评审确认记录（尚未评审）；
+  - **人工批准留痕**：批准记录模板 `docs/approvals/2026-12-25-live-commerce-m14-signoff.md`（待项目/技术/质量负责人签署；签署前规格保持「待批准」）。
 
 ## Task 21: 管理端核心页实现（脚本编排 + 小黄车 + 开播控制 + 审核）[T17]
 

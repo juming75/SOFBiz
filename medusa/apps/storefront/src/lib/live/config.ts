@@ -4,9 +4,9 @@
  */
 
 export const LIVE_MOCK_MODE =
-  (process.env.OFBIZ_LIVE_MOCK ?? process.env.NEXT_PUBLIC_LIVE_MOCK ?? "true")
+  (process.env.OFBIZ_LIVE_MOCK ?? process.env.NEXT_PUBLIC_LIVE_MOCK ?? "false")
     .toString()
-    .toLowerCase() !== "false"
+    .toLowerCase() === "true"
 
 /** 浏览器可见的 mock 标记（用于页面角标） */
 export const LIVE_MOCK_PUBLIC =

@@ -44,25 +44,30 @@
 
 当前 `analytics` 未暴露 L4 字段。接入客户 360 时按下列模板，**只授权 masked 视图**：
 
+已落库至 `plugins/carpai-erp/sql/analytics/47-masked-views.sql`（与 `analytics` schema 初始化脚本同序执行）：
+
 ```sql
 CREATE OR REPLACE VIEW analytics.v_party_contact_masked AS
 SELECT pcm.party_id,
-       regexp_replace(tn.contact_number, '(\d{3})\d{4}(\d{4})', '\1****\2') AS phone_masked,
-       regexp_replace(ea.info_string, '^(.{2}).*(@.*)$', '\1***\2')          AS email_masked,
-       pa.city,
-       pa.state_province_geo_id,
-       pa.country_geo_id
+       max(regexp_replace(tn.contact_number, '(\d{3})\d{4}(\d{4})', '\1****\2')) AS phone_masked,
+       max(regexp_replace(cm.info_string, '^(.{2}).*(@.*)$', '\1***\2'))          AS email_masked,
+       max(pa.city)                                                               AS city,
+       max(pa.state_province_geo_id)                                              AS state_province_geo_id,
+       max(pa.country_geo_id)                                                     AS country_geo_id
   FROM public.party_contact_mech pcm
-  JOIN public.telecom_number tn ON tn.contact_mech_id = pcm.contact_mech_id
-  LEFT JOIN public.email_address ea ON ea.contact_mech_id = pcm.contact_mech_id
-  LEFT JOIN public.postal_address pa ON pa.contact_mech_id = pcm.contact_mech_id;
+  LEFT JOIN public.telecom_number tn ON tn.contact_mech_id = pcm.contact_mech_id
+  LEFT JOIN public.contact_mech cm
+         ON cm.contact_mech_id = pcm.contact_mech_id
+        AND cm.contact_mech_type_id = 'EMAIL_ADDRESS'
+  LEFT JOIN public.postal_address pa ON pa.contact_mech_id = pcm.contact_mech_id
+ GROUP BY pcm.party_id;
 
 GRANT SELECT ON analytics.v_party_contact_masked TO carpai_ro;
 ```
 
 约束：
 
-- 视图不暴露 `contact_number`、`info_string`、`address1/2` 原值；
+- 视图不暴露 `contact_number`、`info_string`、`address1/2` 原值（本仓 OFBiz 邮箱在 `contact_mech.info_string`，按 `party_id` 聚合输出掩码值）；
 - 在 `gateway.REGISTRY` 注册该关系（`domain=sales`，`sensitive=∅`，因为已脱敏）；
 - 同一视图同时受 T7 的 `carpai.facilities` / `carpai.stores` GUC 约束时，需按订单/门店关联补过滤条件。
 
@@ -113,7 +118,8 @@ SELECT filter_hash, count(*) FROM audit.ofbiz_query_log
 
 - [x] 本机 `ofbiz.env` 注入 `OFBIZ_SCOPE_SECRET`、`OFBIZ_MASK_SALT`、审计目录与只读 DSN；
 - [x] 令牌签发/校验、作用域求交、GUC 过滤实测通过（T7 验收记录）；
-- [ ] `v_party_contact_masked` 上线并登记到网关；
+- [x] `v_party_contact_masked` SQL 落库（`plugins/carpai-erp/sql/analytics/47-masked-views.sql`）；
+- [ ] `v_party_contact_masked` 部署上线并登记到网关；
 - [ ] 审计数据库通道开启并接入 3 条告警；
 - [ ] 双密钥轮换演练（含过期令牌拒绝）；
 - [ ] 90 天热保留 + 归档脚本与锚点校验。

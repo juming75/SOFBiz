@@ -78,8 +78,10 @@ Map carpaiLiveCreateRoom() {
     try {
         String storeId = parameters.storeId?.toString()?.trim()
         if (!storeId) return fail(400, 40001, "缺少 storeId")
+        Map denied = checkStoreWritePermission(storeId)
+        if (denied != null) return denied
 
-        GenericValue store = EntityQuery.use(delegator).from('ProductStore').where('storeId', storeId).queryOne()
+        GenericValue store = EntityQuery.use(delegator).from('ProductStore').where('productStoreId', storeId).queryOne()
         if (store == null) return fail(404, 40406, "店铺不存在: ${storeId}")
 
         // 服务层幂等预检：同店已有房间时直接 409，并带回已有房间 ID
@@ -129,9 +131,13 @@ Map carpaiLiveUpdateRoom() {
     try {
         GenericValue room = findRoom(parameters.liveRoomId)
         if (room == null) return fail(404, 40402, "直播间不存在: ${parameters.liveRoomId}")
+        Map denied = checkStoreWritePermission(room.getString('storeId'))
+        if (denied != null) return denied
 
         String newStoreId = parameters.storeId?.toString()?.trim()
         if (newStoreId && newStoreId != room.getString('storeId')) {
+            Map deniedTarget = checkStoreWritePermission(newStoreId)
+            if (deniedTarget != null) return deniedTarget
             GenericValue another = EntityQuery.use(delegator).from('CarpaiLiveRoom')
                     .where('storeId', newStoreId).queryOne()
             if (another != null) {
@@ -184,6 +190,8 @@ Map carpaiLiveCreateSession() {
         String liveRoomId = parameters.liveRoomId
         GenericValue room = findRoom(liveRoomId)
         if (room == null) return fail(404, 40402, "直播间不存在: ${liveRoomId}")
+        Map denied = checkStoreWritePermission(room.getString('storeId'))
+        if (denied != null) return denied
 
         String liveSessionId = parameters.liveSessionId ?: delegator.getNextSeqId('CarpaiLiveSession')
         long seq = EntityQuery.use(delegator).from('CarpaiLiveSession').where('liveRoomId', liveRoomId).count() + 1L
@@ -217,6 +225,8 @@ Map carpaiLiveStartSession() {
     try {
         GenericValue session = findSession(parameters.liveSessionId)
         if (session == null) return fail(404, 40403, "直播场次不存在: ${parameters.liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
 
         Timestamp now = UtilDateTime.nowTimestamp()
         if (!'LS_LIVE'.equals(session.getString('statusId'))) {
@@ -242,6 +252,8 @@ Map carpaiLiveEndSession() {
     try {
         GenericValue session = findSession(parameters.liveSessionId)
         if (session == null) return fail(404, 40403, "直播场次不存在: ${parameters.liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
 
         Timestamp now = UtilDateTime.nowTimestamp()
         session.setString('statusId', 'LS_ENDED')
@@ -322,6 +334,8 @@ Map carpaiLiveCreateCue() {
         String liveSessionId = parameters.liveSessionId
         GenericValue session = findSession(liveSessionId)
         if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
 
         String cueType = parameters.cueType
         if (!cueType) return fail(400, 40001, "缺少 cueType")
@@ -361,6 +375,10 @@ Map carpaiLiveUpdateCue() {
         GenericValue cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
                 .where('scriptCueId', parameters.scriptCueId).queryOne()
         if (cue == null) return fail(404, 40404, "讲解 cue 不存在: ${parameters.scriptCueId}")
+        GenericValue cueSession = findSession(cue.getString('liveSessionId'))
+        if (cueSession == null) return fail(404, 40403, "直播场次不存在: ${cue.getString('liveSessionId')}")
+        Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
+        if (denied != null) return denied
 
         copyIfPresent(cue, parameters, ['cueType', 'productId', 'productPromoId', 'cueText', 'actionPayload', 'cueStatusId'])
         ['cueSeq', 'triggerOffsetSec', 'durationSec'].each { key ->
@@ -380,6 +398,10 @@ Map carpaiLiveDeleteCue() {
         GenericValue cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
                 .where('scriptCueId', parameters.scriptCueId).queryOne()
         if (cue == null) return fail(404, 40404, "讲解 cue 不存在: ${parameters.scriptCueId}")
+        GenericValue cueSession = findSession(cue.getString('liveSessionId'))
+        if (cueSession == null) return fail(404, 40403, "直播场次不存在: ${cue.getString('liveSessionId')}")
+        Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
+        if (denied != null) return denied
         cue.remove()
         return ok([deleted: parameters.scriptCueId])
     } catch (Exception e) {
@@ -418,6 +440,8 @@ Map carpaiLiveAddProduct() {
 
         GenericValue session = findSession(liveSessionId)
         if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
         GenericValue product = EntityQuery.use(delegator).from('Product').where('productId', productId).queryOne()
         if (product == null) return fail(404, 40401, "商品不存在: ${productId}")
 
@@ -469,6 +493,10 @@ Map carpaiLiveUpdateProduct() {
         GenericValue item = EntityQuery.use(delegator).from('CarpaiLiveProduct')
                 .where('liveProductId', parameters.liveProductId).queryOne()
         if (item == null) return fail(404, 40405, "小黄车商品不存在: ${parameters.liveProductId}")
+        GenericValue itemSession = findSession(item.getString('liveSessionId'))
+        if (itemSession == null) return fail(404, 40403, "直播场次不存在: ${item.getString('liveSessionId')}")
+        Map denied = checkStoreWritePermission(itemSession.getString('storeId'))
+        if (denied != null) return denied
 
         copyIfPresent(item, parameters, ['currencyUomId', 'lpStatusId'])
         if (parameters.livePrice != null) item.set('livePrice', new BigDecimal(parameters.livePrice.toString()))
@@ -488,6 +516,10 @@ Map carpaiLiveRemoveProduct() {
         GenericValue item = EntityQuery.use(delegator).from('CarpaiLiveProduct')
                 .where('liveProductId', parameters.liveProductId).queryOne()
         if (item == null) return fail(404, 40405, "小黄车商品不存在: ${parameters.liveProductId}")
+        GenericValue itemSession = findSession(item.getString('liveSessionId'))
+        if (itemSession == null) return fail(404, 40403, "直播场次不存在: ${item.getString('liveSessionId')}")
+        Map denied = checkStoreWritePermission(itemSession.getString('storeId'))
+        if (denied != null) return denied
         item.remove()
         return ok([deleted: parameters.liveProductId])
     } catch (Exception e) {
@@ -598,6 +630,8 @@ Map carpaiLiveGrantCoupon() {
         String liveSessionId = parameters.liveSessionId
         GenericValue session = findSession(liveSessionId)
         if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
         if (!parameters.productPromoId && !parameters.couponCode) {
             return fail(400, 40001, "productPromoId 与 couponCode 至少提供一个")
         }
@@ -645,6 +679,8 @@ Map carpaiLiveCreateRobotConfig() {
     try {
         String storeId = parameters.storeId
         if (!storeId) return fail(400, 40001, "缺少 storeId")
+        Map denied = checkStoreWritePermission(storeId)
+        if (denied != null) return denied
         if (!parameters.configName) return fail(400, 40001, "缺少 configName")
 
         String robotConfigId = parameters.robotConfigId ?: delegator.getNextSeqId('CarpaiLiveRobotConfig')
@@ -693,6 +729,8 @@ Map carpaiLiveRecordOrderAttribution() {
         if (!liveSessionId) return fail(400, 40001, '缺少 liveSessionId')
         GenericValue session = findSession(liveSessionId)
         if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
 
         String orderIdParam = parameters.orderId
         String channelOrderId = parameters.channelOrderId
@@ -816,7 +854,10 @@ Map carpaiLiveReconcileCounts() {
     try {
         String liveSessionId = parameters.liveSessionId
         if (!liveSessionId) return fail(400, 40001, '缺少 liveSessionId')
-        if (findSession(liveSessionId) == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        GenericValue session = findSession(liveSessionId)
+        if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
 
         List<GenericValue> attrs = EntityQuery.use(delegator).from('OrderAttribute')
                 .where('attrName', 'LIVE_SESSION_ID', 'attrValue', liveSessionId).queryList()
@@ -924,6 +965,33 @@ private String currentUserLoginId() {
         // 未登录上下文按匿名处理
     }
     return null
+}
+
+/**
+ * NFR-2 写操作权限校验点：admin 或与 ProductStore.payToPartyId 同主体的登录用户才可写入。
+ * 返回 null 表示通过；否则返回统一失败 Map（401/403）。
+ */
+private Map checkStoreWritePermission(String storeId) {
+    try {
+        if (binding.hasVariable('userLogin') && binding.getVariable('userLogin') != null) {
+            Object ul = binding.getVariable('userLogin')
+            if (ul instanceof GenericValue) {
+                if ('admin'.equals(ul.getString('userLoginId'))) return null
+                String partyId = ul.getString('partyId')
+                if (partyId) {
+                    GenericValue store = EntityQuery.use(delegator).from('ProductStore')
+                            .where('productStoreId', storeId).queryOne()
+                    if (store != null && partyId == store.getString('payToPartyId')) return null
+                }
+            }
+        }
+    } catch (Exception ignored) {
+        // 权限查询异常按拒绝处理
+    }
+    if (!binding.hasVariable('userLogin') || binding.getVariable('userLogin') == null) {
+        return fail(401, 40104, '未登录，禁止直播写操作')
+    }
+    return fail(403, 40301, "无权操作该店铺直播间: ${storeId}")
 }
 
 /** 仅复制调用方显式传入的允许字段（区分“未传”和“传空”，支持清空） */

@@ -84,6 +84,15 @@ test("规格不再把一店一间冲突写成 40901", () => {
   assert.ok(!tasks.includes("预查 409/40901"), "tasks.md 仍残留 409/40901 房间冲突")
 })
 
+test("storefront 直播 mock 默认关闭（生产不得静默走 mock）", () => {
+  const config = read("medusa/apps/storefront/src/lib/live/config.ts")
+  assert.ok(!/NEXT_PUBLIC_LIVE_MOCK \?\? "true"/.test(config), "LIVE_MOCK_MODE 默认值不得为 true")
+  assert.ok(/NEXT_PUBLIC_LIVE_MOCK \?\? "false"/.test(config), "LIVE_MOCK_MODE 默认值应为 false")
+  const template = read("medusa/apps/storefront/.env.template")
+  assert.ok(/^OFBIZ_LIVE_MOCK=false$/m.test(template), ".env.template 中 OFBIZ_LIVE_MOCK 应为 false")
+  assert.ok(!/no-verify/.test(read("docs/specs/ofbiz-medusa-contract/tasks.md")), "契约任务文档不得要求 --no-verify")
+})
+
 test("冒烟脚本无内置凭据且要求显式写入确认", () => {
   const smoke = read("plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs")
   assert.ok(smoke.includes("SMOKE_ALLOW_WRITES"), "缺少 SMOKE_ALLOW_WRITES 写入确认")

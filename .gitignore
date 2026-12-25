@@ -50,6 +50,7 @@ node_modules/
 /.carpai/
 /framework/entity/lib/
 /ofbiz-run.log
+/ofbiz-stderr.log
 /plugins/carpai-erp-bridge/config/carpai-bridge.properties
 /runtime/audit/
 /runtime/*.ps1

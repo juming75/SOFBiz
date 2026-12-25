@@ -144,7 +144,7 @@
 | JSONL 审计（哈希链、无原值） | `src/audit.py` | 已完成 |
 | 数据库审计表 + 只写角色 | `plugins/carpai-erp/sql/analytics/45-audit.sql` | 已完成 |
 | 查询/指标/健康度三类事件接入 | `server.ofbiz_query / ofbiz_metric / ofbiz_health` | 已完成 |
-| L4 masked 视图（客户 360） | 待新增 `v_*_masked` | 待接入 |
+| L4 masked 视图（客户 360） | `plugins/carpai-erp/sql/analytics/47-masked-views.sql`（`analytics.v_party_contact_masked`） | SQL 已落库；待部署与网关登记 |
 
 运行开关：`OFBIZ_AUDIT_ENABLED`（默认 1）、`OFBIZ_AUDIT_DIR`（默认 `$OFBIZ_HOME/runtime/audit`）、`OFBIZ_AUDIT_DB_URL`（可选，需 `carpai_audit_writer`）、`OFBIZ_AUDIT_ACTOR`、`OFBIZ_L3_POLICY`（`deny` 默认 / `mask`）、`OFBIZ_MASK_SALT`。
 默认 `deny` 保持 T5 的列隔离；切到 `mask` 后 L3 列按本方案分桶/哈希输出，财务作用域仍取原值。

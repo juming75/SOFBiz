@@ -126,4 +126,4 @@
 
 **验证**
 - `git status --short` 无 `.env`/密钥/构建产物；
-- 推送使用 `git push --no-verify`（pre-push 钩子缺 jar）。
+- 推送使用正常 hooks；遇 pre-push 缺 jar 先修复本地环境，禁止绕过 hooks。

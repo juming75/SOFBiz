@@ -42,14 +42,24 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
     }
 
     @Test
+    void nonAdminCannotWriteStore() {
+        GenericValue nonAdmin = getDelegator().makeValue('UserLogin', [
+                userLoginId: 'ut_live_non_admin', partyId: 'NO_SUCH_PARTY'])
+        Map result = getDispatcher().runSync('carpaiLiveCreateRoom', [
+                userLogin: nonAdmin, storeId: '9000'])
+        assert result.code == 40301: "非店铺主体用户应被拒绝 40301，实际 ${result}"
+        assert result.httpResponseStatus == 403: "期望 HTTP 403，实际 ${result}"
+    }
+
+    @Test
     void addProductIsIdempotentUpsert() {
         GenericValue userLogin = getUserLogin('admin')
         Map result = getDispatcher().runSync('carpaiLiveAddProduct', [
-                userLogin    : userLogin,
+                userLogin: userLogin,
                 liveSessionId: 'LIVE-SES-9001',
-                productId    : 'STL-001',
-                livePrice    : new BigDecimal('4.50'),
-                stockQuota   : 10L])
+                productId: 'STL-001',
+                livePrice: 4.50G,
+                stockQuota: 10L])
         assert result.code == 0: ServiceUtil.getErrorMessage(result)
         assert result.data.liveProductId == 'LIVE-LP-9002': "已存在商品应更新原行，实际 ${result.data}"
         long count = from('CarpaiLiveProduct')
@@ -88,13 +98,13 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         GenericValue userLogin = getUserLogin('admin')
         String externalId = "LIVE-ATTR-${System.currentTimeMillis()}"
         Map orderResult = getDispatcher().runSync('createOrderHeader', [
-                userLogin   : userLogin,
-                orderTypeId : 'SALES_ORDER',
+                userLogin: userLogin,
+                orderTypeId: 'SALES_ORDER',
                 productStoreId: '9000',
                 salesChannelEnumId: 'WEB_SALES_CHANNEL',
-                orderName   : '直播归因回归订单',
-                currencyUom : 'CNY',
-                statusId    : 'ORDER_CREATED'])
+                orderName: '直播归因回归订单',
+                currencyUom: 'CNY',
+                statusId: 'ORDER_CREATED'])
         assert ServiceUtil.isSuccess(orderResult): ServiceUtil.getErrorMessage(orderResult)
         String orderId = orderResult.orderId
         GenericValue orderHeader = from('OrderHeader').where([orderId: orderId]).queryOne()
@@ -106,21 +116,21 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         long orderCountBefore = before.getLong('orderCount') ?: 0L
 
         Map first = getDispatcher().runSync('carpaiLiveRecordOrderAttribution', [
-                userLogin     : userLogin,
-                liveSessionId : 'LIVE-SES-9001',
+                userLogin: userLogin,
+                liveSessionId: 'LIVE-SES-9001',
                 channelOrderId: externalId,
-                anchorType    : 'ROBOT',
-                items         : [[productId: 'CTN-001', quantity: 2, amount: 7.00]]])
+                anchorType: 'ROBOT',
+                items: [[productId: 'CTN-001', quantity: 2, amount: 7.00]]])
         assert first.code == 0: ServiceUtil.getErrorMessage(first)
         assert first.data.alreadyRecorded == false
         assert first.data.items.size() == 1
 
         Map replay = getDispatcher().runSync('carpaiLiveRecordOrderAttribution', [
-                userLogin     : userLogin,
-                liveSessionId : 'LIVE-SES-9001',
+                userLogin: userLogin,
+                liveSessionId: 'LIVE-SES-9001',
                 channelOrderId: externalId,
-                anchorType    : 'ROBOT',
-                items         : [[productId: 'CTN-001', quantity: 2, amount: 7.00]]])
+                anchorType: 'ROBOT',
+                items: [[productId: 'CTN-001', quantity: 2, amount: 7.00]]])
         assert replay.code == 0: ServiceUtil.getErrorMessage(replay)
         assert replay.data.alreadyRecorded == true
         GenericValue after = from('CarpaiLiveProduct')
@@ -132,10 +142,10 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         assert newSession.code == 0: ServiceUtil.getErrorMessage(newSession)
         String otherSessionId = newSession.data.liveSessionId
         Map conflict = getDispatcher().runSync('carpaiLiveRecordOrderAttribution', [
-                userLogin     : userLogin,
-                liveSessionId : otherSessionId,
+                userLogin: userLogin,
+                liveSessionId: otherSessionId,
                 channelOrderId: externalId,
-                anchorType    : 'ROBOT'])
+                anchorType: 'ROBOT'])
         assert conflict.code == 40901: "同单不同场次应为 40901，实际 ${conflict}"
         assert conflict.httpResponseStatus == 409
 
@@ -145,4 +155,5 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         assert (reconciled.data.attributedOrders as Integer) >= 1
         assert reconciled.data.items.any { it.productId == 'CTN-001' && (it.after.orderCount as Long) >= 1L }
     }
+
 }

@@ -74,6 +74,8 @@
 |---|---|---|---|
 | 401 | HTTP Basic 认证失败 | OFBiz | 检查 `OFBIZ_REST_USER` / `OFBIZ_REST_PASSWORD` |
 | 401 | `X-SOFBiz-Signature` HMAC 校验失败 | Medusa | 检查共享密钥与原始 body 编码 |
+| 401 | `40104` | 直播写操作缺少登录上下文（服务层鉴权兜底） | OFBiz | 不重试；先完成登录/令牌换发 |
+| 403 | `40301` | 登录用户无该店铺直播间写权限（非 admin 且非 `ProductStore.payToPartyId` 主体成员） | OFBiz | 不重试；使用店铺主体账号或 admin |
 | 405 | 方法不支持 | 双方 | 对照 OpenAPI 的 `operationId` |
 | 415 | `Content-Type` 不是 `application/json` | 双方 | 修正请求头 |
 
