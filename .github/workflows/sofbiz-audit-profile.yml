@@ -1,0 +1,35 @@
+name: SOFBiz Audit Profile CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.trae/skills/sofbiz-audit-profile/**'
+      - '.github/workflows/sofbiz-audit-profile.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.trae/skills/sofbiz-audit-profile/**'
+      - '.github/workflows/sofbiz-audit-profile.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit-profile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate SOFBiz audit profile
+        run: python .trae/skills/sofbiz-audit-profile/scripts/validate_profile.py

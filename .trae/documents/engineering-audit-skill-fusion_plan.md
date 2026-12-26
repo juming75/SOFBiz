@@ -3,6 +3,8 @@
 > 目标：把 GitHub `qwert702/skill-engineering-audit`（master 锁定 `c12e54e2e07d06a181103bc33fa3d88a3f04b78a`，自述 v2.2.0）的六维检查、机器报告 schema、修复台账、增量/趋势/自定义规则等**产品化能力**，以**摘编适配**方式融入本地项目级技能 [.trae/skills/engineering-audit](../skills/engineering-audit/SKILL.md)；同时保持本地已有的证据门禁、双轴审查、Finder/Refuter 对抗复核、等保三级边界不被稀释。
 >
 > 本文件是**实施前计划**，经批准后才动手改技能文件。默认不提交 git、不改产品代码、不改产品 CI。
+>
+> **第二阶段迁移说明（2026-12-26）**：本计划记录的是第一阶段仓库内融合过程；第二阶段已将通用核心迁移至用户级全局 `engineering-audit` 技能源，仓库内只保留 [sofbiz-audit-profile](../skills/sofbiz-audit-profile/SKILL.md) 与 profile-only CI。下文中的 `.trae/skills/engineering-audit/` 路径和旧 workflow 命令属于迁移前历史方案；当前工作区已删除该仓库副本，删除尚未提交，Git 历史仍可追溯。
 
 ---
 

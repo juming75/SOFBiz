@@ -3,6 +3,8 @@
 > 台账是可变的当前状态；审计报告快照不可变。本台账按 engineering-audit 技能的修复台账口径补建，用于追踪 AUDIT-001～007 与 D3/D4 增强项的修复载体、复验证据和提交边界。
 >
 > 本文件由 AI 依据会话内已执行的命令输出与 Git 历史整理；最终 `closed` 仍需远端 CI 运行号或具名独立复核/批准，AI 不代签。
+>
+> **迁移说明（2026-12-26 第二阶段）**：通用 `engineering-audit` 核心已迁出本仓库，源码级 CI 由独立全局技能源维护；SOFBiz 项目画像与 profile 校验器位于 [.trae/skills/sofbiz-audit-profile/](../../.trae/skills/sofbiz-audit-profile/SKILL.md)，仓库 CI 改为 [sofbiz-audit-profile.yml](../../.github/workflows/sofbiz-audit-profile.yml)。本台账保留迁移前路径、旧 CI 名称和证据锚点作为历史记录；当前工作区删除尚未提交，迁移前提交（含 `3bb94c7`）仍保留旧文件。
 
 ---
 
