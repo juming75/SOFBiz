@@ -112,8 +112,8 @@ jobs:
       - name: Prepare CI-only runtime config
         run: |
           mkdir -p framework/entity/lib/jdbc
-          curl -fsSL -o framework/entity/lib/jdbc/postgresql-42.7.5.jar \
-            https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.5/postgresql-42.7.5.jar
+          curl -fsSL --retry 3 --retry-delay 2 -o framework/entity/lib/jdbc/postgresql-42.7.5.jar \
+            https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.5/postgresql-42.7.5.jar
           python3 - <<'PY'
           import pathlib, re, secrets
           p = pathlib.Path('framework/security/config/security.properties')
