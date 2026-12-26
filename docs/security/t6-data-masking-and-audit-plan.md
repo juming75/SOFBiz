@@ -2,7 +2,7 @@
 
 > 适用范围：`carpai-desk` → `mcp-servers/ofbiz` 安全网关 → PostgreSQL `analytics` 只读视图/宽表。
 > 关联交付：P0 安全网关（`gateway.py` 替换自由 SQL）、T5 数据权限隔离（`40-isolation.sql` + 作用域过滤）、P1 物化宽表（`30-marts.sql`）。
-> 状态：S1 / S2 / S4 已实现（掩码引擎、JSONL + 数据库审计、审计表与角色）；S3 客户/联系人 masked 视图待接入。
+> 状态：S1 / S2 / S4 已实现（掩码引擎、JSONL + 数据库审计、审计表与角色）；S3 客户/联系人 masked 视图 SQL 已落库并事务内验证（`47-masked-views.sql`），待部署上线与网关登记。
 
 ## 1. 目标与边界
 
@@ -144,7 +144,7 @@
 | JSONL 审计（哈希链、无原值） | `src/audit.py` | 已完成 |
 | 数据库审计表 + 只写角色 | `plugins/carpai-erp/sql/analytics/45-audit.sql` | 已完成 |
 | 查询/指标/健康度三类事件接入 | `server.ofbiz_query / ofbiz_metric / ofbiz_health` | 已完成 |
-| L4 masked 视图（客户 360） | `plugins/carpai-erp/sql/analytics/47-masked-views.sql`（`analytics.v_party_contact_masked`） | SQL 已落库；待部署与网关登记 |
+| L4 masked 视图（客户 360） | `plugins/carpai-erp/sql/analytics/47-masked-views.sql`（`analytics.v_party_contact_masked`） | SQL 已落库并事务内验证（29 行 / 11 手机 / 24 邮箱 / 0 原值泄漏）；待部署与网关登记 |
 
 运行开关：`OFBIZ_AUDIT_ENABLED`（默认 1）、`OFBIZ_AUDIT_DIR`（默认 `$OFBIZ_HOME/runtime/audit`）、`OFBIZ_AUDIT_DB_URL`（可选，需 `carpai_audit_writer`）、`OFBIZ_AUDIT_ACTOR`、`OFBIZ_L3_POLICY`（`deny` 默认 / `mask`）、`OFBIZ_MASK_SALT`。
 默认 `deny` 保持 T5 的列隔离；切到 `mask` 后 L3 列按本方案分桶/哈希输出，财务作用域仍取原值。

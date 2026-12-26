@@ -143,8 +143,8 @@ jobs:
       # ── 服务编排引导（runner 一次性容器的临时值，非真实凭据） ──
       DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
       REDIS_URL: redis://127.0.0.1:6379
-      JWT_SECRET: ci-m4-smoke-jwt
-      COOKIE_SECRET: ci-m4-smoke-cookie
+      JWT_SECRET: ${{ secrets.M4_JWT_SECRET || 'ci-m4-smoke-jwt' }}
+      COOKIE_SECRET: ${{ secrets.M4_COOKIE_SECRET || 'ci-m4-smoke-cookie' }}
       OFBIZ_REST_URL: http://127.0.0.1:8089/rest
       OFBIZ_LIVE_MOCK: 'false'
       # ── 冒烟脚本读取的地址/凭据：优先 secrets，缺省为一次性 CI 引导值 ──
