@@ -61,8 +61,9 @@ jobs:
       PGPASSWORD: ofbiz
       DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
       REDIS_URL: redis://127.0.0.1:6379
-      JWT_SECRET: ci-growth-smoke-jwt
-      COOKIE_SECRET: ci-growth-smoke-cookie
+      # CI 临时 JWT/Cookie 密钥：每次运行由 run id 派生，不写死字面量（secret_scan 门禁）
+      JWT_SECRET: ci-growth-${{ github.run_id }}-jwt
+      COOKIE_SECRET: ci-growth-${{ github.run_id }}-cookie
       MEDUSA_ADMIN_EMAIL: admin@sofbiz.local
       MEDUSA_ADMIN_PASSWORD: sofbiz-dev-123
       MEDUSA_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn

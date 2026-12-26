@@ -544,8 +544,8 @@
     <SecurityGroup groupId="CARPAI_MERCHANT" groupName="SOFBiz Merchant" description="商户销售"/>
     <SecurityGroup groupId="CARPAI_BUYER" groupName="SOFBiz Buyer" description="采购商/消费者"/>
     <SecurityGroup groupId="CARPAI_PRC_APPROVER" groupName="SOFBiz Approver" description="价格例外审批人（低于进货价的人工确认）"/>
-    <UserLoginSecurityGroup userLoginId="admin" groupId="CARPAI_FACTORY" fromDate="2026-01-01 00:00:00.0"/>
-    <UserLoginSecurityGroup userLoginId="admin" groupId="CARPAI_PRC_APPROVER" fromDate="2026-01-01 00:00:00.0"/>
+    <!-- admin 的 UserLoginSecurityGroup 必须在 loadAdminUserLogin 创建 admin 之后授予：
+         REST-API / CARPAI_FACTORY / CARPAI_PRC_APPROVER，避免空库 ext 种子因外键 user_secgrp_user 失败 -->
 
     <Party partyId="DemoCustCompany" partyTypeId="PARTY_GROUP" statusId="PARTY_ENABLED"/>
     <PartyGroup partyId="DemoCustCompany" groupName="示例采购部"/>
