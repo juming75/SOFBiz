@@ -122,3 +122,13 @@ test("等保 S3 masked 视图仅输出脱敏字段并仅授权 carpai_ro", () =>
   assert.ok(!/\btn\.contact_number\s+AS\b/i.test(sql), "视图不得直接输出原始 contact_number 列")
   assert.ok(!/\bcm\.info_string\s+AS\b/i.test(sql), "视图不得直接输出原始邮箱 info_string 列")
 })
+
+test("SOFBiz 登录页采用左扫码右密码/短信 Tab 布局并具备统一账户文案", () => {
+  const page = read("medusa/apps/storefront/src/app/login/page.tsx")
+  const panel = read("medusa/apps/storefront/src/components/login-panel.tsx")
+  assert.ok(page.includes("登录 SOFBiz"), "登录页缺少 SOFBiz 品牌标题")
+  assert.ok(page.includes("微信扫码登录") && page.includes("LoginPanel"), "登录页缺少左侧扫码区或登录面板")
+  assert.ok(panel.includes("密码登录") && panel.includes("短信登录"), "登录面板缺少密码/短信 Tab")
+  assert.ok(panel.includes("PhoneLoginForm"), "短信登录未复用 PhoneLoginForm")
+  assert.ok(!page.includes("邮箱密码登录"), "登录页仍保留旧的纵向表单按钮文案")
+})
