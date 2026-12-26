@@ -23,8 +23,8 @@
 **本地/首次启动（开发）**：
 ```powershell
 # OFBiz：先准备 security.properties（含真实 security.token.key），加载数据并创建 admin
-./gradlew.bat --init-script D:\studying\Carpfamily\tools\aliyun-mirror.gradle "ofbiz --load-data readers=seed,seed-initial,ext" -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
-./gradlew.bat --init-script D:\studying\Carpfamily\tools\aliyun-mirror.gradle loadAdminUserLogin -PuserLoginId=admin -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+./gradlew.bat --init-script D:\studying\Carpfamily\tools\aliyun-mirror.gradle "ofbiz --load-data readers=seed,seed-initial,ext" -x npmInstall -x nodeSetup -x prepareDocAssets
+./gradlew.bat --init-script D:\studying\Carpfamily\tools\aliyun-mirror.gradle loadAdminUserLogin -PuserLoginId=admin -x npmInstall -x nodeSetup -x prepareDocAssets
 # 空库下 ext 种子不再预置 admin 的安全组（admin 用户由 loadAdminUserLogin 创建），需手工授予 REST-API 与 SOFBiz 角色组：
 # INSERT INTO user_login_security_group (user_login_id, group_id, from_date)
 # VALUES ('admin','REST-API',now()),('admin','CARPAI_FACTORY',now()),('admin','CARPAI_PRC_APPROVER',now()) ON CONFLICT DO NOTHING;

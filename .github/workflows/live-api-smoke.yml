@@ -140,7 +140,7 @@ jobs:
         run: |
           set +e
           ./gradlew --no-daemon "ofbiz --test component=carpai-erp-bridge --test suitename=carpailivesvc" \
-            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp 2>&1 | tee "$RUNNER_TEMP/carpailivesvc.log"
+            -x npmInstall -x nodeSetup -x prepareDocAssets 2>&1 | tee "$RUNNER_TEMP/carpailivesvc.log"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "===== carpailivesvc failures ====="

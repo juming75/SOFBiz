@@ -191,13 +191,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon "ofbiz --load-data readers=seed,seed-initial,ext" \
-            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+            -x npmInstall -x nodeSetup -x prepareDocAssets
           ./gradlew --no-daemon loadAdminUserLogin -PuserLoginId="$OFBIZ_REST_USER" -Ppassword="$OFBIZ_REST_PASSWORD"
 
       - name: Start OFBiz
         run: |
           nohup ./gradlew --no-daemon ofbiz \
-            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp > "$RUNNER_TEMP/ofbiz-run.log" 2>&1 &
+            -x npmInstall -x nodeSetup -x prepareDocAssets > "$RUNNER_TEMP/ofbiz-run.log" 2>&1 &
           for i in $(seq 1 90); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8089/accounting || true)
             if [ "$code" = "302" ] || [ "$code" = "200" ] || [ "$code" = "401" ] || [ "$code" = "403" ]; then
