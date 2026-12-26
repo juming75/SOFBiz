@@ -1,0 +1,461 @@
+{
+  "run_tag": "slmy4l82r9",
+  "generated_at": "2026-12-26T15:42:25.405Z",
+  "medusa_url": "http://127.0.0.1:9000",
+  "storefront_url": "http://127.0.0.1:8123",
+  "concurrency": 20,
+  "rounds": 8,
+  "total_checks": 63,
+  "failures": 0,
+  "cleanup": {
+    "growth_event": 61,
+    "growth_assistant_message": 122,
+    "growth_assistant_conversation": 61,
+    "growth_rfq": 72
+  },
+  "load": [
+    {
+      "name": "POST /store/growth/rfq",
+      "total": 60,
+      "concurrency": 20,
+      "elapsed_ms": 468,
+      "rps": 128.2,
+      "p50_ms": 151,
+      "p95_ms": 201,
+      "p99_ms": 215,
+      "max_ms": 215,
+      "statuses": {
+        "201": 60
+      }
+    },
+    {
+      "name": "POST /store/growth/assistant/chat",
+      "total": 40,
+      "concurrency": 20,
+      "elapsed_ms": 506,
+      "rps": 79.1,
+      "p50_ms": 234,
+      "p95_ms": 304,
+      "p99_ms": 306,
+      "max_ms": 306,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "name": "GET /store/growth/content",
+      "total": 160,
+      "concurrency": 20,
+      "elapsed_ms": 891,
+      "rps": 179.6,
+      "p50_ms": 102,
+      "p95_ms": 168,
+      "p99_ms": 193,
+      "max_ms": 241,
+      "statuses": {
+        "200": 160
+      }
+    },
+    {
+      "name": "GET /store/growth/clips",
+      "total": 160,
+      "concurrency": 20,
+      "elapsed_ms": 687,
+      "rps": 232.9,
+      "p50_ms": 80,
+      "p95_ms": 121,
+      "p99_ms": 136,
+      "max_ms": 139,
+      "statuses": {
+        "200": 160
+      }
+    },
+    {
+      "name": "GET storefront /sitemap.xml",
+      "total": 160,
+      "concurrency": 20,
+      "elapsed_ms": 13946,
+      "rps": 11.5,
+      "p50_ms": 1660,
+      "p95_ms": 2027,
+      "p99_ms": 2839,
+      "max_ms": 3484,
+      "statuses": {
+        "200": 160
+      }
+    },
+    {
+      "name": "GET storefront /robots.txt",
+      "total": 160,
+      "concurrency": 20,
+      "elapsed_ms": 380,
+      "rps": 421.1,
+      "p50_ms": 46,
+      "p95_ms": 54,
+      "p99_ms": 56,
+      "max_ms": 57,
+      "statuses": {
+        "200": 160
+      }
+    },
+    {
+      "name": "GET storefront /guides",
+      "total": 160,
+      "concurrency": 20,
+      "elapsed_ms": 1857,
+      "rps": 86.2,
+      "p50_ms": 206,
+      "p95_ms": 420,
+      "p99_ms": 427,
+      "max_ms": 427,
+      "statuses": {
+        "200": 160
+      }
+    },
+    {
+      "name": "GET /store/growth/content/[slug]",
+      "total": 160,
+      "concurrency": 20,
+      "elapsed_ms": 647,
+      "rps": 247.3,
+      "p50_ms": 74,
+      "p95_ms": 123,
+      "p99_ms": 136,
+      "max_ms": 136,
+      "statuses": {
+        "200": 160
+      }
+    },
+    {
+      "name": "GET storefront /guides/[slug]",
+      "total": 160,
+      "concurrency": 20,
+      "elapsed_ms": 1526,
+      "rps": 104.8,
+      "p50_ms": 171,
+      "p95_ms": 316,
+      "p99_ms": 388,
+      "max_ms": 389,
+      "statuses": {
+        "200": 160
+      }
+    }
+  ],
+  "results": [
+    {
+      "name": "admin 登录获取 token",
+      "ok": true,
+      "detail": "token_len=504"
+    },
+    {
+      "name": "越权-匿名 GET /admin/growth/overview 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-publishableKey GET /admin/growth/overview 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-伪造Bearer GET /admin/growth/overview 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-匿名 GET /admin/growth/rfq 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-publishableKey GET /admin/growth/rfq 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-伪造Bearer GET /admin/growth/rfq 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-匿名 GET /admin/growth/content 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-publishableKey GET /admin/growth/content 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-伪造Bearer GET /admin/growth/content 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-匿名 GET /admin/growth/clips 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-publishableKey GET /admin/growth/clips 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-伪造Bearer GET /admin/growth/clips 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-匿名 GET /admin/growth/assistant/conversations 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-publishableKey GET /admin/growth/assistant/conversations 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-伪造Bearer GET /admin/growth/assistant/conversations 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-匿名 POST /admin/growth/content 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-publishableKey POST /admin/growth/content 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-伪造Bearer POST /admin/growth/content 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-匿名 POST /admin/growth/clips 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-publishableKey POST /admin/growth/clips 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-伪造Bearer POST /admin/growth/clips 被拒",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "越权-Store 不暴露 /store/growth/overview",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "越权-Store 不暴露 /store/growth/rfq",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "越权-Store 不暴露 /store/growth/assistant/conversations",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "PII-RFQ 创建成功",
+      "ok": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "PII-RFQ 创建响应不回显联系方式/证件",
+      "ok": true,
+      "detail": "{\"id\":\"01MASG89HM1VCKYKBDWCBP94QZ\",\"reference\":\"RFQ-20261226-09B2E0\",\"status\":\"NEW\",\"created_at\":\"2026-12-26T15:42:03.316Z\"}"
+    },
+    {
+      "name": "PII-Admin RFQ 列表命中测试记录",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "PII-Admin 列表手机号脱敏",
+      "ok": true,
+      "detail": "phone=138****8000"
+    },
+    {
+      "name": "PII-Admin 列表邮箱脱敏",
+      "ok": true,
+      "detail": "email=b***@example.com"
+    },
+    {
+      "name": "PII-Admin 列表自由文本脱敏（message/items.note 无明文手机号/邮箱/身份证）",
+      "ok": true,
+      "detail": "message=需要报价，联系 138****8000 或 b***@example.com，身份证 110101********1234"
+    },
+    {
+      "name": "PII-Admin 列表 message 保留掩码形态",
+      "ok": true,
+      "detail": "需要报价，联系 138****8000 或 b***@example.com，身份证 110101********1234"
+    },
+    {
+      "name": "PII-Admin RFQ 详情（管理员边界）返回完整联系方式",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "PII-RFQ 落库保留业务联系方式（供管理员跟进）且列表不直接透出",
+      "ok": true,
+      "detail": "phone=13800138000"
+    },
+    {
+      "name": "PII-助手对话成功",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "PII-助手响应不回显明文 PII",
+      "ok": true,
+      "detail": "{\"conversation_id\":\"01MASG89JFRMXVYBCG7HGWYC5D\",\"provider\":\"local\",\"degraded\":false,\"ai_generated\":true,\"ai_label\":\"本回答由 AI 生成，仅供参考\",\"message\":{\"id\":\"01MASG89JY"
+    },
+    {
+      "name": "PII-助手保留 AI 生成标识",
+      "ok": true,
+      "detail": "ai_label=本回答由 AI 生成，仅供参考"
+    },
+    {
+      "name": "PII-助手消息落库已掩码",
+      "ok": true,
+      "detail": "rows=2"
+    },
+    {
+      "name": "PII-助手用户消息落库含掩码形态",
+      "ok": true,
+      "detail": "我的电话 138****8000，邮箱 b***@example.com，身份证 110101********1234，想了解工业机器人"
+    },
+    {
+      "name": "PII-埋点上报成功",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "PII-埋点落库 path/referrer/metadata 无明文 PII",
+      "ok": true,
+      "detail": "{\"path\":\"/products?phone=138****8000&email=b***@example.com\",\"referrer\":\"https://example.com\",\"metadata\":{\"product_id\":\"prod_123\"}}"
+    },
+    {
+      "name": "PII-埋点 metadata 丢弃敏感键",
+      "ok": true,
+      "detail": "{\"product_id\":\"prod_123\"}"
+    },
+    {
+      "name": "限流-RFQ 前 10 次允许",
+      "ok": true,
+      "detail": "allowed=10"
+    },
+    {
+      "name": "限流-RFQ 超限返回 429/42902 且带 Retry-After",
+      "ok": true,
+      "detail": "HTTP 429 code=42902 retry-after=60"
+    },
+    {
+      "name": "限流-RFQ 同 IP 不同 visitor 独立桶（不被连带限流）",
+      "ok": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "限流-events 前 60 次允许",
+      "ok": true,
+      "detail": "allowed=60"
+    },
+    {
+      "name": "限流-events 超限返回 429/42902",
+      "ok": true,
+      "detail": "HTTP 429 code=42902"
+    },
+    {
+      "name": "限流-assistant 前 20 次允许",
+      "ok": true,
+      "detail": "allowed=20"
+    },
+    {
+      "name": "限流-assistant 超限返回 429/42902",
+      "ok": true,
+      "detail": "HTTP 429 code=42902"
+    },
+    {
+      "name": "Redis-限流 key 已落 Redis（growth:rl:*）",
+      "ok": true,
+      "detail": "keys=7"
+    },
+    {
+      "name": "Redis-限流 key 不含原始 IP/visitor/联系方式",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Redis-限流 key 设置 TTL",
+      "ok": true,
+      "detail": "sample=growth:rl:rfq:0389c3287239c11d4158f16b ttl=59"
+    },
+    {
+      "name": "Redis-限流 key 使用 ZSET 滑动窗口",
+      "ok": true,
+      "detail": "zcrad=1"
+    },
+    {
+      "name": "压测-RFQ 写接口全部成功",
+      "ok": true,
+      "detail": "{\"201\":60}"
+    },
+    {
+      "name": "压测-助手写接口全部成功",
+      "ok": true,
+      "detail": "{\"200\":40}"
+    },
+    {
+      "name": "压测-GET /store/growth/content 成功率 100%",
+      "ok": true,
+      "detail": "{\"200\":160}"
+    },
+    {
+      "name": "压测-GET /store/growth/clips 成功率 100%",
+      "ok": true,
+      "detail": "{\"200\":160}"
+    },
+    {
+      "name": "压测-GET storefront /sitemap.xml 成功率 100%",
+      "ok": true,
+      "detail": "{\"200\":160}"
+    },
+    {
+      "name": "压测-GET storefront /robots.txt 成功率 100%",
+      "ok": true,
+      "detail": "{\"200\":160}"
+    },
+    {
+      "name": "压测-GET storefront /guides 成功率 100%",
+      "ok": true,
+      "detail": "{\"200\":160}"
+    },
+    {
+      "name": "压测-GET /store/growth/content/[slug] 成功率 100%",
+      "ok": true,
+      "detail": "{\"200\":160}"
+    },
+    {
+      "name": "压测-GET storefront /guides/[slug] 成功率 100%",
+      "ok": true,
+      "detail": "{\"200\":160}"
+    },
+    {
+      "name": "清理-本次合成数据零残留",
+      "ok": true,
+      "detail": "{\"rfq\":0,\"events\":0,\"conversations\":0}"
+    }
+  ]
+}
