@@ -35,6 +35,9 @@ module.exports = defineConfig({
     databaseUrl: process.env.DATABASE_URL,
     // 生产使用 Memurai (Redis 7.2 协议) 或 Redis 6+，支持 RESP3
     redisUrl: process.env.REDIS_URL,
+    // 仅本地 HTTP 走查/联调可设 MEDUSA_COOKIE_SECURE=false 让管理端 session cookie 下发；
+    // 生产环境禁止设置（默认 NODE_ENV=production 时 cookie 为 Secure + SameSite=Lax）
+    ...(process.env.MEDUSA_COOKIE_SECURE === 'false' ? { cookieOptions: { secure: false } } : {}),
     http: {
       storeCors: process.env.STORE_CORS!,
       adminCors: process.env.ADMIN_CORS!,

@@ -59,6 +59,8 @@ __pycache__/
 /framework/entity/lib/
 /ofbiz-run.log
 /ofbiz-stderr.log
+# 本地联调运行日志（根目录），不提交
+/*.log
 /plugins/carpai-erp-bridge/config/carpai-bridge.properties
 /runtime/audit/
 /runtime/*.ps1
