@@ -118,7 +118,7 @@ export async function login(formData: FormData) {
   const requestedRedirect = String(formData.get("redirect") ?? "").trim()
 
   if (!email || !password) {
-    fail("/login", "请输入邮箱与密码")
+    fail("/login", "请输入邮箱/账号与密码")
   }
 
   // Phase 1：统一入口优先按 OFBiz 账号认证（FACTORY/MERCHANT/BUYER 角色由 SecurityGroup 决定）

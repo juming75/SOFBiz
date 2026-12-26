@@ -62,15 +62,16 @@ export function LoginPanel({
             <input type="hidden" name="redirect" value={redirectTo} />
             <div>
               <label className="sr-only" htmlFor="email">
-                邮箱
+                邮箱或账号
               </label>
               <input
                 id="email"
                 name="email"
-                type="email"
+                type="text"
+                inputMode="email"
                 required
-                autoComplete="email"
-                placeholder="邮箱"
+                autoComplete="username"
+                placeholder="邮箱或账号"
                 className={INPUT_CLASS}
               />
             </div>
