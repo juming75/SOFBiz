@@ -43,8 +43,9 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
 
     @Test
     void nonAdminCannotWriteStore() {
-        GenericValue nonAdmin = getDelegator().makeValue('UserLogin', [
-                userLoginId: 'ut_live_non_admin', partyId: 'NO_SUCH_PARTY'])
+        // dispatcher 的 auth=true 校验要求 UserLogin 存在于库中（测试事务回滚，不落库）
+        GenericValue nonAdmin = getDelegator().create('UserLogin', [
+                userLoginId: 'ut_live_non_admin', partyId: 'DemoCustCompany', enabled: 'Y', isSystem: 'N'])
         Map result = getDispatcher().runSync('carpaiLiveCreateRoom', [
                 userLogin: nonAdmin, storeId: '9000'])
         assert result.code == 40301: "非店铺主体用户应被拒绝 40301，实际 ${result}"
@@ -58,12 +59,12 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
                 userLogin: userLogin,
                 liveSessionId: 'LIVE-SES-9001',
                 productId: 'STL-001',
-                livePrice: 4.50G,
+                livePrice: 3.50G,
                 stockQuota: 10L])
         assert result.code == 0: ServiceUtil.getErrorMessage(result)
         assert result.data.liveProductId == 'LIVE-LP-9002': "已存在商品应更新原行，实际 ${result.data}"
         long count = from('CarpaiLiveProduct')
-                .where([liveSessionId: 'LIVE-SES-9001', productId: 'STL-001']).queryCount()
+                .where('liveSessionId', 'LIVE-SES-9001', 'productId', 'STL-001').queryCount()
         assert count == 1L: "小黄车不应重复插入，实际行数 ${count}"
     }
 
@@ -96,7 +97,8 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
     @Test
     void attributionIsIdempotentConflictsAcrossSessionsAndReconciles() {
         GenericValue userLogin = getUserLogin('admin')
-        String externalId = "LIVE-ATTR-${System.currentTimeMillis()}"
+        // OrderHeader.externalId 列宽 20，测试单号必须 <=20 字符
+        String externalId = 'ATTR' + System.currentTimeMillis().toString().substring(4)
         Map orderResult = getDispatcher().runSync('createOrderHeader', [
                 userLogin: userLogin,
                 orderTypeId: 'SALES_ORDER',
@@ -111,8 +113,9 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         orderHeader.set('externalId', externalId)
         orderHeader.store()
 
-        Map before = from('CarpaiLiveProduct')
-                .where([liveSessionId: 'LIVE-SES-9001', productId: 'CTN-001']).queryOne()
+        GenericValue before = from('CarpaiLiveProduct')
+                .where('liveSessionId', 'LIVE-SES-9001', 'productId', 'CTN-001').queryOne()
+        assert before != null: '演示小黄车应存在 LIVE-SES-9001/CTN-001'
         long orderCountBefore = before.getLong('orderCount') ?: 0L
 
         Map first = getDispatcher().runSync('carpaiLiveRecordOrderAttribution', [
@@ -134,7 +137,8 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         assert replay.code == 0: ServiceUtil.getErrorMessage(replay)
         assert replay.data.alreadyRecorded == true
         GenericValue after = from('CarpaiLiveProduct')
-                .where([liveSessionId: 'LIVE-SES-9001', productId: 'CTN-001']).queryOne()
+                .where('liveSessionId', 'LIVE-SES-9001', 'productId', 'CTN-001').queryOne()
+        assert after != null: '归因后应仍能查到小黄车行'
         assert ((after.getLong('orderCount') ?: 0L) == orderCountBefore + 1L): '幂等重放不得重复累加计数'
 
         Map newSession = getDispatcher().runSync('carpaiLiveCreateSession', [
