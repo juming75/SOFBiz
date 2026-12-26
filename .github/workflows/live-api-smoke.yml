@@ -73,6 +73,7 @@ jobs:
       # 冒烟脚本读取
       SMOKE_OFBIZ_BASE: http://127.0.0.1:8089
       SMOKE_MEDUSA_BASE: http://127.0.0.1:9000
+      SMOKE_RACE_STORE_ID: SmokeRaceStore
       OFBIZ_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/ofbiz
       MEDUSA_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
       # 冒烟脚本会写入测试数据：CI 环境为一次性容器，显式允许
@@ -127,6 +128,7 @@ jobs:
       - name: Grant REST-API security group to admin
         run: |
           psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "INSERT INTO user_login_security_group (user_login_id, group_id, from_date) VALUES ('admin', 'REST-API', now()) ON CONFLICT DO NOTHING;"
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "INSERT INTO product_store (product_store_id, store_name) VALUES ('SmokeRaceStore', 'Smoke race test store') ON CONFLICT DO NOTHING;"
 
       - name: Start OFBiz
         run: |
