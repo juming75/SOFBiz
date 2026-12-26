@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import type { LiveSession } from "@/lib/live/types"
 import { bagTotal, type LiveBagItem } from "@/lib/live/bag"
 import { formatPrice } from "@/lib/live/labels"
+import { trackLiveEvent } from "@/lib/live/track"
 import { checkoutLiveBagAction } from "@/lib/live/actions"
 
 /**
@@ -49,6 +50,16 @@ export function LiveBagDrawer({
   function mockCheckout() {
     const orderNo = `MOCK-LIVE-${Date.now().toString().slice(-10)}`
     setConfirmedOrder(orderNo)
+    trackLiveEvent("live_order", {
+      mode: "mock",
+      stage: "mock_confirmed",
+      orderNo,
+      liveSessionId: session.liveSessionId,
+      liveRoomId: session.liveRoomId,
+      itemCount: items.reduce((sum, item) => sum + item.qty, 0),
+      totalAmount: total,
+      productIds: items.map((item) => item.productId),
+    })
     onChange([])
   }
 
@@ -63,9 +74,27 @@ export function LiveBagDrawer({
     })
     setPending(false)
     if (!result.ok) {
+      trackLiveEvent("live_order", {
+        mode: "real",
+        stage: "checkout_failed",
+        liveSessionId: session.liveSessionId,
+        liveRoomId: session.liveRoomId,
+        itemCount: items.reduce((sum, item) => sum + item.qty, 0),
+        error: result.message,
+      })
       setError(result.message)
       return
     }
+    trackLiveEvent("live_order", {
+      mode: "real",
+      stage: "checkout_submitted",
+      liveSessionId: session.liveSessionId,
+      liveRoomId: session.liveRoomId,
+      itemCount: items.reduce((sum, item) => sum + item.qty, 0),
+      totalAmount: total,
+      productIds: items.map((item) => item.productId),
+      redirectTo: result.redirectTo,
+    })
     onChange([])
     onClose()
     router.push(result.redirectTo)

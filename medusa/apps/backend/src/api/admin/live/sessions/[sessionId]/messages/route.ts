@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { OFBIZ_ADAPTER_MODULE } from "../../../../../../modules/ofbiz-adapter"
 import type { LiveMessageDto } from "../../../../../../modules/ofbiz-adapter/live-types"
 import { pathParam, queryInt, queryString, sendLiveAdminError } from "../../../../../../lib/live-admin"
+import { requireLiveSessionAccess, type LiveAdminGuardAdapter } from "../../../../../../lib/live-admin-guard"
 
 interface AdapterLike {
   listLiveMessages(
@@ -22,6 +23,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   }
   try {
     const adapter = req.scope.resolve(OFBIZ_ADAPTER_MODULE) as AdapterLike
+    if (!(await requireLiveSessionAccess(req, res, adapter as unknown as LiveAdminGuardAdapter, sessionId))) return
     const data = await adapter.listLiveMessages(sessionId, {
       auditStatusId: queryString(req.query.auditStatusId) ?? "ALL",
       limit: queryInt(req.query.limit, 100, 1, 500),

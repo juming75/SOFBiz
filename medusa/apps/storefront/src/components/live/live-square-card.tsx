@@ -5,7 +5,7 @@ import { AiBadge, LiveStatusPill } from "./live-badges"
 
 export function LiveSquareCard({ room, session }: { room: LiveRoom; session?: LiveSession | null }) {
   const live = room.statusId === "LR_LIVE" || session?.statusId === "LS_LIVE"
-  const href = session ? `/live/${session.liveSessionId}` : "/live"
+  const href = session ? `/live/${session.liveSessionId}?from=square` : "/live"
 
   return (
     <Link

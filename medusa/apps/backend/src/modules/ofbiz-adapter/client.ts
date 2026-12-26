@@ -8,12 +8,19 @@ import type {
   ErpProduct,
 } from './types'
 import type {
+  LiveCheckoutValidateRequest,
+  LiveCheckoutValidateResult,
+  LiveCouponGrantDto,
+  LiveCueDto,
   LiveMessageDto,
   LiveOrderAttributionRequest,
   LiveOrderAttributionResult,
+  LiveOverviewAnalytics,
   LiveProductDto,
   LiveReconcileResult,
+  LiveRobotConfigDto,
   LiveRoomDto,
+  LiveSessionAnalytics,
   LiveSessionDto,
 } from './live-types'
 
@@ -33,10 +40,11 @@ export class OfbizApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   path: string
   body?: unknown
   idempotencyKey?: string
+  timeoutMs?: number
 }
 
 /**
@@ -60,7 +68,13 @@ export class OfbizClient {
     return `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
   }
 
-  private async request<T>({ method = 'GET', path, body, idempotencyKey }: RequestOptions): Promise<T> {
+  private async request<T>({
+    method = 'GET',
+    path,
+    body,
+    idempotencyKey,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  }: RequestOptions): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'Accept-Language': 'zh-CN',
@@ -82,7 +96,7 @@ export class OfbizClient {
           method,
           headers,
           body: body === undefined ? undefined : JSON.stringify(body),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
         })
         if (response.status === 401 && !authRetried) {
           authRetried = true
@@ -173,6 +187,56 @@ export class OfbizClient {
       path: '/carpai/orders',
       body: payload,
       idempotencyKey: payload.channelOrderId,
+      // OFBiz 首次建单需要创建订单头、行、角色、地址和状态；本地冷启动实测可超过 5 秒。
+      // 服务端按 channelOrderId 串行化并发重试，因此延长超时不会削弱幂等保证。
+      timeoutMs: 20_000,
+    })
+  }
+
+  // ── M4 售后与日对账 ──
+
+  createAfterSale(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const key = typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : undefined
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/carpai/after-sales',
+      body: payload,
+      idempotencyKey: key,
+    })
+  }
+
+  getAfterSale(channelAfterSaleId: string): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      path: `/carpai/after-sales/${encodeURIComponent(channelAfterSaleId)}`,
+    })
+  }
+
+  updateAfterSaleStatus(
+    channelAfterSaleId: string,
+    payload: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/carpai/after-sales/${encodeURIComponent(channelAfterSaleId)}/status`,
+      body: payload,
+      idempotencyKey: typeof payload.eventId === 'string' ? payload.eventId : undefined,
+    })
+  }
+
+  getDailyReconciliation(params: {
+    date?: string
+    windowStart?: string
+    windowEnd?: string
+    limit?: number
+  }): Promise<Record<string, unknown>> {
+    const search = new URLSearchParams()
+    if (params.date) search.set('date', params.date)
+    if (params.windowStart) search.set('windowStart', params.windowStart)
+    if (params.windowEnd) search.set('windowEnd', params.windowEnd)
+    if (params.limit !== undefined) search.set('limit', String(params.limit))
+    const query = search.toString() ? `?${search.toString()}` : ''
+    return this.request<Record<string, unknown>>({
+      path: `/carpai/reconciliation/daily${query}`,
     })
   }
 
@@ -205,6 +269,17 @@ export class OfbizClient {
     return this.request({ path: `/carpai/live/rooms${query}` })
   }
 
+  getLiveRoom(liveRoomId: string): Promise<LiveRoomDto> {
+    return this.request({ path: `/carpai/live/rooms/${encodeURIComponent(liveRoomId)}` })
+  }
+
+  getLiveSessionState(liveSessionId: string): Promise<{
+    session?: { liveSessionId?: string; storeId?: string; liveRoomId?: string }
+    room?: { liveRoomId?: string; storeId?: string }
+  }> {
+    return this.request({ path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/state` })
+  }
+
   listLiveSessions(liveRoomId: string): Promise<{ items: LiveSessionDto[]; count: number }> {
     return this.request({
       path: `/carpai/live/rooms/${encodeURIComponent(liveRoomId)}/sessions`,
@@ -229,9 +304,10 @@ export class OfbizClient {
 
   listLiveMessages(
     liveSessionId: string,
-    params: { auditStatusId?: string; limit?: number } = {}
-  ): Promise<{ items: LiveMessageDto[]; count: number }> {
+    params: { auditStatusId?: string; limit?: number; liveMessageId?: string } = {}
+  ): Promise<{ items: LiveMessageDto[]; count: number; total?: number }> {
     const search = new URLSearchParams()
+    if (params.liveMessageId) search.set('liveMessageId', params.liveMessageId)
     if (params.auditStatusId) search.set('auditStatusId', params.auditStatusId)
     if (params.limit !== undefined) search.set('limit', String(params.limit))
     const query = search.toString() ? `?${search.toString()}` : ''
@@ -244,6 +320,151 @@ export class OfbizClient {
     return this.request({
       path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/products`,
     })
+  }
+
+  validateLiveCheckout(
+    liveSessionId: string,
+    payload: LiveCheckoutValidateRequest
+  ): Promise<LiveCheckoutValidateResult> {
+    return this.request<LiveCheckoutValidateResult>({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/validate`,
+      body: payload,
+    })
+  }
+
+  // ── M14 直播管理端（T17/T21/T22）：房间/场次/脚本/小黄车/审核/机器人/看板 ──
+
+  createLiveRoom(payload: Record<string, unknown>): Promise<LiveRoomDto> {
+    return this.request<LiveRoomDto>({
+      method: 'POST',
+      path: '/carpai/live/rooms',
+      body: payload,
+    })
+  }
+
+  updateLiveRoom(liveRoomId: string, payload: Record<string, unknown>): Promise<LiveRoomDto> {
+    return this.request<LiveRoomDto>({
+      method: 'PATCH',
+      path: `/carpai/live/rooms/${encodeURIComponent(liveRoomId)}`,
+      body: payload,
+    })
+  }
+
+  createLiveSession(payload: Record<string, unknown>): Promise<LiveSessionDto> {
+    return this.request<LiveSessionDto>({
+      method: 'POST',
+      path: '/carpai/live/sessions',
+      body: payload,
+    })
+  }
+
+  listLiveCues(liveSessionId: string): Promise<{ items: LiveCueDto[]; count: number }> {
+    return this.request({
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/cues`,
+    })
+  }
+
+  createLiveCue(liveSessionId: string, payload: Record<string, unknown>): Promise<LiveCueDto> {
+    return this.request<LiveCueDto>({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/cues`,
+      body: payload,
+    })
+  }
+
+  updateLiveCue(scriptCueId: string, payload: Record<string, unknown>): Promise<LiveCueDto> {
+    return this.request<LiveCueDto>({
+      method: 'PATCH',
+      path: `/carpai/live/cues/${encodeURIComponent(scriptCueId)}`,
+      body: payload,
+    })
+  }
+
+  deleteLiveCue(scriptCueId: string): Promise<{ deleted: string }> {
+    return this.request({
+      method: 'DELETE',
+      path: `/carpai/live/cues/${encodeURIComponent(scriptCueId)}`,
+    })
+  }
+
+  runLiveCue(
+    liveSessionId: string,
+    scriptCueId: string,
+    payload: Record<string, unknown> = {}
+  ): Promise<Record<string, unknown>> {
+    return this.request({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/cues/${encodeURIComponent(scriptCueId)}/run`,
+      body: payload,
+    })
+  }
+
+  addLiveProduct(liveSessionId: string, payload: Record<string, unknown>): Promise<LiveProductDto> {
+    return this.request<LiveProductDto>({
+      method: 'POST',
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/products`,
+      body: payload,
+    })
+  }
+
+  updateLiveProduct(liveProductId: string, payload: Record<string, unknown>): Promise<LiveProductDto> {
+    return this.request<LiveProductDto>({
+      method: 'PATCH',
+      path: `/carpai/live/products/${encodeURIComponent(liveProductId)}`,
+      body: payload,
+    })
+  }
+
+  removeLiveProduct(liveProductId: string): Promise<{ deleted: string }> {
+    return this.request({
+      method: 'DELETE',
+      path: `/carpai/live/products/${encodeURIComponent(liveProductId)}`,
+    })
+  }
+
+  moderateLiveMessage(
+    liveMessageId: string,
+    payload: { action?: string; auditStatusId?: string }
+  ): Promise<LiveMessageDto> {
+    return this.request<LiveMessageDto>({
+      method: 'POST',
+      path: `/carpai/live/messages/${encodeURIComponent(liveMessageId)}/moderate`,
+      body: payload,
+    })
+  }
+
+  listLiveRobotConfigs(params: { storeId?: string } = {}): Promise<{ items: LiveRobotConfigDto[]; count: number }> {
+    const query = params.storeId ? `?storeId=${encodeURIComponent(params.storeId)}` : ''
+    return this.request({ path: `/carpai/live/robot-configs${query}` })
+  }
+
+  createLiveRobotConfig(payload: Record<string, unknown>): Promise<LiveRobotConfigDto> {
+    return this.request<LiveRobotConfigDto>({
+      method: 'POST',
+      path: '/carpai/live/robot-configs',
+      body: payload,
+    })
+  }
+
+  listLiveCouponGrants(liveSessionId: string): Promise<{ items: LiveCouponGrantDto[]; count: number }> {
+    return this.request({
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/coupons`,
+    })
+  }
+
+  getLiveSessionAnalytics(liveSessionId: string): Promise<LiveSessionAnalytics> {
+    return this.request<LiveSessionAnalytics>({
+      path: `/carpai/live/sessions/${encodeURIComponent(liveSessionId)}/analytics`,
+    })
+  }
+
+  getLiveOverviewAnalytics(params: { storeId?: string; liveRoomId?: string } = {}): Promise<LiveOverviewAnalytics> {
+    const search = new URLSearchParams()
+    if (params.storeId) search.set('storeId', params.storeId)
+    if (params.liveRoomId) search.set('liveRoomId', params.liveRoomId)
+    const query = search.toString() ? `?${search.toString()}` : ''
+    return this.request({ path: `/carpai/live/analytics/overview${query}` })
   }
 }
 

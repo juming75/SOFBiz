@@ -4,7 +4,7 @@
  * LIVE 频道供客户端组件调用的 Server Actions。
  * 客户端不直接持有 OFBiz 地址/Token/MCP 密钥，统一经此层与服务端 client/agent 访问。
  */
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { CART_COOKIE, MEDUSA_BACKEND_URL, MEDUSA_PUBLISHABLE_KEY } from "@/lib/config"
 import { sdk } from "@/lib/medusa"
@@ -17,6 +17,8 @@ import {
   recordProductClick,
 } from "./client"
 import { generateRobotReply } from "./agent"
+import { toPublicLiveState } from "./public-state"
+import { publishLiveMessage } from "./realtime-server"
 import type { LiveMessage, LiveSessionState } from "./types"
 
 const CART_COOKIE_OPTIONS = {
@@ -31,7 +33,7 @@ export async function refreshLiveStateAction(
 ): Promise<{ ok: true; state: LiveSessionState } | { ok: false; message: string }> {
   try {
     const state = await getLiveSessionState(sessionId)
-    return { ok: true, state }
+    return { ok: true, state: toPublicLiveState(state) }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "直播状态加载失败" }
   }
@@ -55,13 +57,22 @@ export async function sendLiveMessageAction(input: {
   if (!content) return { ok: false, message: "消息不能为空" }
   if (content.length > 500) return { ok: false, message: "单条消息不能超过 500 字" }
 
+  // 观众真实 IP（经反向代理时取 X-Forwarded-For 首段），用于服务端 IP 级限流（防 guestToken 轮换绕过）
+  const hdrs = await headers()
+  const forwarded = hdrs.get("x-forwarded-for") ?? ""
+  const clientIp = forwarded.split(",")[0]?.trim() || hdrs.get("x-real-ip") || null
+
   // 1) 观众弹幕先落库（真实模式走 OFBiz；mock 模式写内存态）
   const saved = await postLiveMessage({
     liveSessionId: input.liveSessionId,
     content,
     guestToken: input.guestToken ?? null,
+    clientIp,
     roleTypeId: "VIEWER",
   })
+
+  // 实时广播观众弹幕（T27：Redis pub/sub，跨实例 SSE 订阅者即时收到；失败不影响落库结果）
+  await publishLiveMessage(input.liveSessionId, saved).catch(() => undefined)
 
   // 2) 取聚合状态作为机器人 RAG 上下文（商品/讲解 cue/券/机器人配置）
   const state = await getLiveSessionState(input.liveSessionId)
@@ -87,6 +98,7 @@ export async function sendLiveMessageAction(input: {
       auditStatusId: "MSG_VISIBLE",
       filteredFlag: "Y",
     })
+    await publishLiveMessage(input.liveSessionId, robotMessage).catch(() => undefined)
   } catch (e) {
     // 回复落库失败不影响观众消息已发送的事实；下一次 state 轮询会与后端对齐
     console.error(
@@ -107,7 +119,10 @@ export async function recordLiveProductClickAction(
   liveProductId: string
 ): Promise<{ ok: true; clickCount: number } | { ok: false; message: string }> {
   try {
-    const clickCount = await recordProductClick(liveProductId)
+    const hdrs = await headers()
+    const forwarded = hdrs.get("x-forwarded-for") ?? ""
+    const clientIp = forwarded.split(",")[0]?.trim() || hdrs.get("x-real-ip") || null
+    const clickCount = await recordProductClick(liveProductId, clientIp)
     return { ok: true, clickCount }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "点击上报失败" }

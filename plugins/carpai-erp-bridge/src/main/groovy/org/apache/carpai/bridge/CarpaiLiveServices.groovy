@@ -21,9 +21,30 @@ package org.apache.carpai.bridge
 import java.sql.Timestamp
 import java.text.SimpleDateFormat
 
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.io.Writer
+import java.math.RoundingMode
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URI
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
 import org.apache.ofbiz.base.util.Debug
 import org.apache.ofbiz.base.util.UtilDateTime
+import org.apache.ofbiz.base.util.UtilProperties
+import org.apache.ofbiz.base.util.cache.UtilCache
 import org.apache.ofbiz.entity.GenericValue
+import org.apache.ofbiz.entity.condition.EntityCondition
+import org.apache.ofbiz.entity.condition.EntityOperator
 import org.apache.ofbiz.entity.util.EntityQuery
 
 /**
@@ -35,7 +56,7 @@ import org.apache.ofbiz.entity.util.EntityQuery
  * 并累加小黄车计数；carpaiLiveReconcileCounts 按归因订单重算计数用于对账/补偿。
  */
 
-final String ROOM_UNIQUE_INDEX = 'CARPAI_LR_STORE_UQ'
+// 注意：OFBiz Groovy 服务脚本顶层 final 变量在方法内不可见，常量统一在方法内使用字面量。
 
 // ──────────────────────────────────────────────────────────────────────
 // 1. 直播间
@@ -88,28 +109,45 @@ Map carpaiLiveCreateRoom() {
         GenericValue existing = EntityQuery.use(delegator).from('CarpaiLiveRoom')
                 .where('storeId', storeId).queryOne()
         if (existing != null) {
-            return fail(409, 40902, "该店铺已存在直播间（一店一间）: ${existing.getString('liveRoomId')}")
+            return fail(409, 40902, "该店铺已存在直播间（一店一间）: ${existing.getString('liveRoomId')}") +
+                    [data: [existingLiveRoomId: existing.getString('liveRoomId')]]
         }
 
         String liveRoomId = parameters.liveRoomId ?: delegator.getNextSeqId('CarpaiLiveRoom')
+        String moderationMode = parameters.moderationMode ?: 'AUTO_VISIBLE'
+        if (!(moderationMode in ['AUTO_VISIBLE', 'PRE_MODERATE'])) {
+            return fail(400, 40002, "moderationMode 非法（仅支持 AUTO_VISIBLE / PRE_MODERATE）: ${moderationMode}")
+        }
+        String categoryRiskLevel = parameters.categoryRiskLevel ?: 'NORMAL'
+        if (!(categoryRiskLevel in ['NORMAL', 'RESTRICTED'])) {
+            return fail(400, 40002, "categoryRiskLevel 非法（仅支持 NORMAL / RESTRICTED）: ${categoryRiskLevel}")
+        }
+        String qualificationStatusId = parameters.qualificationStatusId ?: 'QUAL_PENDING'
+        if (!(qualificationStatusId in ['QUAL_PENDING', 'QUAL_APPROVED', 'QUAL_REJECTED'])) {
+            return fail(400, 40002, "qualificationStatusId 非法（仅支持 QUAL_PENDING / QUAL_APPROVED / QUAL_REJECTED）: ${qualificationStatusId}")
+        }
         Map<String, Object> fields = [
-                liveRoomId        : liveRoomId,
-                storeId           : storeId,
-                roomName          : parameters.roomName ?: (store.getString('storeName') ?: "${storeId} 直播间"),
-                hostType          : parameters.hostType ?: 'ROBOT',
-                robotConfigId     : parameters.robotConfigId ?: null,
-                coverUrl          : parameters.coverUrl ?: null,
-                intro             : parameters.intro ?: null,
-                statusId          : parameters.statusId ?: 'LR_SETUP',
-                scheduledStartDate: parseTs(parameters.scheduledStartDate),
-                createdByUserLogin: currentUserLoginId(),
-                createdDate       : UtilDateTime.nowTimestamp(),
+                liveRoomId           : liveRoomId,
+                storeId              : storeId,
+                roomName             : parameters.roomName ?: (store.getString('storeName') ?: "${storeId} 直播间"),
+                hostType             : parameters.hostType ?: 'ROBOT',
+                robotConfigId        : parameters.robotConfigId ?: null,
+                coverUrl             : parameters.coverUrl ?: null,
+                intro                : parameters.intro ?: null,
+                moderationMode       : moderationMode,
+                categoryRiskLevel    : categoryRiskLevel,
+                qualificationStatusId: qualificationStatusId,
+                qualificationRef     : parameters.qualificationRef ?: null,
+                statusId             : parameters.statusId ?: 'LR_SETUP',
+                scheduledStartDate   : parseTs(parameters.scheduledStartDate),
+                createdByUserLogin   : currentUserLoginId(),
+                createdDate          : UtilDateTime.nowTimestamp(),
         ]
         try {
             delegator.create('CarpaiLiveRoom', fields)
         } catch (Exception dup) {
             // 并发创建兜底：唯一索引 CARPAI_LR_STORE_UQ 冲突
-            if (isUniqueViolation(dup, ROOM_UNIQUE_INDEX)) {
+            if (isUniqueViolation(dup, 'CARPAI_LR_STORE_UQ')) {
                 GenericValue winner = EntityQuery.use(delegator).from('CarpaiLiveRoom')
                         .where('storeId', storeId).queryOne()
                 Map payload = [existingLiveRoomId: winner?.getString('liveRoomId')]
@@ -145,7 +183,19 @@ Map carpaiLiveUpdateRoom() {
             }
             room.setString('storeId', newStoreId)
         }
-        copyIfPresent(room, parameters, ['roomName', 'hostType', 'robotConfigId', 'coverUrl', 'intro', 'statusId'])
+        if (parameters.containsKey('moderationMode') && parameters.moderationMode != null
+                && !(parameters.moderationMode.toString() in ['AUTO_VISIBLE', 'PRE_MODERATE'])) {
+            return fail(400, 40002, "moderationMode 非法（仅支持 AUTO_VISIBLE / PRE_MODERATE）: ${parameters.moderationMode}")
+        }
+        if (parameters.containsKey('categoryRiskLevel') && parameters.categoryRiskLevel != null
+                && !(parameters.categoryRiskLevel.toString() in ['NORMAL', 'RESTRICTED'])) {
+            return fail(400, 40002, "categoryRiskLevel 非法（仅支持 NORMAL / RESTRICTED）: ${parameters.categoryRiskLevel}")
+        }
+        if (parameters.containsKey('qualificationStatusId') && parameters.qualificationStatusId != null
+                && !(parameters.qualificationStatusId.toString() in ['QUAL_PENDING', 'QUAL_APPROVED', 'QUAL_REJECTED'])) {
+            return fail(400, 40002, "qualificationStatusId 非法（仅支持 QUAL_PENDING / QUAL_APPROVED / QUAL_REJECTED）: ${parameters.qualificationStatusId}")
+        }
+        copyIfPresent(room, parameters, ['roomName', 'hostType', 'robotConfigId', 'coverUrl', 'intro', 'statusId', 'moderationMode', 'categoryRiskLevel', 'qualificationStatusId', 'qualificationRef'])
         setDateIfPresent(room, parameters, 'scheduledStartDate')
         setDateIfPresent(room, parameters, 'actualStartDate')
         setDateIfPresent(room, parameters, 'actualEndDate')
@@ -153,11 +203,12 @@ Map carpaiLiveUpdateRoom() {
         try {
             room.store()
         } catch (Exception dup) {
-            if (isUniqueViolation(dup, ROOM_UNIQUE_INDEX)) {
+            if (isUniqueViolation(dup, 'CARPAI_LR_STORE_UQ')) {
                 return fail(409, 40902, "目标店铺已存在直播间（一店一间）")
             }
             throw dup
         }
+        invalidateAllLiveStateCache()
         return ok(roomMap(room))
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -194,7 +245,7 @@ Map carpaiLiveCreateSession() {
         if (denied != null) return denied
 
         String liveSessionId = parameters.liveSessionId ?: delegator.getNextSeqId('CarpaiLiveSession')
-        long seq = EntityQuery.use(delegator).from('CarpaiLiveSession').where('liveRoomId', liveRoomId).count() + 1L
+        long seq = EntityQuery.use(delegator).from('CarpaiLiveSession').where('liveRoomId', liveRoomId).queryCount() + 1L
 
         Map<String, Object> fields = [
                 liveSessionId     : liveSessionId,
@@ -228,18 +279,26 @@ Map carpaiLiveStartSession() {
         Map denied = checkStoreWritePermission(session.getString('storeId'))
         if (denied != null) return denied
 
+        // T26 合规拦截：受限类目直播间须资质审核通过（QUAL_APPROVED）才允许开播
+        GenericValue room = findRoom(session.getString('liveRoomId'))
+        Map qualificationError = checkQualificationGuard(room)
+        if (qualificationError != null) return qualificationError
+
         Timestamp now = UtilDateTime.nowTimestamp()
         if (!'LS_LIVE'.equals(session.getString('statusId'))) {
             session.setString('statusId', 'LS_LIVE')
             if (session.getTimestamp('actualStartDate') == null) session.set('actualStartDate', now)
+            // 重开播（ENDED → LIVE）：清空上次关播时间，避免直播价生效窗口被旧 actualEndDate 永久判失效
+            session.set('actualEndDate', null)
             session.store()
         }
-        GenericValue room = findRoom(session.getString('liveRoomId'))
         if (room != null && !'LR_LIVE'.equals(room.getString('statusId'))) {
             room.setString('statusId', 'LR_LIVE')
             if (room.getTimestamp('actualStartDate') == null) room.set('actualStartDate', now)
+            room.set('actualEndDate', null)
             room.store()
         }
+        invalidateLiveStateCache(session.getString('liveSessionId'))
         return ok(sessionMap(session))
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -266,6 +325,7 @@ Map carpaiLiveEndSession() {
             if (room.getTimestamp('actualEndDate') == null) room.set('actualEndDate', now)
             room.store()
         }
+        invalidateLiveStateCache(session.getString('liveSessionId'))
         return ok(sessionMap(session))
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -286,24 +346,38 @@ Map carpaiLiveSessionState() {
             robotConfig = EntityQuery.use(delegator).from('CarpaiLiveRobotConfig')
                     .where('robotConfigId', room.getString('robotConfigId')).queryOne()
         }
+        // 公开观众视图不下发机器人内部配置（提示词/MCP 地址/过滤词表），仅店铺运营身份可见完整配置
+        boolean canManageRoom = checkStoreWritePermission(session.getString('storeId')) == null
+
+        // O-1：短 TTL（1s）聚合状态缓存，写操作显式失效；观众/运营视图分开缓存
+        String cacheKey = "${sessionId}:${canManageRoom ? 'M' : 'P'}"
+        def stateCache = liveStateCache()
+        Object cached = stateCache.get(cacheKey)
+        if (cached instanceof Map) return ok(cached)
 
         List<GenericValue> cues = EntityQuery.use(delegator).from('CarpaiLiveScript')
                 .where('liveSessionId', sessionId).orderBy('cueSeq').queryList()
         List<GenericValue> products = EntityQuery.use(delegator).from('CarpaiLiveProduct')
                 .where('liveSessionId', sessionId).orderBy('displaySeq').queryList()
-        List<GenericValue> messages = EntityQuery.use(delegator).from('CarpaiLiveMessage')
+        // P2-1 / O-1：消息按 SQL 级分页（最新 100 条 + 单独计数），不再全量加载
+        int messageTotal = EntityQuery.use(delegator).from('CarpaiLiveMessage')
+                .where('liveSessionId', sessionId, 'auditStatusId', 'MSG_VISIBLE').queryCount()
+        List<GenericValue> recentMessages = EntityQuery.use(delegator).from('CarpaiLiveMessage')
                 .where('liveSessionId', sessionId, 'auditStatusId', 'MSG_VISIBLE')
-                .orderBy('createdDate').queryList()
+                .orderBy('-createdDate').maxRows(100).queryList()
+        List<GenericValue> messages = new ArrayList<GenericValue>(recentMessages)
+        Collections.reverse(messages)
 
         Map<String, Object> data = [
                 session     : sessionMap(session),
                 room        : room != null ? roomMap(room) : null,
-                robotConfig : robotConfig != null ? robotConfigMap(robotConfig) : null,
+                robotConfig : robotConfig != null ? (canManageRoom ? robotConfigMap(robotConfig) : publicRobotConfigMap(robotConfig)) : null,
                 cues        : cues.collect { cueMap(it) },
                 products    : products.collect { liveProductMap(it) },
-                messages    : messages.take(100).collect { messageMap(it) },
-                messageCount: messages.size(),
+                messages    : messages.collect { messageMap(it) },
+                messageCount: messageTotal,
         ]
+        stateCache.put(cacheKey, data)
         return ok(data)
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -345,7 +419,14 @@ Map carpaiLiveCreateCue() {
 
         String scriptCueId = parameters.scriptCueId ?: delegator.getNextSeqId('CarpaiLiveScript')
         long cueSeq = parameters.cueSeq != null ? Long.parseLong(parameters.cueSeq.toString())
-                : (EntityQuery.use(delegator).from('CarpaiLiveScript').where('liveSessionId', liveSessionId).count() + 1L)
+                : (EntityQuery.use(delegator).from('CarpaiLiveScript').where('liveSessionId', liveSessionId).queryCount() + 1L)
+        if (parameters.cueSeq != null) {
+            GenericValue dupCue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                    .where('liveSessionId', liveSessionId, 'cueSeq', (int) cueSeq).queryOne()
+            if (dupCue != null) {
+                return fail(409, 40901, "讲解脚本 cueSeq 已存在: ${cueSeq}（场次 ${liveSessionId}）")
+            }
+        }
 
         Map<String, Object> fields = [
                 scriptCueId     : scriptCueId,
@@ -361,7 +442,15 @@ Map carpaiLiveCreateCue() {
                 cueStatusId     : parameters.cueStatusId ?: 'CUE_DRAFT',
                 createdDate     : UtilDateTime.nowTimestamp(),
         ]
-        delegator.create('CarpaiLiveScript', fields)
+        try {
+            delegator.create('CarpaiLiveScript', fields)
+        } catch (Exception dup) {
+            if (isUniqueViolation(dup, 'CARPAI_LSC_SES_UQ')) {
+                return fail(409, 40901, "讲解脚本 cueSeq 已存在（并发冲突）: ${cueSeq}（场次 ${liveSessionId}）")
+            }
+            throw dup
+        }
+        invalidateLiveStateCache(liveSessionId)
         return ok(cueMap(EntityQuery.use(delegator).from('CarpaiLiveScript').where('scriptCueId', scriptCueId).queryOne()), 201)
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -380,11 +469,32 @@ Map carpaiLiveUpdateCue() {
         Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
         if (denied != null) return denied
 
+        if (parameters.containsKey('cueSeq') && parameters.cueSeq != null) {
+            long newSeq = Long.parseLong(parameters.cueSeq.toString())
+            GenericValue dupCue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                    .where('liveSessionId', cue.getString('liveSessionId'), 'cueSeq', (int) newSeq).queryOne()
+            if (dupCue != null && dupCue.getString('scriptCueId') != cue.getString('scriptCueId')) {
+                return fail(409, 40901, "讲解脚本 cueSeq 已存在: ${newSeq}（场次 ${cue.getString('liveSessionId')}）")
+            }
+        }
         copyIfPresent(cue, parameters, ['cueType', 'productId', 'productPromoId', 'cueText', 'actionPayload', 'cueStatusId'])
+        String effectiveCueType = parameters.containsKey('cueType') ? (parameters.cueType?.toString() ?: cue.getString('cueType')) : cue.getString('cueType')
+        String effectiveProductId = parameters.containsKey('productId') ? (parameters.productId?.toString() ?: null) : cue.getString('productId')
+        if ('PRODUCT_CARD'.equals(effectiveCueType) && !effectiveProductId) {
+            return fail(400, 40002, 'PRODUCT_CARD 类型 cue 必须指定 productId')
+        }
         ['cueSeq', 'triggerOffsetSec', 'durationSec'].each { key ->
             if (parameters.containsKey(key) && parameters[key] != null) cue.set(key, Long.parseLong(parameters[key].toString()))
         }
-        cue.store()
+        try {
+            cue.store()
+        } catch (Exception dup) {
+            if (isUniqueViolation(dup, 'CARPAI_LSC_SES_UQ')) {
+                return fail(409, 40901, "讲解脚本 cueSeq 已存在（并发冲突）: ${parameters.cueSeq}（场次 ${cue.getString('liveSessionId')}）")
+            }
+            throw dup
+        }
+        invalidateLiveStateCache(cue.getString('liveSessionId'))
         return ok(cueMap(cue))
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -402,7 +512,9 @@ Map carpaiLiveDeleteCue() {
         if (cueSession == null) return fail(404, 40403, "直播场次不存在: ${cue.getString('liveSessionId')}")
         Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
         if (denied != null) return denied
+        String cueSessionId = cue.getString('liveSessionId')
         cue.remove()
+        invalidateLiveStateCache(cueSessionId)
         return ok([deleted: parameters.scriptCueId])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -442,11 +554,16 @@ Map carpaiLiveAddProduct() {
         if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
         Map denied = checkStoreWritePermission(session.getString('storeId'))
         if (denied != null) return denied
+        // T26 合规拦截：受限类目直播间须资质审核通过（QUAL_APPROVED）才允许挂车/加品
+        Map qualificationError = checkQualificationGuard(findRoom(session.getString('liveRoomId')))
+        if (qualificationError != null) return qualificationError
         GenericValue product = EntityQuery.use(delegator).from('Product').where('productId', productId).queryOne()
         if (product == null) return fail(404, 40401, "商品不存在: ${productId}")
 
         BigDecimal livePrice = parameters.livePrice != null ? new BigDecimal(parameters.livePrice.toString()) : null
         Long stockQuota = parameters.stockQuota != null ? Long.parseLong(parameters.stockQuota.toString()) : null
+        Map priceError = checkLivePriceGuard(productId, livePrice)
+        if (priceError != null) return priceError
 
         GenericValue existing = EntityQuery.use(delegator).from('CarpaiLiveProduct')
                 .where('liveSessionId', liveSessionId, 'productId', productId).queryOne()
@@ -457,12 +574,13 @@ Map carpaiLiveAddProduct() {
             if (parameters.displaySeq != null) existing.set('displaySeq', Integer.parseInt(parameters.displaySeq.toString()))
             existing.setString('lpStatusId', parameters.lpStatusId ?: 'LP_PENDING')
             existing.store()
+            invalidateLiveStateCache(liveSessionId)
             return ok(liveProductMap(existing))
         }
 
         String liveProductId = parameters.liveProductId ?: delegator.getNextSeqId('CarpaiLiveProduct')
         long displaySeq = parameters.displaySeq != null ? Long.parseLong(parameters.displaySeq.toString())
-                : (EntityQuery.use(delegator).from('CarpaiLiveProduct').where('liveSessionId', liveSessionId).count() + 1L)
+                : (EntityQuery.use(delegator).from('CarpaiLiveProduct').where('liveSessionId', liveSessionId).queryCount() + 1L)
 
         Map<String, Object> fields = [
                 liveProductId: liveProductId,
@@ -479,7 +597,15 @@ Map carpaiLiveAddProduct() {
                 lpStatusId   : parameters.lpStatusId ?: 'LP_PENDING',
                 createdDate  : UtilDateTime.nowTimestamp(),
         ]
-        delegator.create('CarpaiLiveProduct', fields)
+        try {
+            delegator.create('CarpaiLiveProduct', fields)
+        } catch (Exception dup) {
+            if (isUniqueViolation(dup, 'CARPAI_LP_SES_PROD_UQ')) {
+                return fail(409, 40901, "小黄车商品已存在（并发冲突），请重试: ${productId}")
+            }
+            throw dup
+        }
+        invalidateLiveStateCache(liveSessionId)
         return ok(liveProductMap(EntityQuery.use(delegator).from('CarpaiLiveProduct').where('liveProductId', liveProductId).queryOne()), 201)
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -498,11 +624,17 @@ Map carpaiLiveUpdateProduct() {
         Map denied = checkStoreWritePermission(itemSession.getString('storeId'))
         if (denied != null) return denied
 
+        if (parameters.livePrice != null) {
+            BigDecimal livePrice = new BigDecimal(parameters.livePrice.toString())
+            Map priceError = checkLivePriceGuard(item.getString('productId'), livePrice)
+            if (priceError != null) return priceError
+            item.set('livePrice', livePrice)
+        }
         copyIfPresent(item, parameters, ['currencyUomId', 'lpStatusId'])
-        if (parameters.livePrice != null) item.set('livePrice', new BigDecimal(parameters.livePrice.toString()))
         if (parameters.displaySeq != null) item.set('displaySeq', Integer.parseInt(parameters.displaySeq.toString()))
         if (parameters.stockQuota != null) item.set('stockQuota', Long.parseLong(parameters.stockQuota.toString()))
         item.store()
+        invalidateLiveStateCache(item.getString('liveSessionId'))
         return ok(liveProductMap(item))
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -520,7 +652,9 @@ Map carpaiLiveRemoveProduct() {
         if (itemSession == null) return fail(404, 40403, "直播场次不存在: ${item.getString('liveSessionId')}")
         Map denied = checkStoreWritePermission(itemSession.getString('storeId'))
         if (denied != null) return denied
+        String itemSessionId = item.getString('liveSessionId')
         item.remove()
+        invalidateLiveStateCache(itemSessionId)
         return ok([deleted: parameters.liveProductId])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -531,12 +665,17 @@ Map carpaiLiveRemoveProduct() {
 /** POST /rest/carpai/live/products/{liveProductId}/click — 商品卡点击计数 +1 */
 Map carpaiLiveProductClick() {
     try {
+        // P2-2：公开写接口限流（按 IP+商品 30 次/10 秒，Redis 优先/进程内回退）
+        String clientIp = parameters.clientIp?.toString()?.trim() ?: null
+        Map limited = checkPublicWriteRateLimit('click', (clientIp ?: 'anonymous') + ':' + parameters.liveProductId, 30, '点击过于频繁，请稍后再试')
+        if (limited != null) return limited
         GenericValue item = EntityQuery.use(delegator).from('CarpaiLiveProduct')
                 .where('liveProductId', parameters.liveProductId).queryOne()
         if (item == null) return fail(404, 40405, "小黄车商品不存在: ${parameters.liveProductId}")
         long clicks = (item.getLong('clickCount') ?: 0L) + 1L
         item.set('clickCount', clicks)
         item.store()
+        invalidateLiveStateCache(item.getString('liveSessionId'))
         return ok([liveProductId: item.getString('liveProductId'), clickCount: clicks])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -545,23 +684,193 @@ Map carpaiLiveProductClick() {
 }
 
 // ──────────────────────────────────────────────────────────────────────
+// 4.5 直播价与库存校验（T9）：加购/下单统一校验入口
+// ──────────────────────────────────────────────────────────────────────
+
+/**
+ * POST /rest/carpai/live/sessions/{liveSessionId}/validate — 加购/下单前校验直播价与配额。
+ *
+ * body: items([{productId, quantity}]) 或 productId + quantity（缺省 1）。
+ * 校验项：场次直播中（LS_LIVE 且在直播价生效窗口 actualStartDate..actualEndDate 内）、
+ *        商品在小黄车且未 LP_REMOVED、stockQuota-stockSold 余量充足；
+ * 通过时返回直播价、原价（ProductPrice DEFAULT_PRICE）与价格依据，供前端/下单链路追溯。
+ * 失败码：42211 场次未直播（直播价失效）/ 42212 不在小黄车或已下架 / 42213 配额不足。
+ */
+Map carpaiLiveValidateCheckout() {
+    try {
+        String liveSessionId = parameters.liveSessionId
+        if (!liveSessionId) return fail(400, 40001, "缺少 liveSessionId")
+        // P2-2：公开写接口限流（按 IP 60 次/10 秒；无 IP 时按场次，Redis 优先/进程内回退）
+        String clientIp = parameters.clientIp?.toString()?.trim() ?: null
+        Map limited = checkPublicWriteRateLimit('validate', clientIp ?: liveSessionId, 60, '校验请求过于频繁，请稍后再试')
+        if (limited != null) return limited
+        GenericValue session = findSession(liveSessionId)
+        if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+
+        List<Map> requested = []
+        if (parameters.items instanceof Collection && !((Collection) parameters.items).isEmpty()) {
+            ((Collection) parameters.items).each { Object raw ->
+                if (!(raw instanceof Map)) return
+                Map line = (Map) raw
+                String productId = line.get('productId')?.toString() ?: line.get('product_id')?.toString()
+                if (!productId) return
+                BigDecimal qty = line.get('quantity') != null ? new BigDecimal(line.get('quantity').toString()) : BigDecimal.ONE
+                requested.add([productId: productId, quantity: qty])
+            }
+        } else if (parameters.productId) {
+            BigDecimal qty = parameters.quantity != null ? new BigDecimal(parameters.quantity.toString()) : BigDecimal.ONE
+            requested.add([productId: parameters.productId.toString(), quantity: qty])
+        }
+        if (requested.isEmpty()) return fail(400, 40001, "缺少 productId 或 items")
+
+        List<Map> items = []
+        for (Map req : requested) {
+            BigDecimal qty = req.quantity as BigDecimal
+            if (qty == null || qty <= BigDecimal.ZERO) {
+                return fail(400, 40002, "quantity 必须大于 0: ${req.productId}")
+            }
+            Map check = checkLiveCheckoutItem(session, req.productId as String, qty)
+            if (check.error != null) return check.error
+            items.add(check.item)
+        }
+
+        Timestamp now = UtilDateTime.nowTimestamp()
+        return ok([
+                valid          : true,
+                liveSessionId  : liveSessionId,
+                sessionStatusId: session.getString('statusId'),
+                priceWindow    : [
+                        start: ts(session.getTimestamp('actualStartDate')),
+                        end  : ts(session.getTimestamp('actualEndDate'))
+                ],
+                checkedAt      : ts(now),
+                items          : items
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "直播价与库存校验失败: ${e.message}")
+    }
+}
+
+/** 校验单个商品：场次直播窗口 → 小黄车状态 → 配额余量 → 直播价/原价依据 */
+private Map checkLiveCheckoutItem(GenericValue session, String productId, BigDecimal qty) {
+    String liveSessionId = session.getString('liveSessionId')
+    String statusId = session.getString('statusId')
+    Timestamp start = session.getTimestamp('actualStartDate')
+    Timestamp now = UtilDateTime.nowTimestamp()
+
+    if (!'LS_LIVE'.equals(statusId)) {
+        return [error: fail(422, 42211, "直播场次未在直播中（当前 ${statusId}），直播价已失效: ${liveSessionId}")]
+    }
+    // 生效窗口以 LS_LIVE + actualStartDate 为准（关播即状态非 LS_LIVE；重开播时 actualEndDate 已清空）
+    if (start != null && now.before(start)) {
+        return [error: fail(422, 42211, "不在直播价生效窗口内: ${liveSessionId}")]
+    }
+
+    GenericValue liveProduct = EntityQuery.use(delegator).from('CarpaiLiveProduct')
+            .where('liveSessionId', liveSessionId, 'productId', productId).queryOne()
+    if (liveProduct == null) {
+        return [error: fail(422, 42212, "商品不在本场直播小黄车: ${productId}")]
+    }
+    String lpStatusId = liveProduct.getString('lpStatusId')
+    if ('LP_REMOVED'.equals(lpStatusId)) {
+        return [error: fail(422, 42212, "小黄车商品已下架: ${productId}")]
+    }
+
+    Long stockQuota = liveProduct.getLong('stockQuota')
+    long stockSold = liveProduct.getLong('stockSold') ?: 0L
+    long remaining = stockQuota != null ? (stockQuota - stockSold) : -1L
+    if (stockQuota != null && qty > BigDecimal.valueOf(remaining)) {
+        return [error: fail(422, 42213, "直播库存配额不足: ${productId} 剩余 ${remaining}，请求 ${qty.stripTrailingZeros().toPlainString()}")]
+    }
+
+    BigDecimal livePrice = liveProduct.getBigDecimal('livePrice')
+    BigDecimal originalPrice = defaultPriceOf(productId)
+    return [item: [
+            productId     : productId,
+            liveProductId : liveProduct.getString('liveProductId'),
+            quantity      : qty,
+            livePrice     : livePrice,
+            originalPrice : originalPrice,
+            effectivePrice: livePrice ?: originalPrice,
+            priceSource   : livePrice != null ? 'LIVE_PRICE' : 'DEFAULT_PRICE',
+            currencyUomId : liveProduct.getString('currencyUomId') ?: 'CNY',
+            stockQuota    : stockQuota,
+            stockSold     : stockSold,
+            stockRemaining: stockQuota != null ? remaining : null,
+            lpStatusId    : lpStatusId,
+            priceWindow   : [start: ts(start), end: ts(session.getTimestamp('actualEndDate'))]
+    ]]
+}
+
+/**
+ * T26 合规拦截：受限类目直播间（categoryRiskLevel=RESTRICTED）必须资质审核通过（QUAL_APPROVED）
+ * 才允许开播（carpaiLiveStartSession）与挂车/加品（carpaiLiveAddProduct）；普通类目不受限。
+ */
+private Map checkQualificationGuard(GenericValue room) {
+    if (room == null) return null
+    if (!'RESTRICTED'.equals(room.getString('categoryRiskLevel'))) return null
+    String qualificationStatusId = room.getString('qualificationStatusId') ?: 'QUAL_PENDING'
+    if ('QUAL_APPROVED'.equals(qualificationStatusId)) return null
+    return fail(422, 42214, "受限类目直播间未通过资质审核（qualificationStatusId=${qualificationStatusId}），禁止开播/挂车；请在直播间设置登记资质并完成审核")
+}
+
+/** 直播价合规：必须 >= 0，且不得高于 ProductPrice 原价（禁止虚构原价） */
+private Map checkLivePriceGuard(String productId, BigDecimal livePrice) {
+    if (livePrice == null) return null
+    if (livePrice < BigDecimal.ZERO) return fail(400, 40002, "livePrice 不能为负数")
+    BigDecimal originalPrice = defaultPriceOf(productId)
+    if (originalPrice != null && livePrice > originalPrice) {
+        return fail(400, 40002, "直播价 ${livePrice.toPlainString()} 不得高于原价 ${originalPrice.toPlainString()}（禁止虚构原价）")
+    }
+    return null
+}
+
+/** 商品当前有效 DEFAULT_PRICE（CNY），用于直播价依据追溯；无价格记录返回 null */
+private BigDecimal defaultPriceOf(String productId) {
+    if (!productId) return null
+    GenericValue price = EntityQuery.use(delegator).from('ProductPrice')
+            .where('productId', productId, 'currencyUomId', 'CNY', 'productPriceTypeId', 'DEFAULT_PRICE')
+            .filterByDate(UtilDateTime.nowTimestamp(), 'fromDate', 'thruDate')
+            .orderBy('-fromDate')
+            .queryFirst()
+    return price != null ? price.getBigDecimal('price') : null
+}
+
+// ──────────────────────────────────────────────────────────────────────
 // 5. 互动消息（弹幕 / 机器人回复 / 系统事件）
 // ──────────────────────────────────────────────────────────────────────
 
-/** GET /rest/carpai/live/sessions/{liveSessionId}/messages?auditStatusId=MSG_VISIBLE&limit=100 */
+/**
+ * GET /rest/carpai/live/sessions/{liveSessionId}/messages?auditStatusId=MSG_VISIBLE&limit=100
+ * 默认只返回 MSG_VISIBLE；auditStatusId=ALL / MSG_PENDING / MSG_BLOCKED 为运营审计视图，需店铺写权限。
+ */
 Map carpaiLiveListMessages() {
     try {
         String liveSessionId = parameters.liveSessionId
         if (!liveSessionId) return fail(400, 40001, "缺少 liveSessionId")
 
         String auditStatusId = parameters.auditStatusId ?: 'MSG_VISIBLE'
+        if (!'MSG_VISIBLE'.equalsIgnoreCase(auditStatusId)) {
+            GenericValue session = findSession(liveSessionId)
+            if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+            Map denied = checkStoreWritePermission(session.getString('storeId'))
+            if (denied != null) return denied
+        }
+
         Map<String, Object> cond = [liveSessionId: liveSessionId]
         if (!'ALL'.equalsIgnoreCase(auditStatusId)) cond.auditStatusId = auditStatusId
+        // P2-15：按 liveMessageId 精确过滤（管理端资源归属校验，避免受 limit/500 条窗口限制）
+        if (parameters.liveMessageId) cond.liveMessageId = parameters.liveMessageId.toString()
 
         int limit = Math.min(Math.max((parameters.limit ?: 100) as int, 1), 500)
-        List<GenericValue> messages = EntityQuery.use(delegator).from('CarpaiLiveMessage')
-                .where(cond).orderBy('createdDate').queryList()
-        return ok([items: messages.takeRight(limit).collect { messageMap(it) }, count: Math.min(messages.size(), limit)])
+        // P2-1 / O-1：SQL 级分页（最新 limit 条 + 单独计数），不再全量加载
+        int total = EntityQuery.use(delegator).from('CarpaiLiveMessage').where(cond).queryCount()
+        List<GenericValue> latest = EntityQuery.use(delegator).from('CarpaiLiveMessage')
+                .where(cond).orderBy('-createdDate').maxRows(limit).queryList()
+        List<GenericValue> ordered = new ArrayList<GenericValue>(latest)
+        Collections.reverse(ordered)
+        return ok([items: ordered.collect { messageMap(it) }, count: ordered.size(), total: total])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "查询直播消息失败: ${e.message}")
@@ -570,8 +879,13 @@ Map carpaiLiveListMessages() {
 
 /**
  * POST /rest/carpai/live/sessions/{liveSessionId}/messages — 发送消息。
- * body: content(必填), msgType(默认 TEXT), roleTypeId(默认 VIEWER), productId,
- *       partyId(未登录时), guestToken, auditStatusId(默认 MSG_VISIBLE)
+ * body: content(必填，≤500 字), msgType(默认 TEXT), roleTypeId(默认 VIEWER), productId,
+ *       partyId(未登录时), guestToken, clientIp(可选，限流维度补充), auditStatusId/filteredFlag(仅非观众角色可显式指定)
+ * 观众匿名（guestToken）可发：按 guest/party + 场次维度限流（429/42901），内容超长拒绝（400/40002）；
+ * 审核模式取房间 moderationMode：AUTO_VISIBLE 敏感词命中→MSG_BLOCKED，否则 MSG_VISIBLE；
+ * PRE_MODERATE 观众消息一律 MSG_PENDING，由 carpaiLiveModerateMessage 审核后可见。
+ * 安全约束（T30）：非观众角色（ROBOT/HOST/SYSTEM）需通过店铺写权限校验，防止伪造角色绕过限流/审核；
+ * 观众身份以请求体 guestToken/partyId 为准（前台经服务端代理转发，调用方 JWT 不得覆盖观众身份）。
  * 注意：机器人自动应答由 Agent/编排层调用本服务并传 roleTypeId=ROBOT，本服务不内置大模型。
  */
 Map carpaiLivePostMessage() {
@@ -582,28 +896,127 @@ Map carpaiLivePostMessage() {
 
         String content = parameters.content?.toString()
         if (!content?.trim()) return fail(400, 40001, "缺少 content")
+        if (content.length() > 500) {
+            return fail(400, 40002, "消息内容过长（最多 500 字，当前 ${content.length()} 字）")
+        }
 
-        String messageId = parameters.liveMessageId ?: delegator.getNextSeqId('CarpaiLiveMessage')
-        String partyId = currentUserLoginId() ?: parameters.partyId ?: null
+        String roleTypeId = parameters.roleTypeId ?: 'VIEWER'
+        if (!(roleTypeId in ['VIEWER', 'ROBOT', 'HOST', 'SYSTEM'])) {
+            return fail(400, 40002, "roleTypeId 非法: ${roleTypeId}")
+        }
+        boolean audience = !(roleTypeId in ['ROBOT', 'HOST', 'SYSTEM'])
+        if (!audience) {
+            Map deniedRole = checkStoreWritePermission(session.getString('storeId'))
+            if (deniedRole != null) return deniedRole
+        }
+        String partyId
+        String guestToken
+        if (audience) {
+            partyId = parameters.partyId ?: null
+            guestToken = partyId == null ? (parameters.guestToken ?: null) : null
+        } else {
+            partyId = currentUserLoginId() ?: parameters.partyId ?: null
+            guestToken = null
+        }
+
+        if (audience) {
+            String clientIp = parameters.clientIp?.toString()?.trim() ?: null
+            String actorKey = guestToken ?: partyId ?: (clientIp ?: (currentUserLoginId() ?: 'anonymous'))
+            Map limited = checkMessageRateLimit(liveSessionId, actorKey, clientIp)
+            if (limited != null) return limited
+        }
+
+        String auditStatusId
+        String filteredFlag
+        if (audience) {
+            GenericValue room = findRoom(session.getString('liveRoomId'))
+            String mode = room?.getString('moderationMode') ?: 'AUTO_VISIBLE'
+            boolean sensitive = hitsModerationWords(room, content)
+            filteredFlag = sensitive ? 'Y' : 'N'
+            if ('PRE_MODERATE'.equals(mode)) {
+                auditStatusId = 'MSG_PENDING'
+            } else {
+                auditStatusId = sensitive ? 'MSG_BLOCKED' : 'MSG_VISIBLE'
+            }
+        } else {
+            auditStatusId = parameters.auditStatusId ?: 'MSG_VISIBLE'
+            filteredFlag = parameters.filteredFlag ?: 'N'
+        }
+
+        String messageId = (!audience && parameters.liveMessageId) ? parameters.liveMessageId.toString() : delegator.getNextSeqId('CarpaiLiveMessage')
+        if (!audience && parameters.liveMessageId) {
+            GenericValue existingMsg = EntityQuery.use(delegator).from('CarpaiLiveMessage').where('liveMessageId', messageId).queryOne()
+            if (existingMsg != null) return fail(409, 40901, "消息 ID 已存在: ${messageId}")
+        }
         Map<String, Object> fields = [
                 liveMessageId: messageId,
                 liveSessionId: liveSessionId,
                 liveRoomId   : session.getString('liveRoomId'),
                 partyId      : partyId,
-                guestToken   : (partyId == null ? (parameters.guestToken ?: null) : null),
-                roleTypeId   : parameters.roleTypeId ?: 'VIEWER',
+                guestToken   : guestToken,
+                roleTypeId   : roleTypeId,
                 msgType      : parameters.msgType ?: 'TEXT',
                 content      : content,
                 productId    : parameters.productId ?: null,
-                auditStatusId: parameters.auditStatusId ?: 'MSG_VISIBLE',
-                filteredFlag : parameters.filteredFlag ?: 'N',
+                auditStatusId: auditStatusId,
+                filteredFlag : filteredFlag,
                 createdDate  : UtilDateTime.nowTimestamp(),
         ]
         delegator.create('CarpaiLiveMessage', fields)
+        invalidateLiveStateCache(liveSessionId)
         return ok(messageMap(EntityQuery.use(delegator).from('CarpaiLiveMessage').where('liveMessageId', messageId).queryOne()), 201)
     } catch (Exception e) {
+        if (isUniqueViolation(e, 'pk_carpai_live_message')) {
+            return fail(409, 40901, "消息 ID 已存在")
+        }
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "发送直播消息失败: ${e.message}")
+    }
+}
+
+/**
+ * POST /rest/carpai/live/messages/{liveMessageId}/moderate — 弹幕人工审核（通过/拦截）。
+ * body: action=APPROVE|BLOCK（或直接传 auditStatusId=MSG_VISIBLE|MSG_BLOCKED）。
+ * 写 auditStatusId + auditedByUserLogin + auditedDate；需店铺写权限。
+ */
+Map carpaiLiveModerateMessage() {
+    try {
+        String liveMessageId = parameters.liveMessageId
+        if (!liveMessageId) return fail(400, 40001, "缺少 liveMessageId")
+        GenericValue message = EntityQuery.use(delegator).from('CarpaiLiveMessage')
+                .where('liveMessageId', liveMessageId).queryOne()
+        if (message == null) return fail(404, 40407, "直播消息不存在: ${liveMessageId}")
+
+        GenericValue session = findSession(message.getString('liveSessionId'))
+        String storeId = session?.getString('storeId')
+        if (!storeId) {
+            GenericValue room = findRoom(message.getString('liveRoomId'))
+            storeId = room?.getString('storeId')
+        }
+        Map denied = checkStoreWritePermission(storeId)
+        if (denied != null) return denied
+
+        String action = parameters.action?.toString()?.toUpperCase()
+        String targetStatus = parameters.auditStatusId?.toString()?.toUpperCase()
+        if (action) {
+            if ('APPROVE'.equals(action)) targetStatus = 'MSG_VISIBLE'
+            else if ('BLOCK'.equals(action)) targetStatus = 'MSG_BLOCKED'
+            else return fail(400, 40002, "action 非法（仅支持 APPROVE / BLOCK）: ${action}")
+        }
+        if (!(targetStatus in ['MSG_VISIBLE', 'MSG_BLOCKED'])) {
+            return fail(400, 40002, "审核目标状态非法（仅支持 MSG_VISIBLE / MSG_BLOCKED）: ${targetStatus}")
+        }
+
+        message.setString('auditStatusId', targetStatus)
+        if ('MSG_BLOCKED'.equals(targetStatus)) message.setString('filteredFlag', 'Y')
+        message.setString('auditedByUserLogin', currentUserLoginId())
+        message.set('auditedDate', UtilDateTime.nowTimestamp())
+        message.store()
+        invalidateLiveStateCache(message.getString('liveSessionId'))
+        return ok(messageMap(EntityQuery.use(delegator).from('CarpaiLiveMessage').where('liveMessageId', liveMessageId).queryOne()))
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "审核直播消息失败: ${e.message}")
     }
 }
 
@@ -660,13 +1073,15 @@ Map carpaiLiveGrantCoupon() {
 // 7. 虚拟机器人配置
 // ──────────────────────────────────────────────────────────────────────
 
-/** GET /rest/carpai/live/robot-configs?storeId= */
+/** GET /rest/carpai/live/robot-configs?storeId= — 需店铺写权限（机器人配置含提示词/MCP 地址/过滤词表） */
 Map carpaiLiveListRobotConfigs() {
     try {
-        Map<String, Object> cond = [:]
-        if (parameters.storeId) cond.storeId = parameters.storeId
+        String storeId = parameters.storeId
+        if (!storeId) return fail(400, 40001, "缺少 storeId（机器人配置按店铺授权查询）")
+        Map denied = checkStoreWritePermission(storeId)
+        if (denied != null) return denied
         List<GenericValue> configs = EntityQuery.use(delegator).from('CarpaiLiveRobotConfig')
-                .where(cond).orderBy('-createdDate').queryList()
+                .where('storeId', storeId).orderBy('-createdDate').queryList()
         return ok([items: configs.collect { robotConfigMap(it) }, count: configs.size()])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -702,6 +1117,7 @@ Map carpaiLiveCreateRobotConfig() {
                 createdDate   : UtilDateTime.nowTimestamp(),
         ]
         delegator.create('CarpaiLiveRobotConfig', fields)
+        invalidateAllLiveStateCache()
         return ok(robotConfigMap(EntityQuery.use(delegator).from('CarpaiLiveRobotConfig').where('robotConfigId', robotConfigId).queryOne()), 201)
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
@@ -721,7 +1137,8 @@ Map carpaiLiveCreateRobotConfig() {
  *       items（[{productId, quantity, amount}]，缺省取订单实际 OrderItem 行）。
  * 归因落 OrderAttribute：LIVE_SESSION_ID / LIVE_ROOM_ID / LIVE_ANCHOR_TYPE。
  * 幂等：订单已有 LIVE_SESSION_ID 且与本次一致 → alreadyRecorded=true，不重复累加计数；
- *       同一订单归属到其它场次 → 409/40901；商品不在本场小黄车 → 记 warning 并跳过计数（不阻断）。
+ *       同一订单归属到其它场次 → 409/40901；
+ * 下单校验（T9）：场次非直播中（42211）、商品不在小黄车/已下架（42212）、配额不足（42213）整单拒绝。
  */
 Map carpaiLiveRecordOrderAttribution() {
     try {
@@ -767,10 +1184,6 @@ Map carpaiLiveRecordOrderAttribution() {
             ])
         }
 
-        writeOrderAttr(orderId, 'LIVE_SESSION_ID', liveSessionId, 'CarpAI live session attribution')
-        writeOrderAttr(orderId, 'LIVE_ROOM_ID', liveRoomId, 'CarpAI live room attribution')
-        writeOrderAttr(orderId, 'LIVE_ANCHOR_TYPE', anchorType, 'CarpAI live anchor type')
-
         // 归因明细：优先取调用方传入（渠道侧快照），否则按订单实际商品行汇总
         Map<String, BigDecimal> qtyByProduct = [:]
         Map<String, BigDecimal> amountByProduct = [:]
@@ -797,6 +1210,16 @@ Map carpaiLiveRecordOrderAttribution() {
                 amountByProduct[productId] = (amountByProduct[productId] ?: BigDecimal.ZERO).add(price.multiply(qty))
             }
         }
+
+        // 下单校验（T9）：场次仍在直播、商品未下架、配额余量充足，任一不满足整单拒绝
+        for (Map.Entry<String, BigDecimal> entry : qtyByProduct.entrySet()) {
+            Map check = checkLiveCheckoutItem(session, entry.key, entry.value)
+            if (check.error != null) return check.error
+        }
+
+        writeOrderAttr(orderId, 'LIVE_SESSION_ID', liveSessionId, 'CarpAI live session attribution')
+        writeOrderAttr(orderId, 'LIVE_ROOM_ID', liveRoomId, 'CarpAI live room attribution')
+        writeOrderAttr(orderId, 'LIVE_ANCHOR_TYPE', anchorType, 'CarpAI live anchor type')
 
         List<Map> updatedItems = []
         List<String> warnings = []
@@ -827,6 +1250,7 @@ Map carpaiLiveRecordOrderAttribution() {
             ])
         }
 
+        invalidateLiveStateCache(liveSessionId)
         return ok([
                 orderId        : orderId,
                 channelOrderId : order.getString('externalId'),
@@ -914,6 +1338,7 @@ Map carpaiLiveReconcileCounts() {
                     after        : [orderCount: newOrderCount, stockSold: newStockSold, gmvAmount: newGmv]
             ])
         }
+        invalidateLiveStateCache(liveSessionId)
         return ok([
                 liveSessionId   : liveSessionId,
                 attributedOrders: orderIds.size(),
@@ -923,6 +1348,847 @@ Map carpaiLiveReconcileCounts() {
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "直播计数校准失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 9. 直播转化漏斗与复盘统计（T12）
+// ──────────────────────────────────────────────────────────────────────
+
+/**
+ * GET /rest/carpai/live/sessions/{liveSessionId}/analytics — 单场次转化漏斗与复盘统计。
+ * 数据口径：观看/点赞取 CarpaiLiveSession；消息取 CarpaiLiveMessage；点击/订单/GMV 取 CarpaiLiveProduct
+ * 累加计数（可由 reconcile 按 OrderAttribute 归因订单重算）；归因订单数取 OrderAttribute(LIVE_SESSION_ID)；
+ * 券取 CarpaiLiveCouponGrant。响应带 caliber 口径说明与 calibratedAt 校准时间（本次统计生成时间）。
+ */
+Map carpaiLiveSessionAnalytics() {
+    try {
+        String liveSessionId = parameters.liveSessionId
+        if (!liveSessionId) return fail(400, 40001, '缺少 liveSessionId')
+        GenericValue session = findSession(liveSessionId)
+        if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
+
+        List<GenericValue> messages = EntityQuery.use(delegator).from('CarpaiLiveMessage')
+                .where('liveSessionId', liveSessionId).queryList()
+        Map<String, Long> msgByRole = [VIEWER: 0L, ROBOT: 0L, HOST: 0L, SYSTEM: 0L]
+        Map<String, Long> msgByAudit = [MSG_VISIBLE: 0L, MSG_PENDING: 0L, MSG_BLOCKED: 0L]
+        messages.each { GenericValue m ->
+            String role = m.getString('roleTypeId') ?: 'VIEWER'
+            msgByRole[role] = (msgByRole[role] ?: 0L) + 1L
+            String audit = m.getString('auditStatusId') ?: 'MSG_VISIBLE'
+            msgByAudit[audit] = (msgByAudit[audit] ?: 0L) + 1L
+        }
+
+        List<GenericValue> liveProducts = EntityQuery.use(delegator).from('CarpaiLiveProduct')
+                .where('liveSessionId', liveSessionId).orderBy('displaySeq').queryList()
+        long totalClicks = 0L
+        long totalOrders = 0L
+        BigDecimal totalGmv = BigDecimal.ZERO
+        List<Map> productRows = []
+        liveProducts.each { GenericValue lp ->
+            long clicks = lp.getLong('clickCount') ?: 0L
+            long orders = lp.getLong('orderCount') ?: 0L
+            BigDecimal gmv = lp.getBigDecimal('gmvAmount') ?: BigDecimal.ZERO
+            Long quota = lp.getLong('stockQuota')
+            long sold = lp.getLong('stockSold') ?: 0L
+            totalClicks += clicks
+            totalOrders += orders
+            totalGmv = totalGmv.add(gmv)
+            productRows.add([
+                    liveProductId    : lp.getString('liveProductId'),
+                    productId        : lp.getString('productId'),
+                    livePrice        : lp.getBigDecimal('livePrice'),
+                    lpStatusId       : lp.getString('lpStatusId'),
+                    clickCount       : clicks,
+                    orderCount       : orders,
+                    gmvAmount        : gmv,
+                    stockQuota       : quota,
+                    stockSold        : sold,
+                    stockRemaining   : quota != null ? (quota - sold) : null,
+                    clickToOrderRate : clicks > 0 ? round4(BigDecimal.valueOf(orders).divide(BigDecimal.valueOf(clicks), 6, RoundingMode.HALF_UP)) : null
+            ])
+        }
+
+        long attributedOrders = EntityQuery.use(delegator).from('OrderAttribute')
+                .where('attrName', 'LIVE_SESSION_ID', 'attrValue', liveSessionId).queryCount()
+
+        List<GenericValue> grants = EntityQuery.use(delegator).from('CarpaiLiveCouponGrant')
+                .where('liveSessionId', liveSessionId).queryList()
+        Map<String, Long> couponByStatus = [CG_GRANTED: 0L, CG_CLAIMED: 0L, CG_USED: 0L, CG_EXPIRED: 0L]
+        grants.each { GenericValue g ->
+            String st = g.getString('grantStatusId') ?: 'CG_GRANTED'
+            couponByStatus[st] = (couponByStatus[st] ?: 0L) + 1L
+        }
+        long couponTotal = grants.size()
+        long couponClaimed = (couponByStatus.CG_CLAIMED ?: 0L) + (couponByStatus.CG_USED ?: 0L)
+        long couponUsed = couponByStatus.CG_USED ?: 0L
+
+        long totalView = session.getLong('totalViewCount') ?: 0L
+        long peakView = session.getLong('peakViewerCount') ?: 0L
+        long likeCount = session.getLong('likeCount') ?: 0L
+        long messageCount = messages.size() as long
+
+        List<Map> funnel = [
+                [stage: 'VIEW', value: totalView, unit: 'PV'],
+                [stage: 'MESSAGE', value: messageCount, unit: '条', conversionFromPrev: totalView > 0 ? round4(BigDecimal.valueOf(messageCount).divide(BigDecimal.valueOf(totalView), 6, RoundingMode.HALF_UP)) : null],
+                [stage: 'CLICK', value: totalClicks, unit: '次', conversionFromPrev: messageCount > 0 ? round4(BigDecimal.valueOf(totalClicks).divide(BigDecimal.valueOf(messageCount), 6, RoundingMode.HALF_UP)) : null],
+                [stage: 'ORDER', value: totalOrders, unit: '单', conversionFromPrev: totalClicks > 0 ? round4(BigDecimal.valueOf(totalOrders).divide(BigDecimal.valueOf(totalClicks), 6, RoundingMode.HALF_UP)) : null],
+                [stage: 'GMV', value: totalGmv, unit: 'CNY']
+        ]
+
+        return ok([
+                liveSessionId   : liveSessionId,
+                session         : sessionMap(session),
+                generatedAt     : ts(UtilDateTime.nowTimestamp()),
+                calibratedAt    : ts(UtilDateTime.nowTimestamp()),
+                summary         : [
+                        totalViewCount     : totalView,
+                        peakViewerCount    : peakView,
+                        likeCount          : likeCount,
+                        messageCount       : messageCount,
+                        clickCount         : totalClicks,
+                        orderCount         : totalOrders,
+                        gmvAmount          : totalGmv,
+                        attributedOrders   : attributedOrders,
+                        avgOrderValue      : totalOrders > 0 ? totalGmv.divide(BigDecimal.valueOf(totalOrders), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO,
+                        clickToOrderRate   : totalClicks > 0 ? round4(BigDecimal.valueOf(totalOrders).divide(BigDecimal.valueOf(totalClicks), 6, RoundingMode.HALF_UP)) : null,
+                        couponGrantCount   : couponTotal,
+                        couponClaimedCount : couponClaimed,
+                        couponUsedCount    : couponUsed,
+                        couponClaimRate    : couponTotal > 0 ? round4(BigDecimal.valueOf(couponClaimed).divide(BigDecimal.valueOf(couponTotal), 6, RoundingMode.HALF_UP)) : null,
+                        couponUseRate      : couponClaimed > 0 ? round4(BigDecimal.valueOf(couponUsed).divide(BigDecimal.valueOf(couponClaimed), 6, RoundingMode.HALF_UP)) : null
+                ],
+                messages        : [
+                        total         : messageCount,
+                        byRoleType    : msgByRole,
+                        byAuditStatus : msgByAudit
+                ],
+                products        : productRows,
+                coupons         : [
+                        total   : couponTotal,
+                        byStatus: couponByStatus
+                ],
+                funnel          : funnel,
+                caliber         : liveAnalyticsCaliber()
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "直播场次复盘统计失败: ${e.message}")
+    }
+}
+
+/**
+ * GET /rest/carpai/live/analytics/overview?storeId=&liveRoomId= — 房间/店铺维度汇总列表（管理端看板/直播广场）。
+ * 不带过滤时为全量（仅 admin）；带 storeId 或 liveRoomId 时校验该店铺写权限。
+ */
+Map carpaiLiveOverviewAnalytics() {
+    try {
+        Map<String, Object> cond = [:]
+        if (parameters.storeId) cond.storeId = parameters.storeId
+        if (parameters.liveRoomId) cond.liveRoomId = parameters.liveRoomId
+        String storeIdForPerm = parameters.storeId
+        if (!storeIdForPerm && parameters.liveRoomId) {
+            GenericValue room = findRoom(parameters.liveRoomId)
+            storeIdForPerm = room?.getString('storeId')
+        }
+        Map denied = checkStoreWritePermission(storeIdForPerm)
+        if (denied != null) return denied
+
+        List<GenericValue> sessions = EntityQuery.use(delegator).from('CarpaiLiveSession')
+                .where(cond).orderBy('-scheduledStartDate').queryList()
+        List<String> sessionIds = sessions.collect { it.getString('liveSessionId') }.findAll { it }
+        List<GenericValue> products = []
+        List<GenericValue> messages = []
+        List<GenericValue> grants = []
+        List<GenericValue> attrs = []
+        if (!sessionIds.isEmpty()) {
+            EntityCondition sesCond = EntityCondition.makeCondition('liveSessionId', EntityOperator.IN, sessionIds)
+            products = EntityQuery.use(delegator).from('CarpaiLiveProduct').where(sesCond).queryList()
+            messages = EntityQuery.use(delegator).from('CarpaiLiveMessage').where(sesCond).queryList()
+            grants = EntityQuery.use(delegator).from('CarpaiLiveCouponGrant').where(sesCond).queryList()
+            attrs = EntityQuery.use(delegator).from('OrderAttribute')
+                    .where(EntityCondition.makeCondition([
+                            EntityCondition.makeCondition('attrName', 'LIVE_SESSION_ID'),
+                            EntityCondition.makeCondition('attrValue', EntityOperator.IN, sessionIds)
+                    ], EntityOperator.AND)).queryList()
+        }
+
+        Map<String, Map<String, Object>> bySession = [:]
+        sessionIds.each { String sid -> bySession[sid] = [messageCount: 0L, clickCount: 0L, orderCount: 0L, gmvAmount: BigDecimal.ZERO, couponGrantCount: 0L, attributedOrders: 0L] }
+        products.each { GenericValue lp ->
+            Map b = bySession[lp.getString('liveSessionId')]
+            if (b != null) {
+                b.clickCount = (b.clickCount as long) + (lp.getLong('clickCount') ?: 0L)
+                b.orderCount = (b.orderCount as long) + (lp.getLong('orderCount') ?: 0L)
+                b.gmvAmount = (b.gmvAmount as BigDecimal).add(lp.getBigDecimal('gmvAmount') ?: BigDecimal.ZERO)
+            }
+        }
+        messages.each { GenericValue m ->
+            Map b = bySession[m.getString('liveSessionId')]
+            if (b != null) b.messageCount = (b.messageCount as long) + 1L
+        }
+        grants.each { GenericValue g ->
+            Map b = bySession[g.getString('liveSessionId')]
+            if (b != null) b.couponGrantCount = (b.couponGrantCount as long) + 1L
+        }
+        attrs.each { GenericValue a ->
+            Map b = bySession[a.getString('attrValue')]
+            if (b != null) b.attributedOrders = (b.attributedOrders as long) + 1L
+        }
+
+        long sumView = 0L, sumMessages = 0L, sumClicks = 0L, sumOrders = 0L, sumGrants = 0L, sumAttributed = 0L
+        BigDecimal sumGmv = BigDecimal.ZERO
+        long liveSessions = 0L
+        List<Map> rows = []
+        sessions.each { GenericValue s ->
+            String sid = s.getString('liveSessionId')
+            Map b = bySession[sid] ?: [:]
+            long views = s.getLong('totalViewCount') ?: 0L
+            if ('LS_LIVE'.equals(s.getString('statusId'))) liveSessions += 1L
+            sumView += views
+            sumMessages += (b.messageCount as long) ?: 0L
+            sumClicks += (b.clickCount as long) ?: 0L
+            sumOrders += (b.orderCount as long) ?: 0L
+            sumGrants += (b.couponGrantCount as long) ?: 0L
+            sumAttributed += (b.attributedOrders as long) ?: 0L
+            sumGmv = sumGmv.add((b.gmvAmount as BigDecimal) ?: BigDecimal.ZERO)
+            rows.add([
+                    liveSessionId   : sid,
+                    liveRoomId      : s.getString('liveRoomId'),
+                    storeId         : s.getString('storeId'),
+                    statusId        : s.getString('statusId'),
+                    actualStartDate : ts(s.getTimestamp('actualStartDate')),
+                    actualEndDate   : ts(s.getTimestamp('actualEndDate')),
+                    totalViewCount  : views,
+                    peakViewerCount : s.getLong('peakViewerCount') ?: 0L,
+                    messageCount    : (b.messageCount as long) ?: 0L,
+                    clickCount      : (b.clickCount as long) ?: 0L,
+                    orderCount      : (b.orderCount as long) ?: 0L,
+                    gmvAmount       : (b.gmvAmount as BigDecimal) ?: BigDecimal.ZERO,
+                    couponGrantCount: (b.couponGrantCount as long) ?: 0L,
+                    attributedOrders: (b.attributedOrders as long) ?: 0L
+            ])
+        }
+
+        return ok([
+                filters      : [storeId: parameters.storeId ?: null, liveRoomId: parameters.liveRoomId ?: null],
+                generatedAt  : ts(UtilDateTime.nowTimestamp()),
+                calibratedAt : ts(UtilDateTime.nowTimestamp()),
+                totals       : [
+                        sessionCount     : sessions.size(),
+                        liveSessionCount : liveSessions,
+                        totalViewCount   : sumView,
+                        messageCount     : sumMessages,
+                        clickCount       : sumClicks,
+                        orderCount       : sumOrders,
+                        gmvAmount        : sumGmv,
+                        couponGrantCount : sumGrants,
+                        attributedOrders : sumAttributed
+                ],
+                sessions     : rows,
+                caliber      : liveAnalyticsCaliber()
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "直播复盘汇总查询失败: ${e.message}")
+    }
+}
+
+/** 统计口径说明（写入契约，TR-12.2 运营可解释） */
+private Map liveAnalyticsCaliber() {
+    return [
+            viewers         : 'CarpaiLiveSession.totalViewCount / peakViewerCount / likeCount（观众端上报累计）',
+            messages        : 'CarpaiLiveMessage 按场次聚合（含全部审核状态，另给 byAuditStatus 拆分）',
+            clicks          : 'CarpaiLiveProduct.clickCount 累加',
+            orders          : 'CarpaiLiveProduct.orderCount 累加（归因写入，可按 reconcile 重算）',
+            gmv             : 'CarpaiLiveProduct.gmvAmount 累加（订单行 unitPrice × quantity，不含运费/税）',
+            attributedOrders: 'OrderAttribute(attrName=LIVE_SESSION_ID) 订单数',
+            coupons         : 'CarpaiLiveCouponGrant 按 grantStatusId 聚合（claimed=CG_CLAIMED+CG_USED，used=CG_USED）',
+            reconcile       : '调用 POST /live/sessions/{id}/reconcile 可按归因订单重算 orderCount/stockSold/gmvAmount'
+    ]
+}
+
+private BigDecimal round4(BigDecimal value) {
+    if (value == null) return null
+    return value.setScale(4, RoundingMode.HALF_UP)
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 10. 机器人应答与 cue 主动讲解编排（T10）
+// ──────────────────────────────────────────────────────────────────────
+
+/**
+ * POST /rest/carpai/live/sessions/{liveSessionId}/robot/reply — 机器人应答编排（薄编排层）。
+ * body: content(观众问题，必填), guestToken, partyId, provider(auto|local|mcp，默认 auto)
+ * 流程：取房间机器人配置 → 装配本场商品/价格/库存/cue/券事实（工具取数快照）→
+ *      MCP tools/call（robotConfig.agentEndpoint 或 CARPAI_MCP_ENDPOINT 为 http(s) 时）→
+ *      未配置/失败自动降级本地确定性应答 → 敏感词过滤 → 追加 AI 标识 → 落 ROBOT 消息（filteredFlag=Y）。
+ */
+Map carpaiLiveRobotReply() {
+    try {
+        String liveSessionId = parameters.liveSessionId
+        if (!liveSessionId) return fail(400, 40001, '缺少 liveSessionId')
+        GenericValue session = findSession(liveSessionId)
+        if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map deniedReply = checkStoreWritePermission(session.getString('storeId'))
+        if (deniedReply != null) return deniedReply
+        String question = parameters.content?.toString()?.trim()
+        if (!question) return fail(400, 40001, '缺少 content')
+
+        GenericValue room = findRoom(session.getString('liveRoomId'))
+        GenericValue robotConfig = findRobotConfig(room)
+        String aiLabelText = robotConfig?.getString('aiLabelText') ?: '本直播间由 AI 虚拟主播提供讲解'
+        String moderationWords = robotConfig?.getString('moderationWords') ?: '最先进,最好,第一,国家级,顶级,绝无仅有,100%'
+        String localeId = robotConfig?.getString('localeId') ?: 'zh-CN'
+
+        List<Map> products = buildLiveProductFacts(liveSessionId)
+        List<Map> cues = buildLiveCueFacts(liveSessionId)
+        List<Map> coupons = extractCouponHints(cues)
+        Map context = [
+                liveSessionId: liveSessionId,
+                question     : question,
+                locale       : localeId,
+                robot        : robotConfig == null ? null : [
+                        robotConfigId : robotConfig.getString('robotConfigId'),
+                        agentId       : robotConfig.getString('agentId'),
+                        modelName     : robotConfig.getString('modelName'),
+                        promptTemplate: robotConfig.getString('promptTemplate'),
+                        knowledgeScope: robotConfig.getString('knowledgeScope')
+                ],
+                products     : products,
+                cues         : cues
+        ]
+
+        String providerPref = (parameters.provider ?: 'auto').toString().toLowerCase()
+        String endpoint = liveMcpEndpoint(robotConfig)
+        String apiKey = liveReadConfig('carpai.live.mcp.api-key', '')
+        String toolName = liveReadConfig('carpai.live.mcp.tool', 'live_guide_reply') ?: 'live_guide_reply'
+        long timeoutMs = 5000L
+        try { timeoutMs = liveReadConfig('carpai.live.mcp.timeout-ms', '5000') as Long } catch (Exception ignored) { }
+
+        String provider = 'local'
+        boolean fallback = false
+        String fallbackReason = null
+        String replyText = null
+        String replyProductId = null
+
+        if (providerPref != 'local') {
+            if (!endpoint) {
+                if ('mcp'.equals(providerPref)) {
+                    fallback = true
+                    fallbackReason = '未配置可用的 MCP endpoint（agentEndpoint 非 http(s) 且 CARPAI_MCP_ENDPOINT 为空）'
+                }
+            } else {
+                try {
+                    Map mcp = mcpLiveGuideCall(endpoint, apiKey, toolName, timeoutMs, liveSessionId, question, context)
+                    if (mcp?.text) {
+                        replyText = mcp.text.toString()
+                        replyProductId = mcp.productId?.toString()
+                        provider = 'mcp'
+                    } else {
+                        fallback = true
+                        fallbackReason = 'MCP 返回空文本'
+                    }
+                } catch (Exception ex) {
+                    fallback = true
+                    fallbackReason = "MCP 调用失败: ${ex.message}"
+                    Debug.logWarning("live robot MCP fallback: ${ex.message}", 'CarpaiLiveServices')
+                }
+            }
+        }
+        if (!replyText) {
+            Map local = localLiveGuideReply(question, products, coupons)
+            replyText = local.text.toString()
+            if (!replyProductId) replyProductId = local.productId?.toString()
+        }
+
+        Map filteredResult = filterLiveModeration(replyText, moderationWords)
+        String safeText = filteredResult.text.toString()
+        if (!safeText.contains(aiLabelText)) {
+            safeText = safeText.trim() + "（${aiLabelText}）"
+        }
+
+        String messageId = delegator.getNextSeqId('CarpaiLiveMessage')
+        delegator.create('CarpaiLiveMessage', [
+                liveMessageId: messageId,
+                liveSessionId: liveSessionId,
+                liveRoomId   : session.getString('liveRoomId'),
+                partyId      : currentUserLoginId() ?: parameters.partyId ?: null,
+                guestToken   : null,
+                roleTypeId   : 'ROBOT',
+                msgType      : 'TEXT',
+                content      : safeText,
+                productId    : replyProductId ?: null,
+                auditStatusId: 'MSG_VISIBLE',
+                filteredFlag : 'Y',
+                createdDate  : UtilDateTime.nowTimestamp(),
+        ])
+
+        return ok([
+                liveSessionId : liveSessionId,
+                replyMessageId: messageId,
+                reply         : safeText,
+                provider      : provider,
+                fallback      : fallback,
+                fallbackReason: fallbackReason,
+                filtered      : filteredResult.filtered,
+                aiLabelText   : aiLabelText,
+                productId     : replyProductId ?: null,
+                robotConfigId : robotConfig?.getString('robotConfigId'),
+                toolCalls     : [
+                        [tool: 'carpaiLiveProductFacts', args: [liveSessionId: liveSessionId], result: [count: products.size(), products: products]],
+                        [tool: 'carpaiLiveCueFacts', args: [liveSessionId: liveSessionId], result: [count: cues.size(), coupons: coupons]],
+                        [tool: provider == 'mcp' ? toolName : 'localLiveGuideReply', args: [question: question], result: [provider: provider]]
+                ]
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "机器人应答失败: ${e.message}")
+    }
+}
+
+/**
+ * POST /rest/carpai/live/sessions/{liveSessionId}/cues/{scriptCueId}/run — 执行讲解 cue（主动讲解）。
+ * body: force(已播放是否重播), partyId(发券对象), content(可选，覆盖话术)
+ * 动作：按 cue 生成/取用话术 → 敏感词过滤 + AI 标识 → 落 ROBOT 消息 →
+ *      PRODUCT_CARD 置小黄车商品 LP_PINNED 并返回 PUSH_PRODUCT_CARD；COUPON 解析 actionPayload 发券并返回 PUSH_COUPON；
+ *      cue 状态置 CUE_PLAYED（幂等：已播放且未 force 返回 alreadyPlayed=true）。
+ */
+Map carpaiLiveRunCue() {
+    try {
+        String liveSessionId = parameters.liveSessionId
+        if (!liveSessionId) return fail(400, 40001, '缺少 liveSessionId')
+        GenericValue session = findSession(liveSessionId)
+        if (session == null) return fail(404, 40403, "直播场次不存在: ${liveSessionId}")
+        Map denied = checkStoreWritePermission(session.getString('storeId'))
+        if (denied != null) return denied
+
+        GenericValue cue = null
+        if (parameters.scriptCueId) {
+            cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                    .where('scriptCueId', parameters.scriptCueId, 'liveSessionId', liveSessionId).queryOne()
+        } else if (parameters.cueSeq != null) {
+            cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                    .where('liveSessionId', liveSessionId, 'cueSeq', parameters.cueSeq as Integer).queryOne()
+        } else {
+            return fail(400, 40001, '缺少 scriptCueId 或 cueSeq')
+        }
+        if (cue == null) return fail(404, 40408, "直播讲解 cue 不存在: ${parameters.scriptCueId ?: parameters.cueSeq}")
+
+        boolean force = 'true'.equalsIgnoreCase(parameters.force?.toString()) || 'Y'.equalsIgnoreCase(parameters.force?.toString())
+        if ('CUE_PLAYED'.equals(cue.getString('cueStatusId')) && !force) {
+            return ok([
+                    liveSessionId: liveSessionId,
+                    scriptCueId  : cue.getString('scriptCueId'),
+                    cueSeq       : cue.getInteger('cueSeq'),
+                    cueType      : cue.getString('cueType'),
+                    alreadyPlayed: true,
+                    actions      : []
+            ])
+        }
+
+        GenericValue room = findRoom(session.getString('liveRoomId'))
+        GenericValue robotConfig = findRobotConfig(room)
+        String aiLabelText = robotConfig?.getString('aiLabelText') ?: '本直播间由 AI 虚拟主播提供讲解'
+        String moderationWords = robotConfig?.getString('moderationWords') ?: '最先进,最好,第一,国家级,顶级,绝无仅有,100%'
+        String cueType = cue.getString('cueType') ?: 'TALK'
+        String productId = cue.getString('productId')
+        List<Map> facts = buildLiveProductFacts(liveSessionId)
+        Map productFact = productId ? facts.find { it.productId == productId } : null
+
+        String text = parameters.content?.toString()?.trim() ?: cue.getString('cueText')
+        if (!text?.trim()) {
+            if ('PRODUCT_CARD'.equals(cueType) && productFact != null) {
+                text = buildProductCueText(productFact)
+            } else if ('COUPON'.equals(cueType)) {
+                Map coupon = parseCouponPayload(cue.getString('actionPayload'), cue.getString('cueText'))
+                text = coupon?.couponCode
+                        ? "本场福利：领取优惠券 ${coupon.couponCode}${coupon.thresholdAmount ? "，满 ${coupon.thresholdAmount} 减 ${coupon.discountAmount}" : ''}，数量有限，点击券包领取。"
+                        : "本场优惠券已开放领取，点击屏幕券包查看。"
+            } else {
+                text = "下面进入下一讲解环节（${cueType}），请关注小黄车与屏幕提示。"
+            }
+        }
+        String safeText = filterLiveModeration(text, moderationWords).text.toString()
+        if (!safeText.contains(aiLabelText)) safeText = safeText.trim() + "（${aiLabelText}）"
+
+        String msgType = 'PRODUCT_CARD'.equals(cueType) ? 'PRODUCT_CARD' : ('COUPON'.equals(cueType) ? 'COUPON' : 'TEXT')
+        String messageId = delegator.getNextSeqId('CarpaiLiveMessage')
+        delegator.create('CarpaiLiveMessage', [
+                liveMessageId: messageId,
+                liveSessionId: liveSessionId,
+                liveRoomId   : session.getString('liveRoomId'),
+                partyId      : currentUserLoginId() ?: parameters.partyId ?: null,
+                guestToken   : null,
+                roleTypeId   : 'ROBOT',
+                msgType      : msgType,
+                content      : safeText,
+                productId    : productId ?: null,
+                auditStatusId: 'MSG_VISIBLE',
+                filteredFlag : 'Y',
+                createdDate  : UtilDateTime.nowTimestamp(),
+        ])
+
+        List<Map> actions = []
+        if ('PRODUCT_CARD'.equals(cueType) && productFact != null) {
+            GenericValue lp = EntityQuery.use(delegator).from('CarpaiLiveProduct')
+                    .where('liveSessionId', liveSessionId, 'productId', productId).queryOne()
+            boolean pinned = false
+            if (lp != null && !'LP_REMOVED'.equals(lp.getString('lpStatusId'))) {
+                lp.setString('lpStatusId', 'LP_PINNED')
+                lp.store()
+                pinned = true
+            }
+            actions.add([
+                    action        : 'PUSH_PRODUCT_CARD',
+                    liveProductId : lp?.getString('liveProductId'),
+                    productId     : productId,
+                    livePrice     : productFact.livePrice,
+                    stockRemaining: productFact.stockRemaining,
+                    pinned        : pinned
+            ])
+        }
+        if ('COUPON'.equals(cueType)) {
+            Map coupon = parseCouponPayload(cue.getString('actionPayload'), cue.getString('cueText'))
+            Map couponAction = [action: 'PUSH_COUPON', productPromoId: cue.getString('productPromoId'), couponCode: coupon?.couponCode]
+            if (coupon?.couponCode) {
+                String grantId = delegator.getNextSeqId('CarpaiLiveCouponGrant')
+                delegator.create('CarpaiLiveCouponGrant', [
+                        couponGrantId : grantId,
+                        liveSessionId : liveSessionId,
+                        liveRoomId    : session.getString('liveRoomId'),
+                        productPromoId: cue.getString('productPromoId'),
+                        couponCode    : coupon.couponCode,
+                        partyId       : parameters.partyId ?: null,
+                        liveMessageId : messageId,
+                        grantStatusId : 'CG_GRANTED',
+                        grantedDate   : UtilDateTime.nowTimestamp(),
+                ])
+                couponAction.couponGrantId = grantId
+                couponAction.granted = true
+            } else {
+                couponAction.granted = false
+            }
+            actions.add(couponAction)
+        }
+
+        cue.setString('cueStatusId', 'CUE_PLAYED')
+        cue.store()
+        invalidateLiveStateCache(liveSessionId)
+        return ok([
+                liveSessionId: liveSessionId,
+                scriptCueId  : cue.getString('scriptCueId'),
+                cueSeq       : cue.getInteger('cueSeq'),
+                cueType      : cueType,
+                alreadyPlayed: false,
+                message      : messageMap(EntityQuery.use(delegator).from('CarpaiLiveMessage').where('liveMessageId', messageId).queryOne()),
+                actions      : actions,
+                aiLabelText  : aiLabelText
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "执行直播 cue 失败: ${e.message}")
+    }
+}
+
+// ── T10 内部辅助 ──
+
+/** 读 carpai-bridge.properties（支持 __ENV__ 前缀从环境变量注入） */
+private String liveReadConfig(String key, String fallback = '') {
+    String raw = UtilProperties.getPropertyValue('carpai-bridge', key)
+    if (raw && raw.startsWith('__ENV__')) {
+        String envVal = System.getenv(raw.substring(7))
+        return envVal ?: fallback
+    }
+    if (raw && !raw.trim().isEmpty()) return raw
+    return fallback
+}
+
+/** MCP endpoint 解析：优先 robotConfig.agentEndpoint（仅 http/https 可调用），否则读配置 */
+private String liveMcpEndpoint(GenericValue robotConfig) {
+    String endpoint = robotConfig?.getString('agentEndpoint')
+    if (endpoint && (endpoint.startsWith('http://') || endpoint.startsWith('https://'))) return endpoint
+    String configured = liveReadConfig('carpai.live.mcp.endpoint', '')
+    if (configured && (configured.startsWith('http://') || configured.startsWith('https://'))) return configured
+    return ''
+}
+
+private GenericValue findRobotConfig(GenericValue room) {
+    if (room == null) return null
+    String robotConfigId = room.getString('robotConfigId')
+    if (robotConfigId) {
+        GenericValue cfg = EntityQuery.use(delegator).from('CarpaiLiveRobotConfig')
+                .where('robotConfigId', robotConfigId).queryOne()
+        if (cfg != null) return cfg
+    }
+    return EntityQuery.use(delegator).from('CarpaiLiveRobotConfig')
+            .where('storeId', room.getString('storeId')).orderBy('-createdDate').queryFirst()
+}
+
+/** 本场商品事实（价格/原价/库存/配额），作为 MCP 与本地应答的唯一数据来源 */
+private List<Map> buildLiveProductFacts(String liveSessionId) {
+    List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiLiveProduct')
+            .where('liveSessionId', liveSessionId).orderBy('displaySeq').queryList()
+    List<Map> facts = []
+    rows.each { GenericValue lp ->
+        String productId = lp.getString('productId')
+        GenericValue product = EntityQuery.use(delegator).from('Product').where('productId', productId).queryOne()
+        Long quota = lp.getLong('stockQuota')
+        long sold = lp.getLong('stockSold') ?: 0L
+        facts.add([
+                productId     : productId,
+                productName   : product?.getString('productName') ?: productId,
+                categoryId    : product?.getString('primaryProductCategoryId'),
+                displaySeq    : lp.getInteger('displaySeq'),
+                livePrice     : lp.getBigDecimal('livePrice'),
+                originalPrice : defaultPriceOf(productId),
+                currencyUomId : lp.getString('currencyUomId') ?: 'CNY',
+                stockQuota    : quota,
+                stockSold     : sold,
+                stockRemaining: quota != null ? Math.max(0L, quota - sold) : null,
+                lpStatusId    : lp.getString('lpStatusId')
+        ])
+    }
+    return facts
+}
+
+private List<Map> buildLiveCueFacts(String liveSessionId) {
+    List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiLiveScript')
+            .where('liveSessionId', liveSessionId).orderBy('cueSeq').queryList()
+    return rows.collect { GenericValue c ->
+        [
+                scriptCueId : c.getString('scriptCueId'),
+                cueSeq      : c.getInteger('cueSeq'),
+                cueType     : c.getString('cueType'),
+                productId   : c.getString('productId'),
+                productPromoId: c.getString('productPromoId'),
+                cueText     : c.getString('cueText'),
+                actionPayload: c.getString('actionPayload'),
+                cueStatusId : c.getString('cueStatusId')
+        ]
+    }
+}
+
+private List<Map> extractCouponHints(List<Map> cues) {
+    List<Map> coupons = []
+    cues.each { Map cue ->
+        if (cue.cueType != 'COUPON') return
+        Map parsed = parseCouponPayload(cue.actionPayload?.toString(), cue.cueText?.toString())
+        if (parsed != null) coupons.add(parsed)
+    }
+    return coupons
+}
+
+private Map parseCouponPayload(String actionPayload, String cueText) {
+    if (actionPayload) {
+        try {
+            Object parsed = new JsonSlurper().parseText(actionPayload)
+            if (parsed instanceof Map) return (Map) parsed
+        } catch (Exception ignored) {
+            // 非 JSON：退回口播文案
+        }
+    }
+    return cueText ? [text: cueText] : null
+}
+
+private String buildProductCueText(Map fact) {
+    String priceText = fact.livePrice != null ? "直播价 ${formatLivePrice(fact.livePrice)} 元" : "直播价请查看小黄车"
+    String originalText = fact.originalPrice != null ? "，原价 ${formatLivePrice(fact.originalPrice)} 元" : ''
+    String stockText = fact.stockRemaining != null ? "，本场剩余 ${fact.stockRemaining} 件" : ''
+    return "接下来为大家介绍 ${fact.productName}（${fact.productId}）：${priceText}${originalText}${stockText}，点击小黄车即可下单。"
+}
+
+/** 敏感词/极限词替换为等长星号；返回 [text, filtered] */
+private Map filterLiveModeration(String text, String moderationWords) {
+    String safe = text
+    boolean filtered = false
+    parseModerationWords(moderationWords).each { String w ->
+        if (w && safe.contains(w)) {
+            safe = safe.replace(w, '*' * w.length())
+            filtered = true
+        }
+    }
+    return [text: safe, filtered: filtered]
+}
+
+private List<String> parseModerationWords(String words) {
+    if (!words?.trim()) return []
+    return words.replaceAll('[\\[\\]"]', ' ').split(/[,，\n\r]+/).collect { it.trim() }.findAll { it }.unique()
+}
+
+private String formatLivePrice(Object price) {
+    if (price == null) return ''
+    return new BigDecimal(price.toString()).setScale(2, RoundingMode.HALF_UP).toPlainString()
+}
+
+/** 本地确定性应答（MCP 未配置/失败兜底）：只使用本场事实，不编造价格库存 */
+private Map localLiveGuideReply(String question, List<Map> products, List<Map> coupons) {
+    String q = question.trim()
+    String ql = q.toLowerCase()
+    Map mentioned = detectLiveProduct(question, products)
+    String mentionedId = mentioned?.productId?.toString()
+
+    if (q =~ /(?i)^(你好|您好|hi|hello|在吗|在么|主播好)/) {
+        return [text: "您好，我是 CarpAI 虚拟主播小C，可以问我本场商品的价格、库存、起订量、发货时效或直播间优惠券～", productId: null]
+    }
+    if (q =~ /(优惠券|券|满减|优惠|折扣|福利)/) {
+        if (!coupons.isEmpty()) {
+            List<String> lines = coupons.collect { Map c ->
+                if (c.text) return c.text.toString()
+                if (c.couponCode && c.thresholdAmount && c.discountAmount) {
+                    return "本场可领 ${c.couponCode} 满 ${c.thresholdAmount} 减 ${c.discountAmount} 券，限本场使用，在屏幕券包点击领取，下单自动抵扣"
+                }
+                if (c.couponCode) return "本场优惠券 ${c.couponCode} 已在屏幕券包开放领取"
+                return "本场有直播间专属优惠券，可点击屏幕券包领取"
+            }
+            return [text: lines.join('；') + '。', productId: mentionedId]
+        }
+        return [text: "本场优惠券以屏幕下方券包展示为准，领取后下单自动抵扣；也可以告诉我您关注的商品，我帮您确认当前活动。", productId: mentionedId]
+    }
+    if (q =~ /(多少钱|价格|价钱|怎么卖|报价|价)/) {
+        if (mentioned != null) {
+            return [text: "${mentioned.productId} 当前直播间专享价为 ${formatLivePrice(mentioned.livePrice)} 元，具体成交价以下单结算页与阶梯报价为准；需要批量锁价可在商品页提交询价或联系客服。", productId: mentionedId]
+        }
+        if (!products.isEmpty()) {
+            List<String> lines = products.take(3).collect { productFactLine(it) }
+            return [text: "本场主推商品价格：${lines.join('；')}。点击小黄车对应链接可查看规格与最新价格。", productId: null]
+        }
+    }
+    if (q =~ /(库存|现货|有货|发货|多久到|物流|出库)/) {
+        if (mentioned != null) {
+            String stockText = mentioned.stockRemaining == null ? '库存以小黄车与客服确认为准' : "直播间配额剩余约 ${mentioned.stockRemaining}（具体单位以商品规格为准）"
+            return [text: "${mentioned.productId} ${stockText}；常规规格现货订单一般在确认后 48 小时内安排出库，定制/批量订单的物流时效以工单与客服确认为准。", productId: mentionedId]
+        }
+        return [text: "本场挂车商品在直播间配额内均有现货或可排产，常规规格现货订单一般在确认后 48 小时内安排出库；具体库存与物流时效请告知商品编号（如 CTN-001），我为您核对，批量订单支持锁价与排期。", productId: null]
+    }
+    if (q =~ /(?i)(起订|最小起订|moq|多少个起|起批量|批量)/) {
+        if (mentioned != null && 'CTN-001'.equals(mentionedId)) {
+            return [text: "CTN-001 单个即可下单，批量 1000 个起可享直播间专享价；定制楞型、印刷与更大批量可在下单备注或联系客服获取阶梯报价。", productId: mentionedId]
+        }
+        if (mentioned != null) {
+            return [text: "${mentioned.productId} 的起订量与阶梯价按规格不同，小黄车可直接下单标准规格；工业批量与定制参数请在商品页提交询价，客服会给出 MOQ 与交期。", productId: mentionedId]
+        }
+        return [text: "标准挂车商品支持单件/小批量直接下单，工业品批量采购与定制规格（楞型、厚度、米数等）支持阶梯报价，请告诉我具体商品编号与采购数量。", productId: null]
+    }
+    if (mentioned != null) {
+        return [text: "${productFactLine(mentioned)}。您可以继续问我它的价格、库存、起订量或发货时效，也可以点开小黄车查看详情。", productId: mentionedId]
+    }
+    return [text: "收到您的问题，小C已记录～ 我可以解答本场商品（如 CTN-001 纸箱、STL-001 钢板、CBL-001 电缆）的价格、库存、起订量、发货时效和直播间优惠券；涉及定制参数、售后与工单，客服会在直播结束后跟进。", productId: null]
+}
+
+private String productFactLine(Map p) {
+    String price = p.livePrice != null ? "直播间价 ${formatLivePrice(p.livePrice)} 元" : "直播间专享价请查看小黄车"
+    String stockText = p.stockRemaining == null ? "库存请咨询客服" : "直播间配额剩余约 ${p.stockRemaining} 件/米/公斤（以规格单位为准）"
+    return "${p.productId} ${price}，${stockText}"
+}
+
+private Map detectLiveProduct(String question, List<Map> products) {
+    String ql = question.toLowerCase()
+    for (Map p : products) {
+        String pid = p.productId?.toString()
+        if (pid && ql.contains(pid.toLowerCase())) return p
+    }
+    Map<String, List<String>> categoryKeywords = [
+            'CTN-001': ['纸箱', '瓦楞', '包装箱', '纸盒', 'ctn'],
+            'STL-001': ['钢板', '钢材', '热轧', '钢卷', 'stl'],
+            'CBL-001': ['电缆', '线缆', '电线', '铜芯', 'cbl']
+    ]
+    for (Map p : products) {
+        String pid = p.productId?.toString()
+        List<String> kws = categoryKeywords[pid] ?: []
+        if (kws.any { ql.contains(it) }) return p
+        String name = p.productName?.toString()
+        if (name && ql.contains(name.toLowerCase())) return p
+    }
+    return null
+}
+
+/** MCP Streamable HTTP 调用：initialize → notifications/initialized → tools/call */
+private Map mcpLiveGuideCall(String endpoint, String apiKey, String toolName, long timeoutMs,
+                             String liveSessionId, String question, Map context) {
+    def slurper = new JsonSlurper()
+    String initBody = JsonOutput.toJson([
+            jsonrpc: '2.0', id: 1, method: 'initialize',
+            params : [protocolVersion: '2025-03-26', capabilities: [:],
+                      clientInfo     : [name: 'sofbiz-ofbiz-live', version: '0.1.0']]
+    ])
+    Map initResp = mcpPostJson(endpoint, apiKey, null, timeoutMs, initBody, slurper)
+    String mcpSessionId = initResp.sessionId?.toString()
+    try {
+        mcpPostJson(endpoint, apiKey, mcpSessionId, timeoutMs,
+                JsonOutput.toJson([jsonrpc: '2.0', method: 'notifications/initialized', params: [:]]), slurper)
+    } catch (Exception ignored) {
+        // 无握手能力的轻量 JSON-RPC 端点允许跳过 initialized 通知
+    }
+    String callBody = JsonOutput.toJson([
+            jsonrpc: '2.0', id: 2, method: 'tools/call',
+            params : [name: toolName, arguments: [sessionId: liveSessionId, question: question, context: context]]
+    ])
+    Map callResp = mcpPostJson(endpoint, apiKey, mcpSessionId, timeoutMs, callBody, slurper)
+    Map rpc = callResp.rpc as Map
+    if (rpc == null) throw new IllegalStateException('MCP 响应为空')
+    if (rpc.error != null) throw new IllegalStateException("MCP JSON-RPC 错误 ${rpc.error.code}: ${rpc.error.message}")
+    Map result = rpc.result instanceof Map ? (Map) rpc.result : null
+    if (result == null) throw new IllegalStateException('MCP tools/call 无 result')
+    String text = null
+    if (result.content instanceof Collection) {
+        for (Object c : (Collection) result.content) {
+            if (c instanceof Map && 'text'.equals(((Map) c).get('type')) && ((Map) c).get('text')) {
+                text = ((Map) c).get('text').toString()
+                break
+            }
+        }
+    }
+    if (!text && result.text) text = result.text.toString()
+    return [text: text, productId: result.productId]
+}
+
+private Map mcpPostJson(String endpoint, String apiKey, String mcpSessionId, long timeoutMs, String body, def slurper) {
+    HttpURLConnection conn = null
+    try {
+        conn = (HttpURLConnection) new URL(endpoint).openConnection()
+        int timeout = (int) Math.min(timeoutMs > 0 ? timeoutMs : 5000L, 15000L)
+        conn.connectTimeout = timeout
+        conn.readTimeout = timeout
+        conn.requestMethod = 'POST'
+        conn.doOutput = true
+        conn.setRequestProperty('Content-Type', 'application/json')
+        conn.setRequestProperty('Accept', 'application/json, text/event-stream')
+        conn.setRequestProperty('User-Agent', 'SOFBiz-CarpAI-Bridge/1.0')
+        if (apiKey) conn.setRequestProperty('Authorization', "Bearer ${apiKey}")
+        if (mcpSessionId) conn.setRequestProperty('mcp-session-id', mcpSessionId)
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8)
+        conn.setFixedLengthStreamingMode(bytes.length)
+        conn.outputStream.withStream { it.write(bytes) }
+        int status = conn.responseCode
+        String respSessionId = conn.getHeaderField('mcp-session-id')
+        if (status < 200 || status >= 300) {
+            String err = conn.errorStream?.getText('UTF-8') ?: ''
+            throw new IllegalStateException("MCP HTTP ${status}: ${err.take(200)}")
+        }
+        if (status == 202 || status == 204) return [rpc: null, sessionId: respSessionId]
+        String contentType = conn.contentType ?: ''
+        String raw = conn.inputStream.getText('UTF-8')
+        Map rpc = null
+        if (contentType.contains('text/event-stream')) {
+            List<String> dataLines = raw.readLines().findAll { it.startsWith('data:') }.collect { it.substring(5).trim() }.findAll { it }
+            for (String chunk : dataLines) {
+                try {
+                    Map parsed = (Map) slurper.parseText(chunk)
+                    if (parsed.id != null) { rpc = parsed; break }
+                    if (rpc == null) rpc = parsed
+                } catch (Exception ignored) { }
+            }
+        } else if (raw?.trim()) {
+            rpc = (Map) slurper.parseText(raw)
+        }
+        return [rpc: rpc, sessionId: respSessionId]
+    } finally {
+        if (conn != null) {
+            try { conn.disconnect() } catch (Exception ignored) { }
+        }
     }
 }
 
@@ -994,6 +2260,217 @@ private Map checkStoreWritePermission(String storeId) {
     return fail(403, 40301, "无权操作该店铺直播间: ${storeId}")
 }
 
+/**
+ * 观众弹幕限流（T11 / O-2 / P2-3）：
+ * 1) 优先使用 Redis 共享固定窗口（carpai.live.ratelimit.redis-uri，Lua INCR+EXPIRE 原子计数），多实例一致；
+ * 2) Redis 未配置或不可用时回退进程内滑动窗口（UtilCache，单实例）；
+ * 维度：guest/party/clientIp 级 5 条/10 秒；场次级 100 条/10 秒；clientIp 级 20 条/10 秒（防 guestToken 轮换绕过）。
+ * 超限返回 429/42901。
+ */
+private Map checkMessageRateLimit(String liveSessionId, String actorKey, String clientIp) {
+    Map redisResult = checkRedisMessageRateLimit(liveSessionId, actorKey, clientIp)
+    if (redisResult != null) return redisResult.denied as Map
+    try {
+        def cache = UtilCache.getOrCreateUtilCache('carpai.live.msg.rate', 5000, 5000, 0L, false)
+        long now = System.currentTimeMillis()
+        synchronized (cache) {
+            String actorSlot = "A:${liveSessionId}:${actorKey}"
+            String sessionSlot = "S:${liveSessionId}"
+            String ipSlot = clientIp ? "I:${liveSessionId}:${clientIp}" : null
+            List<Long> actorHits = recentRateHits(cache, actorSlot, now, 10000L)
+            if (actorHits.size() >= 5) {
+                return fail(429, 42901, "消息发送过于频繁，请稍后再试（每 10 秒最多 5 条）")
+            }
+            List<Long> sessionHits = recentRateHits(cache, sessionSlot, now, 10000L)
+            if (sessionHits.size() >= 100) {
+                return fail(429, 42901, "当前直播间弹幕过于频繁，请稍后再试")
+            }
+            List<Long> ipHits = null
+            if (ipSlot) {
+                ipHits = recentRateHits(cache, ipSlot, now, 10000L)
+                if (ipHits.size() >= 20) {
+                    return fail(429, 42901, "当前网络发送弹幕过于频繁，请稍后再试")
+                }
+            }
+            actorHits.add(now)
+            sessionHits.add(now)
+            cache.put(actorSlot, actorHits, 10000L)
+            cache.put(sessionSlot, sessionHits, 10000L)
+            if (ipSlot) {
+                ipHits.add(now)
+                cache.put(ipSlot, ipHits, 10000L)
+            }
+        }
+        return null
+    } catch (Exception e) {
+        Debug.logWarning(e, 'CarpaiLiveServices')
+        return null // 限流组件异常不阻断正常弹幕
+    }
+}
+
+/** Redis 限流：返回 [denied: map|null]；未配置或连接异常返回 null（调用方回退进程内限流） */
+private Map checkRedisMessageRateLimit(String liveSessionId, String actorKey, String clientIp) {
+    List<Map> buckets = [
+            [key: "carpai:live:rl:${liveSessionId}:actor:${shortHash(actorKey)}".toString(), limit: 5, msg: '消息发送过于频繁，请稍后再试（每 10 秒最多 5 条）'],
+            [key: "carpai:live:rl:${liveSessionId}:session".toString(), limit: 100, msg: '当前直播间弹幕过于频繁，请稍后再试'],
+    ]
+    if (clientIp) {
+        buckets.add([key: "carpai:live:rl:${liveSessionId}:ip:${shortHash(clientIp)}".toString(), limit: 20, msg: '当前网络发送弹幕过于频繁，请稍后再试'])
+    }
+    return checkRedisRateLimitBuckets(buckets)
+}
+
+/** Redis 固定窗口计数（Lua INCR+EXPIRE 原子）；返回 [denied: map|null]；未配置/异常返回 null */
+private Map checkRedisRateLimitBuckets(List<Map> buckets) {
+    String redisUri = liveReadConfig('carpai.live.ratelimit.redis-uri', '')
+    if (!redisUri || !redisUri.startsWith('redis://')) return null
+    Socket socket = null
+    try {
+        URI uri = new URI(redisUri)
+        String host = uri.host ?: '127.0.0.1'
+        int port = uri.port > 0 ? uri.port : 6379
+        socket = new Socket()
+        socket.connect(new InetSocketAddress(host, port), 500)
+        socket.setSoTimeout(1000)
+        BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+        Writer writer = new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)
+        String userInfo = uri.userInfo
+        if (userInfo) {
+            String pass = userInfo.contains(':') ? userInfo.substring(userInfo.indexOf(':') + 1) : userInfo
+            if (pass) redisCommand(writer, reader, ['AUTH', pass])
+        }
+        String lua = "local c = redis.call('INCR', KEYS[1]); if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return c"
+        for (Map bucket : buckets) {
+            String reply = redisCommand(writer, reader, ['EVAL', lua, '1', bucket.key.toString(), '10'])
+            long count = Long.parseLong(reply)
+            if (count > (bucket.limit as long)) {
+                return [denied: fail(429, 42901, bucket.msg.toString())]
+            }
+        }
+        return [denied: null]
+    } catch (Exception e) {
+        Debug.logWarning("Redis 限流不可用，回退进程内限流: ${e.message}", 'CarpaiLiveServices')
+        return null
+    } finally {
+        if (socket != null) {
+            try { socket.close() } catch (Exception ignored) {}
+        }
+    }
+}
+
+/** 公开写接口通用限流（P2-2：click / validate），Redis 优先 + 进程内回退；返回 null 表示放行 */
+private Map checkPublicWriteRateLimit(String action, String bucketKey, int limit, String message) {
+    List<Map> buckets = [[key: "carpai:live:rl:${action}:${shortHash(bucketKey)}".toString(), limit: limit, msg: message]]
+    Map redisResult = checkRedisRateLimitBuckets(buckets)
+    if (redisResult != null) return redisResult.denied as Map
+    try {
+        def cache = UtilCache.getOrCreateUtilCache('carpai.live.pub.rate', 5000, 5000, 0L, false)
+        long now = System.currentTimeMillis()
+        synchronized (cache) {
+            String slot = "${action}:${bucketKey}"
+            List<Long> hits = recentRateHits(cache, slot, now, 10000L)
+            if (hits.size() >= limit) return fail(429, 42901, message)
+            hits.add(now)
+            cache.put(slot, hits, 10000L)
+        }
+        return null
+    } catch (Exception e) {
+        Debug.logWarning(e, 'CarpaiLiveServices')
+        return null
+    }
+}
+
+private String shortHash(String text) {
+    byte[] digest = MessageDigest.getInstance('SHA-256').digest((text ?: '').getBytes(StandardCharsets.UTF_8))
+    StringBuilder sb = new StringBuilder()
+    for (int i = 0; i < 8; i++) sb.append(String.format('%02x', digest[i]))
+    return sb.toString()
+}
+
+/** 极简 RESP 客户端（仅用于 Redis 限流：AUTH / EVAL，返回简单字符串或整数） */
+private String redisCommand(Writer writer, BufferedReader reader, List<String> args) {
+    StringBuilder sb = new StringBuilder()
+    sb.append("*${args.size()}\r\n")
+    args.each { String a ->
+        String s = a ?: ''
+        sb.append("\$${s.getBytes(StandardCharsets.UTF_8).length}\r\n").append(s).append("\r\n")
+    }
+    writer.write(sb.toString())
+    writer.flush()
+    String line = reader.readLine()
+    if (line == null) throw new IOException('Redis EOF')
+    char type = line.charAt(0)
+    String rest = line.substring(1)
+    if (type == (char) '-') throw new IOException("Redis error: ${rest}")
+    if (type == (char) '+') return rest
+    if (type == (char) ':') return rest
+    if (type == (char) '$') {
+        int len = Integer.parseInt(rest.trim())
+        if (len < 0) return null
+        char[] buf = new char[len]
+        int off = 0
+        while (off < len) {
+            int n = reader.read(buf, off, len - off)
+            if (n < 0) throw new IOException('Redis bulk EOF')
+            off += n
+        }
+        reader.readLine()
+        return new String(buf)
+    }
+    return rest
+}
+
+/** O-1：/state 聚合状态短 TTL 缓存（1s），写操作显式失效 */
+private def liveStateCache() {
+    return UtilCache.getOrCreateUtilCache('carpai.live.state', 2000, 2000, 1000L, false)
+}
+
+private void invalidateLiveStateCache(String liveSessionId) {
+    try {
+        if (!liveSessionId) return
+        def cache = liveStateCache()
+        // 注意：UtilCache 以 String 为键，必须显式 toString()，避免 Groovy GString 键不匹配
+        cache.remove(liveSessionId.toString() + ':M')
+        cache.remove(liveSessionId.toString() + ':P')
+    } catch (Exception ignored) {
+        // 缓存失效失败不影响主流程
+    }
+}
+
+private void invalidateAllLiveStateCache() {
+    try {
+        liveStateCache().clear()
+    } catch (Exception ignored) {
+    }
+}
+
+/** 读取窗口内的命中时间戳（不写缓存），由调用方在通过后统一记录 */
+private List<Long> recentRateHits(def cache, String slot, long now, long windowMs) {
+    List<Long> recent = new ArrayList<Long>()
+    Object cached = cache.get(slot)
+    if (cached instanceof Collection) {
+        for (Object h : (Collection) cached) {
+            if (h != null && now - ((Number) h).longValue() < windowMs) {
+                recent.add(((Number) h).longValue())
+            }
+        }
+    }
+    return recent
+}
+
+/** 敏感词/极限词检测：词表取房间绑定机器人配置的 moderationWords（逗号/换行/JSON 数组分隔） */
+private boolean hitsModerationWords(GenericValue room, String content) {
+    if (room == null || !content) return false
+    String robotConfigId = room.getString('robotConfigId')
+    if (!robotConfigId) return false
+    GenericValue config = EntityQuery.use(delegator).from('CarpaiLiveRobotConfig')
+            .where('robotConfigId', robotConfigId).queryOne()
+    String words = config?.getString('moderationWords')
+    if (!words?.trim()) return false
+    List<String> tokens = words.replaceAll('[\\[\\]"]', ' ').split(/[,，\n\r]+/).collect { it.trim() }.findAll { it }
+    return tokens.any { content.contains(it) }
+}
+
 /** 仅复制调用方显式传入的允许字段（区分“未传”和“传空”，支持清空） */
 private void copyIfPresent(GenericValue target, Map source, List<String> allowed) {
     allowed.each { key ->
@@ -1040,7 +2517,8 @@ private boolean isUniqueViolation(Throwable throwable, String indexName) {
     while (cursor != null) {
         if (cursor instanceof java.sql.SQLException) {
             String state = ((java.sql.SQLException) cursor).getSQLState()
-            if (state != null && state.startsWith('23')) return true
+            // P2-21：仅唯一约束冲突（PostgreSQL 23505）视为重复，避免误纳 NOT NULL/FK/CHECK 等 23xxx
+            if (state != null && state == '23505') return true
             int code = ((java.sql.SQLException) cursor).getErrorCode()
             if (code == 1062 || code == 23505 || code == 30000) return true
         }
@@ -1077,7 +2555,11 @@ private Map roomMap(GenericValue r) {
             robotConfigId     : r.getString('robotConfigId'),
             coverUrl          : r.getString('coverUrl'),
             intro             : r.getString('intro'),
-            statusId          : r.getString('statusId'),
+            moderationMode       : r.getString('moderationMode') ?: 'AUTO_VISIBLE',
+            categoryRiskLevel    : r.getString('categoryRiskLevel') ?: 'NORMAL',
+            qualificationStatusId: r.getString('qualificationStatusId') ?: 'QUAL_PENDING',
+            qualificationRef     : r.getString('qualificationRef'),
+            statusId             : r.getString('statusId'),
             scheduledStartDate: ts(r.getTimestamp('scheduledStartDate')),
             actualStartDate   : ts(r.getTimestamp('actualStartDate')),
             actualEndDate     : ts(r.getTimestamp('actualEndDate')),
@@ -1155,6 +2637,8 @@ private Map messageMap(GenericValue m) {
             productId    : m.getString('productId'),
             auditStatusId: m.getString('auditStatusId'),
             filteredFlag : m.getString('filteredFlag'),
+            auditedByUserLogin: m.getString('auditedByUserLogin'),
+            auditedDate  : ts(m.getTimestamp('auditedDate')),
             createdDate  : ts(m.getTimestamp('createdDate')),
     ]
 }
@@ -1195,5 +2679,19 @@ private Map robotConfigMap(GenericValue c) {
             aiLabelText   : c.getString('aiLabelText'),
             enabled       : c.getString('enabled'),
             createdDate   : ts(c.getTimestamp('createdDate')),
+    ]
+}
+
+/** 观众可见的机器人配置子集（不含提示词/MCP 地址/过滤词表等内部字段） */
+private Map publicRobotConfigMap(GenericValue c) {
+    if (c == null) return null
+    return [
+            robotConfigId: c.getString('robotConfigId'),
+            configName   : c.getString('configName'),
+            voiceId      : c.getString('voiceId'),
+            avatarUrl    : c.getString('avatarUrl'),
+            localeId     : c.getString('localeId'),
+            aiLabelText  : c.getString('aiLabelText'),
+            enabled      : c.getString('enabled'),
     ]
 }

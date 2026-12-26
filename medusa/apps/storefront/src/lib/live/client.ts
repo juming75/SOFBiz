@@ -1,8 +1,8 @@
 /**
  * LIVE 频道服务端数据访问层。
  * 仅可在 Server Component / Server Action / Route Handler 中 import。
- * mock 模式（默认，OFBIZ_LIVE_MOCK!="false"）返回本地夹具；
- * 真实模式通过服务端 fetch 访问 OFBiz /rest/carpai/live/*，并解包统一信封。
+ * 真实模式（默认，OFBIZ_LIVE_MOCK 未显式为 true）通过服务端 fetch 访问 OFBiz /rest/carpai/live/*，并解包统一信封；
+ * mock 模式（显式 OFBIZ_LIVE_MOCK=true）返回本地夹具。
  */
 import "server-only"
 
@@ -91,10 +91,32 @@ export async function getLiveSessionState(sessionId: string): Promise<LiveSessio
   return liveFetch<LiveSessionState>(`/live/sessions/${encodeURIComponent(sessionId)}/state`)
 }
 
+/**
+ * 消息列表（SSE 断线重连补拉专用，不依赖 /state 的消息窗口上限）。
+ * OFBiz 侧 limit 上限 500，默认仅返回 MSG_VISIBLE。
+ */
+export async function listLiveMessages(
+  sessionId: string,
+  params: { limit?: number; auditStatusId?: string } = {}
+): Promise<{ items: LiveMessage[]; count: number; total?: number }> {
+  if (LIVE_MOCK_MODE) {
+    const state = mockGetState(sessionId)
+    const items = (state.messages ?? []).slice(-(params.limit ?? 500))
+    return { items, count: items.length, total: state.messages?.length ?? items.length }
+  }
+  const search = new URLSearchParams()
+  search.set("limit", String(params.limit ?? 500))
+  if (params.auditStatusId) search.set("auditStatusId", params.auditStatusId)
+  return liveFetch<{ items: LiveMessage[]; count: number; total?: number }>(
+    `/live/sessions/${encodeURIComponent(sessionId)}/messages?${search.toString()}`
+  )
+}
+
 export interface PostLiveMessageInput {
   liveSessionId: string
   content: string
   guestToken?: string | null
+  clientIp?: string | null
   roleTypeId?: string
   productId?: string | null
   auditStatusId?: string
@@ -119,6 +141,7 @@ export async function postLiveMessage(input: PostLiveMessageInput): Promise<Live
       body: JSON.stringify({
         content: input.content,
         guestToken: input.guestToken ?? undefined,
+        clientIp: input.clientIp ?? undefined,
         roleTypeId: input.roleTypeId ?? "VIEWER",
         productId: input.productId ?? undefined,
         auditStatusId: input.auditStatusId ?? undefined,
@@ -128,11 +151,11 @@ export async function postLiveMessage(input: PostLiveMessageInput): Promise<Live
   )
 }
 
-export async function recordProductClick(liveProductId: string): Promise<number> {
+export async function recordProductClick(liveProductId: string, clientIp?: string | null): Promise<number> {
   if (LIVE_MOCK_MODE) return mockClickProduct(liveProductId)
   const data = await liveFetch<{ clickCount: number }>(
     `/live/products/${encodeURIComponent(liveProductId)}/click`,
-    { method: "POST", body: "{}" }
+    { method: "POST", body: JSON.stringify({ clientIp: clientIp ?? undefined }) }
   )
   return data?.clickCount ?? 0
 }

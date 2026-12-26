@@ -1,0 +1,260 @@
+# M4 平台集成冒烟（TR-7.1 ~ TR-7.4）
+#
+# 两个 job：
+#   1. static-contract：Python 四方契约检查 + 两个 smoke 脚本 node --check
+#      + Medusa backend tsc --noEmit + ERP 集成 jest 单测。任何 PR/手动触发都运行。
+#   2. platform-m4-smoke（可选、重）：在一次性 runner 上拉起 PG17/Redis8/JDK25/Node22，
+#      启动 OFBiz 与 Medusa，解析 publishable key，以 SMOKE_ALLOW_WRITES=1 运行
+#      plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs（真实写入仅限一次性容器）。
+#
+# 触发策略：
+#   - pull_request（仅 M4 相关路径）：始终跑 static-contract；smoke job 默认跳过，
+#     需在仓库 Settings → Variables 配置 vars.PLATFORM_M4_SMOKE_ENABLED=true 才运行。
+#   - workflow_dispatch：默认运行 smoke，可用 run_smoke=false 只跑静态 job。
+#
+# 凭据：
+#   - 不在 YAML 中硬编码任何真实凭据。下列默认值全部是 GitHub 托管 runner 内
+#     一次性 PG/OFBiz/Medusa 容器的临时引导值（与 live-api-smoke.yml 同口径）；
+#     可通过同名 Actions secrets（M4_MEDUSA_ADMIN_* / M4_OFBIZ_REST_* /
+#     M4_OFBIZ_WEBHOOK_SECRET）覆盖为外部联调环境。
+#   - PUBLISHABLE_API_KEY 无法在 YAML 预知：Medusa 启动后用 Admin 登录调用
+#     GET/POST /admin/api-keys 解析并写入 $GITHUB_ENV（脚本本身只从环境变量读取）。
+#
+# 注意：本文件随 M4 冒烟脚本一起提交，编排复刻自已验证的 live-api-smoke.yml，
+# 但新增的 smoke job 尚未在 GitHub runner 上实际执行过（仅本地 node --check 与
+# YAML 解析校验）；首次手动触发后可能需要按 runner 实际情况微调等待时长。
+name: Platform M4 Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_smoke:
+        description: "Run full write-enabled platform-m4 smoke (provisions OFBiz + Medusa)"
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - 'plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs'
+      - 'plugins/carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiAfterSaleServices.groovy'
+      - 'plugins/carpai-erp-bridge/api/carpai.rest.xml'
+      - 'medusa/apps/backend/src/modules/erp-integration/**'
+      - 'medusa/apps/backend/src/lib/erp-*.ts'
+      - 'medusa/apps/backend/src/jobs/erp-integration-retry.ts'
+      - 'medusa/apps/backend/src/subscribers/ofbiz-order-sync.ts'
+      - 'medusa/apps/backend/src/api/admin/erp/**'
+      - 'medusa/apps/backend/src/admin/routes/erp/**'
+      - 'medusa/apps/backend/src/admin/components/erp/**'
+      - 'medusa/apps/backend/src/api/store/erp/**'
+      - 'medusa/apps/backend/src/api/hooks/ofbiz/**'
+      - 'plugins/carpai-erp-bridge/servicedef/aftersale-services.xml'
+      - 'plugins/carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiBridgeServices.groovy'
+      - 'contracts/openapi/sof-erp-commerce.yaml'
+      - 'contracts/errors/error-codes.md'
+      - '.github/workflows/platform-m4-smoke.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # ─────────────────────────── 静态契约 / 类型 / 单测 ───────────────────────────
+  static-contract:
+    name: Static contract, tsc, jest and node --check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+
+      - name: OFBiz 四方契约一致性检查
+        run: python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py
+
+      - name: Smoke scripts syntax check (node --check)
+        run: |
+          node --check plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs
+          node --check plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs
+
+      - name: Install Medusa workspace dependencies
+        working-directory: medusa
+        run: npm ci
+
+      - name: Backend TypeScript check
+        working-directory: medusa/apps/backend
+        run: npx tsc --noEmit
+
+      - name: ERP integration unit tests (jest)
+        working-directory: medusa/apps/backend
+        run: npm run test:unit -- src/lib/__tests__/erp-integration.unit.spec.ts
+
+  # ───────────────────────── 可选：完整写入型端到端冒烟 ─────────────────────────
+  platform-m4-smoke:
+    name: Platform M4 end-to-end smoke (write-enabled)
+    needs: static-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # PR 上默认不拉起整套服务（需 vars.PLATFORM_M4_SMOKE_ENABLED=true 显式开启）；
+    # workflow_dispatch 默认运行，除非手动取消 run_smoke。
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_smoke == true) ||
+      (github.event_name == 'pull_request' && vars.PLATFORM_M4_SMOKE_ENABLED == 'true')
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ofbiz
+          POSTGRES_PASSWORD: ofbiz
+          POSTGRES_DB: ofbiz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ofbiz -d ofbiz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      PGPASSWORD: ofbiz
+      # ── 服务编排引导（runner 一次性容器的临时值，非真实凭据） ──
+      DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-m4-smoke-jwt
+      COOKIE_SECRET: ci-m4-smoke-cookie
+      OFBIZ_REST_URL: http://127.0.0.1:8089/rest
+      OFBIZ_LIVE_MOCK: 'false'
+      # ── 冒烟脚本读取的地址/凭据：优先 secrets，缺省为一次性 CI 引导值 ──
+      MEDUSA_BASE_URL: http://127.0.0.1:9000
+      OFBIZ_BASE_URL: http://127.0.0.1:8089
+      # 默认值与 live-api-smoke.yml 的一次性 CI 引导值保持一致（非真实凭据）。
+      MEDUSA_ADMIN_EMAIL: ${{ secrets.M4_MEDUSA_ADMIN_EMAIL || 'admin@sofbiz.local' }}
+      MEDUSA_ADMIN_PASSWORD: ${{ secrets.M4_MEDUSA_ADMIN_PASSWORD || 'sofbiz-dev-123' }}
+      OFBIZ_REST_USER: ${{ secrets.M4_OFBIZ_REST_USER || 'admin' }}
+      OFBIZ_REST_PASSWORD: ${{ secrets.M4_OFBIZ_REST_PASSWORD || 'ofbiz' }}
+      # Medusa 进程与冒烟脚本必须是同一个值；固定 CI 临时值保证 Webhook 用例可执行，
+      # 也可用 secret 覆盖为外部环境的 OFBIZ_WEBHOOK_SECRET。
+      OFBIZ_WEBHOOK_SECRET: ${{ secrets.M4_OFBIZ_WEBHOOK_SECRET || 'ci-m4-webhook-secret-0123456789abcdef' }}
+      OFBIZ_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/ofbiz
+      MEDUSA_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
+      # 一次性 runner 内允许冒烟写入唯一合成数据（脚本仍只通过 HTTP API 操作）。
+      SMOKE_ALLOW_WRITES: '1'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: gradle
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+
+      - name: Create auxiliary PostgreSQL databases
+        run: |
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE ofbizolap OWNER ofbiz;"
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE ofbiztenant OWNER ofbiz;"
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE medusa_cn OWNER ofbiz;"
+
+      - name: Load OFBiz seed + ext data and admin user
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon "ofbiz --load-data readers=seed,seed-initial,ext" \
+            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+          ./gradlew --no-daemon loadAdminUserLogin -PuserLoginId="$OFBIZ_REST_USER" -Ppassword="$OFBIZ_REST_PASSWORD"
+
+      - name: Start OFBiz
+        run: |
+          nohup ./gradlew --no-daemon ofbiz \
+            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp > "$RUNNER_TEMP/ofbiz-run.log" 2>&1 &
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8089/accounting || true)
+            if [ "$code" = "302" ] || [ "$code" = "200" ] || [ "$code" = "401" ] || [ "$code" = "403" ]; then
+              echo "OFBiz is up (HTTP $code)"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "OFBiz did not start in time"; tail -n 80 "$RUNNER_TEMP/ofbiz-run.log"; exit 1
+
+      - name: Install and prepare Medusa backend
+        working-directory: medusa
+        run: |
+          npm ci
+          cd apps/backend
+          npx medusa db:migrate
+          npx medusa user -e "$MEDUSA_ADMIN_EMAIL" -p "$MEDUSA_ADMIN_PASSWORD"
+          npx medusa build
+
+      - name: Start Medusa backend
+        working-directory: medusa/apps/backend/.medusa/server
+        run: |
+          NODE_ENV=production nohup node ../../../../node_modules/@medusajs/cli/cli.js start > "$RUNNER_TEMP/medusa-backend.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -s http://127.0.0.1:9000/health | grep -q OK; then
+              echo "Medusa is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Medusa did not start in time"; tail -n 80 "$RUNNER_TEMP/medusa-backend.log"; exit 1
+
+      - name: Resolve publishable API key via Admin API
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsS -X POST "$MEDUSA_BASE_URL/auth/user/emailpass" \
+            -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$MEDUSA_ADMIN_EMAIL\",\"password\":\"$MEDUSA_ADMIN_PASSWORD\"}" \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.token)process.exit(1);process.stdout.write(j.token)})")
+          KEY=$(curl -fsS "$MEDUSA_BASE_URL/admin/api-keys?limit=100" -H "Authorization: Bearer $TOKEN" \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const k=(j.api_keys||[]).find(x=>x.type==='publishable'&&x.token);if(k)process.stdout.write(k.token)})")
+          if [ -z "${KEY:-}" ]; then
+            echo "No publishable key found, creating one via Admin API"
+            KEY=$(curl -fsS -X POST "$MEDUSA_BASE_URL/admin/api-keys" \
+              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              -d '{"title":"M4 CI Smoke Publishable Key","type":"publishable"}' \
+              | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.api_key||!j.api_key.token)process.exit(1);process.stdout.write(j.api_key.token)})")
+          fi
+          echo "::add-mask::$KEY"
+          echo "PUBLISHABLE_API_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "Publishable API key resolved (value masked)"
+
+      - name: Run M4 platform integration smoke
+        run: node plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs
+
+      - name: Dump service logs on failure
+        if: failure()
+        run: |
+          echo "===== OFBiz log ====="; tail -n 160 "$RUNNER_TEMP/ofbiz-run.log" || true
+          echo "===== Medusa log ====="; tail -n 160 "$RUNNER_TEMP/medusa-backend.log" || true

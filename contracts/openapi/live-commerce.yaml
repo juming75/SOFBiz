@@ -532,6 +532,15 @@ paths:
       tags: [live-products]
       operationId: carpaiLiveProductClick
       summary: 商品卡点击计数 +1
+      description: 公开写接口按「来源 IP + 商品」限流 30 次/10 秒（Redis 优先/进程内回退），超限 `429 / 42901`。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientIp: { type: string, description: 可选，观众来源 IP（由可信反代覆写 XFF/X-Real-IP 后传入） }
       responses:
         "200":
           description: 最新点击数
@@ -541,6 +550,95 @@ paths:
                 $ref: "#/components/schemas/ProductClickEnvelope"
         "404":
           $ref: "#/components/responses/LiveProductNotFound"
+        "429":
+          description: 点击过于频繁（42901）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              example:
+                code: 42901
+                message: "点击过于频繁，请稍后再试"
+                httpResponseStatus: 429
+                data: null
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 4.5 直播价与库存校验（T9） ─────────────────────────────────────────
+  /carpai/live/sessions/{liveSessionId}/validate:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    post:
+      tags: [live-products]
+      operationId: carpaiLiveValidateCheckout
+      summary: 加购/下单前校验直播价与库存配额
+      description: |
+        加购（Medusa `/store/live/cart/lines`）与下单归因（`carpaiLiveRecordOrderAttribution`）
+        共用同一校验口径：
+
+        1. **场次有效**：`statusId=LS_LIVE`，且当前时间处于直播价生效窗口
+           `actualStartDate..actualEndDate`（未关播时 end 为空，关播即失效）→ 否则 `422 / 42211`；
+        2. **小黄车在架**：商品必须在本场 `CarpaiLiveProduct` 且 `lpStatusId != LP_REMOVED` → 否则 `422 / 42212`；
+        3. **配额余量**：`stockQuota` 非空时要求 `quantity <= stockQuota - stockSold` → 否则 `422 / 42213`；
+        4. **价格依据（Q6）**：直播价直接取 `CarpaiLiveProduct.livePrice`（不新增 `CarpaiPriceTier` LIVE 维度）；
+           原价取 `ProductPrice(DEFAULT_PRICE, CNY)` 当前有效记录，响应返回 `livePrice/originalPrice/priceSource`
+           供前端与订单追溯，禁止虚构原价（挂车/改价时 `livePrice > originalPrice` 返回 `400 / 40002`）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCheckoutValidateRequest"
+            examples:
+              singleProduct:
+                $ref: "#/components/examples/CheckoutValidate"
+      responses:
+        "200":
+          description: 校验通过（返回直播价、原价依据与配额余量）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCheckoutValidateEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "429":
+          description: 校验请求过于频繁（42901，按来源 IP 60 次/10 秒；无 IP 时按场次；Redis 优先/进程内回退）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              example:
+                code: 42901
+                message: "校验请求过于频繁，请稍后再试"
+                httpResponseStatus: 429
+                data: null
+        "422":
+          description: 场次未直播（42211）/ 商品不在小黄车或已下架（42212）/ 配额不足（42213）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              examples:
+                sessionNotLive:
+                  value:
+                    code: 42211
+                    message: "直播场次未在直播中（当前 LS_ENDED），直播价已失效: LIVE-SES-9001"
+                    httpResponseStatus: 422
+                    data: null
+                productRemoved:
+                  value:
+                    code: 42212
+                    message: "小黄车商品已下架: CTN-001"
+                    httpResponseStatus: 422
+                    data: null
+                quotaExceeded:
+                  value:
+                    code: 42213
+                    message: "直播库存配额不足: CTN-001 剩余 880，请求 999"
+                    httpResponseStatus: 422
+                    data: null
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -552,11 +650,19 @@ paths:
       tags: [live-messages]
       operationId: carpaiLiveListMessages
       summary: 查询直播消息
+      description: |
+        默认只返回 `MSG_VISIBLE`（观众可见）；`auditStatusId=ALL / MSG_PENDING / MSG_BLOCKED`
+        属于运营审计视图，需要店铺写权限（否则 `403 / 40301`）。
       parameters:
+        - name: liveMessageId
+          in: query
+          required: false
+          description: 可选，按消息 ID 精确过滤（管理端多店隔离下资源归属校验使用）
+          schema: { type: string }
         - name: auditStatusId
           in: query
           required: false
-          description: 默认 MSG_VISIBLE；传 ALL 返回全部审核状态
+          description: 默认 MSG_VISIBLE；ALL 返回全部审核状态（需店铺写权限）
           schema: { type: string, default: MSG_VISIBLE }
         - name: limit
           in: query
@@ -572,6 +678,12 @@ paths:
                 $ref: "#/components/schemas/LiveMessageListEnvelope"
         "400":
           $ref: "#/components/responses/MissingParam"
+        "403":
+          description: 非店铺运营账号查询审核视图（40301）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -581,10 +693,17 @@ paths:
       summary: 发送消息（观众弹幕 / 机器人回复 / 系统事件共用）
       description: |
         - 观众端调用时 `roleTypeId` 默认 `VIEWER`；未登录时传 `guestToken` 做匿名归因，
-          服务端不写 partyId。
-        - 机器人编排层生成回复后，以 `roleTypeId=ROBOT`、`filteredFlag=Y` 调用本端点落库。
-        - 本服务不做内容生成；敏感词审核由编排层/审核后台负责，`auditStatusId`
-          可显式传 MSG_PENDING / MSG_BLOCKED。
+          服务端不写 partyId。观众匿名可发，但受服务端限流：guest/party/clientIp 级
+          5 条/10 秒、场次级 100 条/10 秒、独立 clientIp 级 20 条/10 秒（防 guestToken 轮换），
+          超限 `429 / 42901`；内容长度上限 500 字，超长 `400 / 40002`。
+          限流优先使用 Redis 共享计数（`CARPAI_LIVE_REDIS_URI`），未配置/不可用时回退进程内。
+        - 审核模式取房间 `moderationMode`：`AUTO_VISIBLE`（默认）命中机器人配置 `moderationWords`
+          敏感词→`MSG_BLOCKED` 且 `filteredFlag=Y`，否则 `MSG_VISIBLE`；`PRE_MODERATE` 观众消息一律
+          `MSG_PENDING`，需运营调用 `carpaiLiveModerateMessage` 审核通过后才在默认列表可见。
+          观众调用时忽略请求体中的 `auditStatusId/filteredFlag`，防止自审通过。
+        - 机器人编排层生成回复后，以 `roleTypeId=ROBOT`、`filteredFlag=Y` 调用本端点落库，
+          非观众角色不限流，可显式指定 `auditStatusId`；非观众角色指定 `liveMessageId` 时若已存在
+          （含并发重复）返回 `409 / 40901`。
       requestBody:
         required: true
         content:
@@ -607,6 +726,77 @@ paths:
           $ref: "#/components/responses/MissingParam"
         "404":
           $ref: "#/components/responses/SessionNotFound"
+        "409":
+          description: 非观众角色指定的 liveMessageId 已存在（40901）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              example:
+                code: 40901
+                message: "消息 ID 已存在"
+                httpResponseStatus: 409
+                data: null
+        "429":
+          description: 弹幕发送过于频繁（42901）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              example:
+                code: 42901
+                message: "消息发送过于频繁，请稍后再试（每 10 秒最多 5 条）"
+                httpResponseStatus: 429
+                data: null
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 5.5 弹幕人工审核（T11） ─────────────────────────────────────────────
+  /carpai/live/messages/{liveMessageId}/moderate:
+    parameters:
+      - name: liveMessageId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [live-messages]
+      operationId: carpaiLiveModerateMessage
+      summary: 弹幕人工审核（通过/拦截，PRE_MODERATE 先审后显）
+      description: |
+        写 `auditStatusId` + `auditedByUserLogin` + `auditedDate`；`action=BLOCK` 时同步置 `filteredFlag=Y`。
+        需要店铺写权限（非运营账号 `403 / 40301`）；目标消息不存在 `404 / 40407`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveMessageModerateRequest"
+            examples:
+              approve:
+                value: { action: APPROVE }
+              block:
+                value: { action: BLOCK }
+      responses:
+        "200":
+          description: 审核后的消息
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveMessageEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "403":
+          description: 非店铺运营账号（40301）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "404":
+          description: 直播消息不存在（40407）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -803,6 +993,160 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
+  # ── 9. 转化漏斗与复盘统计（T12） ───────────────────────────────────────
+  /carpai/live/sessions/{liveSessionId}/analytics:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    get:
+      tags: [live-analytics]
+      operationId: carpaiLiveSessionAnalytics
+      summary: 单场次转化漏斗与复盘统计
+      description: |
+        指标 = 直播表计数 + 订单归因聚合：
+        - 观看 PV/峰值/点赞 ← `CarpaiLiveSession`；
+        - 弹幕总数与各角色/各审核状态拆分 ← `CarpaiLiveMessage`；
+        - 点击/订单/GMV/商品漏斗 ← `CarpaiLiveProduct` 累加计数（可由 reconcile 按归因订单重算）；
+        - 归因订单数 ← `OrderAttribute(LIVE_SESSION_ID)`；
+        - 券领取/核销 ← `CarpaiLiveCouponGrant`。
+
+        响应 `caliber` 为指标口径说明（运营可解释），`calibratedAt` 为本次统计生成时间。
+        需要店铺写权限（admin 或店铺主体），否则 `403/40301`。
+      responses:
+        "200":
+          description: 场次复盘统计
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSessionAnalyticsEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "403":
+          description: 非店铺运营账号（40301）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/analytics/overview:
+    get:
+      tags: [live-analytics]
+      operationId: carpaiLiveOverviewAnalytics
+      summary: 房间/店铺维度复盘汇总列表
+      description: |
+        按场次汇总直播数据，供管理端看板与直播广场使用；可按 `storeId` / `liveRoomId` 过滤，
+        不带过滤时为全量（仅 admin）。带店铺/房间过滤时校验该店铺写权限。
+      parameters:
+        - name: storeId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: liveRoomId
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: 汇总结果（totals + sessions 列表 + 口径）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveOverviewAnalyticsEnvelope"
+        "403":
+          description: 非店铺运营账号（40301）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 10. 机器人应答与 cue 主动讲解编排（T10） ────────────────────────────
+  /carpai/live/sessions/{liveSessionId}/robot/reply:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    post:
+      tags: [live-robot]
+      operationId: carpaiLiveRobotReply
+      summary: 机器人应答编排（MCP 工具取数 + 合规过滤 + 落库）
+      description: |
+        薄编排层：取房间机器人配置 → 装配本场商品/价格/库存/cue/券事实（`toolCalls` 快照）→
+        当 `robotConfig.agentEndpoint` 或 `CARPAI_MCP_ENDPOINT` 为 http(s) 时按 MCP Streamable HTTP
+        （initialize → notifications/initialized → tools/call）调用导购工具 → 未配置/失败自动降级本地确定性应答
+        （`fallback=true` 并带 `fallbackReason`）→ 敏感词/极限词过滤（替换为等长星号）→ 追加 AI 标识 →
+        以 `roleTypeId=ROBOT, filteredFlag=Y, auditStatusId=MSG_VISIBLE` 落 `CarpaiLiveMessage`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveRobotReplyRequest"
+            examples:
+              price:
+                value: { content: "CTN-001 多少钱", provider: "auto" }
+      responses:
+        "200":
+          description: 机器人应答（含 AI 标识与工具调用快照）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveRobotReplyEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/sessions/{liveSessionId}/cues/{scriptCueId}/run:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+      - name: scriptCueId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [live-robot]
+      operationId: carpaiLiveRunCue
+      summary: 执行讲解 cue（主动讲解：发消息 + 推商品卡/发券）
+      description: |
+        取/生成 cue 话术 → 敏感词过滤 + AI 标识 → 落 ROBOT 消息 → 执行动作：
+        `PRODUCT_CARD` 置小黄车商品 `LP_PINNED` 并返回 `PUSH_PRODUCT_CARD`；
+        `COUPON` 解析 `actionPayload` 发券并返回 `PUSH_COUPON`；cue 状态置 `CUE_PLAYED`。
+        幂等：已 `CUE_PLAYED` 且未传 `force` 时返回 `alreadyPlayed=true`。需店铺写权限。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCueRunRequest"
+      responses:
+        "200":
+          description: 执行结果（消息 + 动作）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCueRunEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "403":
+          description: 非店铺运营账号（40301）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "404":
+          description: 场次不存在（40403）或 cue 不存在（40408）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
 # ──────────────────────────────────────────────────────────────────────────
 components:
   securitySchemes:
@@ -950,6 +1294,11 @@ components:
         currencyUomId: CNY
         stockQuota: 1000
         lpStatusId: LP_SHOWING
+    CheckoutValidate:
+      value:
+        items:
+          - productId: CTN-001
+            quantity: 2
     MessageViewer:
       value:
         content: CTN-001 最少起订量是多少？
@@ -1023,6 +1372,25 @@ components:
         robotConfigId: { type: [string, "null"], example: LIVE-ROBOT-9000 }
         coverUrl: { type: [string, "null"], format: uri }
         intro: { type: [string, "null"] }
+        moderationMode:
+          type: string
+          enum: [AUTO_VISIBLE, PRE_MODERATE]
+          default: AUTO_VISIBLE
+          description: 观众消息审核模式：AUTO_VISIBLE 先审敏感词后显 / PRE_MODERATE 先审后显
+          example: AUTO_VISIBLE
+        categoryRiskLevel:
+          type: string
+          enum: [NORMAL, RESTRICTED]
+          default: NORMAL
+          description: 经营类目风险等级：RESTRICTED 受限类目须资质审核通过（QUAL_APPROVED）才允许开播/挂车，否则 422/42214
+          example: NORMAL
+        qualificationStatusId:
+          type: string
+          enum: [QUAL_PENDING, QUAL_APPROVED, QUAL_REJECTED]
+          default: QUAL_PENDING
+          description: 类目资质审核状态
+          example: QUAL_PENDING
+        qualificationRef: { type: [string, "null"], description: 资质证明引用（许可证编号/附件链接/审核单号） }
         statusId:
           type: string
           enum: [LR_SETUP, LR_READY, LR_LIVE, LR_DISABLED]
@@ -1100,6 +1468,46 @@ components:
           enum: [LP_PENDING, LP_SHOWING, LP_PINNED, LP_REMOVED]
           example: LP_SHOWING
 
+    LiveCheckoutValidateItem:
+      type: object
+      required: [productId, liveProductId, quantity, priceSource]
+      properties:
+        productId: { type: string, example: CTN-001 }
+        liveProductId: { type: string, example: LIVE-LP-9001 }
+        quantity: { type: number, example: 2 }
+        livePrice: { type: [number, "null"], example: 2.35, description: CarpaiLiveProduct.livePrice }
+        originalPrice: { type: [number, "null"], example: 3.5, description: ProductPrice DEFAULT_PRICE 当前有效价 }
+        effectivePrice: { type: [number, "null"], example: 2.35, description: 成交采用价：有直播价取直播价，否则取原价 }
+        priceSource: { type: string, enum: [LIVE_PRICE, DEFAULT_PRICE], example: LIVE_PRICE }
+        currencyUomId: { type: string, example: CNY }
+        stockQuota: { type: [integer, "null"], example: 1000 }
+        stockSold: { type: integer, example: 120 }
+        stockRemaining: { type: [integer, "null"], example: 880 }
+        lpStatusId: { type: string, example: LP_SHOWING }
+        priceWindow:
+          type: object
+          description: 直播价生效窗口（等于场次直播窗口，end 为空表示关播即失效）
+          properties:
+            start: { type: [string, "null"], format: date-time }
+            end: { type: [string, "null"], format: date-time }
+
+    LiveCheckoutValidateResult:
+      type: object
+      required: [valid, liveSessionId, sessionStatusId, items]
+      properties:
+        valid: { type: boolean, example: true }
+        liveSessionId: { type: string, example: LIVE-SES-9001 }
+        sessionStatusId: { type: string, example: LS_LIVE }
+        priceWindow:
+          type: object
+          properties:
+            start: { type: [string, "null"], format: date-time }
+            end: { type: [string, "null"], format: date-time }
+        checkedAt: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LiveCheckoutValidateItem" }
+
     LiveMessage:
       type: object
       required: [liveMessageId, liveSessionId, roleTypeId, msgType, content, auditStatusId]
@@ -1128,6 +1536,8 @@ components:
           enum: ["Y", "N"]
           description: Y 表示经过审核词/合规过滤或为机器人产生
           example: "Y"
+        auditedByUserLogin: { type: [string, "null"], description: 人工审核人 UserLoginId }
+        auditedDate: { type: [string, "null"], format: date-time, description: 人工审核时间 }
         createdDate: { type: [string, "null"], format: date-time }
 
     LiveCouponGrant:
@@ -1303,6 +1713,202 @@ components:
           items: { $ref: "#/components/schemas/LiveReconcileItem" }
         reconciledAt: { type: string, format: date-time }
 
+    LiveAnalyticsFunnelStage:
+      type: object
+      required: [stage, value]
+      properties:
+        stage: { type: string, enum: [VIEW, MESSAGE, CLICK, ORDER, GMV] }
+        value: { type: number, example: 1024 }
+        unit: { type: string, example: PV }
+        conversionFromPrev: { type: [number, "null"], example: 0.0527, description: 相对上一阶段转化率（VIEW/GMV 阶段为空） }
+
+    LiveSessionAnalytics:
+      type: object
+      required: [liveSessionId, session, summary, messages, products, coupons, funnel, caliber]
+      properties:
+        liveSessionId: { type: string, example: LIVE-SES-9001 }
+        session: { $ref: "#/components/schemas/LiveSession" }
+        generatedAt: { type: string, format: date-time }
+        calibratedAt: { type: string, format: date-time, description: 统计校准时间（本次聚合生成时间；计数可按 reconcile 重算） }
+        summary:
+          type: object
+          description: 场次核心指标汇总
+          properties:
+            totalViewCount: { type: integer, example: 1024 }
+            peakViewerCount: { type: integer, example: 128 }
+            likeCount: { type: integer, example: 356 }
+            messageCount: { type: integer, example: 42 }
+            clickCount: { type: integer, example: 486 }
+            orderCount: { type: integer, example: 18 }
+            gmvAmount: { type: number, example: 2820.0 }
+            attributedOrders: { type: integer, example: 19 }
+            avgOrderValue: { type: number, example: 156.67 }
+            clickToOrderRate: { type: [number, "null"], example: 0.037 }
+            couponGrantCount: { type: integer, example: 3 }
+            couponClaimedCount: { type: integer, example: 2 }
+            couponUsedCount: { type: integer, example: 1 }
+            couponClaimRate: { type: [number, "null"], example: 0.6667 }
+            couponUseRate: { type: [number, "null"], example: 0.5 }
+        messages:
+          type: object
+          properties:
+            total: { type: integer }
+            byRoleType:
+              type: object
+              additionalProperties: { type: integer }
+              example: { VIEWER: 24, ROBOT: 12, HOST: 4, SYSTEM: 2 }
+            byAuditStatus:
+              type: object
+              additionalProperties: { type: integer }
+              example: { MSG_VISIBLE: 36, MSG_PENDING: 3, MSG_BLOCKED: 3 }
+        products:
+          type: array
+          description: 商品维度漏斗
+          items:
+            type: object
+            properties:
+              liveProductId: { type: string }
+              productId: { type: string }
+              livePrice: { type: [number, string, "null"] }
+              lpStatusId: { type: string }
+              clickCount: { type: integer }
+              orderCount: { type: integer }
+              gmvAmount: { type: number }
+              stockQuota: { type: [integer, "null"] }
+              stockSold: { type: integer }
+              stockRemaining: { type: [integer, "null"] }
+              clickToOrderRate: { type: [number, "null"] }
+        coupons:
+          type: object
+          properties:
+            total: { type: integer }
+            byStatus:
+              type: object
+              additionalProperties: { type: integer }
+        funnel:
+          type: array
+          items: { $ref: "#/components/schemas/LiveAnalyticsFunnelStage" }
+        caliber:
+          type: object
+          description: 指标口径说明（TR-12.2 运营可解释）
+          additionalProperties: { type: string }
+
+    LiveOverviewAnalytics:
+      type: object
+      required: [totals, sessions, caliber]
+      properties:
+        filters:
+          type: object
+          properties:
+            storeId: { type: [string, "null"] }
+            liveRoomId: { type: [string, "null"] }
+        generatedAt: { type: string, format: date-time }
+        calibratedAt: { type: string, format: date-time }
+        totals:
+          type: object
+          properties:
+            sessionCount: { type: integer }
+            liveSessionCount: { type: integer }
+            totalViewCount: { type: integer }
+            messageCount: { type: integer }
+            clickCount: { type: integer }
+            orderCount: { type: integer }
+            gmvAmount: { type: number }
+            couponGrantCount: { type: integer }
+            attributedOrders: { type: integer }
+        sessions:
+          type: array
+          items:
+            type: object
+            properties:
+              liveSessionId: { type: string }
+              liveRoomId: { type: string }
+              storeId: { type: string }
+              statusId: { type: string }
+              actualStartDate: { type: [string, "null"], format: date-time }
+              actualEndDate: { type: [string, "null"], format: date-time }
+              totalViewCount: { type: integer }
+              peakViewerCount: { type: integer }
+              messageCount: { type: integer }
+              clickCount: { type: integer }
+              orderCount: { type: integer }
+              gmvAmount: { type: number }
+              couponGrantCount: { type: integer }
+              attributedOrders: { type: integer }
+        caliber:
+          type: object
+          additionalProperties: { type: string }
+
+    LiveRobotReplyRequest:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, description: 观众问题 }
+        guestToken: { type: string }
+        partyId: { type: string }
+        provider: { type: string, enum: [auto, local, mcp], default: auto }
+
+    LiveRobotReplyResult:
+      type: object
+      required: [liveSessionId, replyMessageId, reply, provider, filtered, aiLabelText, toolCalls]
+      properties:
+        liveSessionId: { type: string }
+        replyMessageId: { type: string }
+        reply: { type: string, description: 已追加 AI 标识的最终回复文本 }
+        provider: { type: string, enum: [mcp, local] }
+        fallback: { type: boolean, description: MCP 失败/未配置时降级本地应答 }
+        fallbackReason: { type: [string, "null"] }
+        filtered: { type: boolean, description: 是否命中敏感词并被替换 }
+        aiLabelText: { type: string }
+        productId: { type: [string, "null"] }
+        robotConfigId: { type: [string, "null"] }
+        toolCalls:
+          type: array
+          description: 工具取数快照（TR-10.1 可追溯）
+          items:
+            type: object
+            properties:
+              tool: { type: string }
+              args: { type: object, additionalProperties: true }
+              result: { type: object, additionalProperties: true }
+
+    LiveCueRunRequest:
+      type: object
+      properties:
+        force: { type: string, description: "true/Y 时允许已播放 cue 重播" }
+        partyId: { type: string, description: 发券对象（可选） }
+        content: { type: string, description: 覆盖话术（可选） }
+
+    LiveCueRunResult:
+      type: object
+      required: [liveSessionId, scriptCueId, cueType, alreadyPlayed, actions]
+      properties:
+        liveSessionId: { type: string }
+        scriptCueId: { type: string }
+        cueSeq: { type: integer }
+        cueType: { type: string, enum: [TALK, PRODUCT_CARD, COUPON] }
+        alreadyPlayed: { type: boolean }
+        message:
+          oneOf:
+            - $ref: "#/components/schemas/LiveMessage"
+            - type: "null"
+        actions:
+          type: array
+          items:
+            type: object
+            properties:
+              action: { type: string, enum: [PUSH_PRODUCT_CARD, PUSH_COUPON] }
+              liveProductId: { type: [string, "null"] }
+              productId: { type: [string, "null"] }
+              livePrice: { type: [number, string, "null"] }
+              stockRemaining: { type: [integer, "null"] }
+              pinned: { type: boolean }
+              productPromoId: { type: [string, "null"] }
+              couponCode: { type: [string, "null"] }
+              couponGrantId: { type: [string, "null"] }
+              granted: { type: boolean }
+        aiLabelText: { type: [string, "null"] }
+
     # ── 成功信封 ──
     LiveRoomEnvelope:
       allOf:
@@ -1406,6 +2012,12 @@ components:
         - type: object
           properties:
             data: { $ref: "#/components/schemas/ProductClickResult" }
+    LiveCheckoutValidateEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCheckoutValidateResult" }
     LiveOrderAttributionEnvelope:
       allOf:
         - $ref: "#/components/schemas/LiveEnvelope"
@@ -1418,6 +2030,30 @@ components:
         - type: object
           properties:
             data: { $ref: "#/components/schemas/LiveReconcileResult" }
+    LiveSessionAnalyticsEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveSessionAnalytics" }
+    LiveOverviewAnalyticsEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveOverviewAnalytics" }
+    LiveRobotReplyEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveRobotReplyResult" }
+    LiveCueRunEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCueRunResult" }
 
     # ── 请求体 ──
     LiveRoomCreateRequest:
@@ -1431,6 +2067,10 @@ components:
         robotConfigId: { type: string }
         coverUrl: { type: string }
         intro: { type: string }
+        moderationMode: { type: string, enum: [AUTO_VISIBLE, PRE_MODERATE], default: AUTO_VISIBLE }
+        categoryRiskLevel: { type: string, enum: [NORMAL, RESTRICTED], default: NORMAL }
+        qualificationStatusId: { type: string, enum: [QUAL_PENDING, QUAL_APPROVED, QUAL_REJECTED], default: QUAL_PENDING }
+        qualificationRef: { type: string, description: 资质证明引用 }
         statusId: { type: string, default: LR_SETUP }
         scheduledStartDate: { type: string, description: "yyyy-MM-dd HH:mm:ss 或 RFC3339/毫秒" }
     LiveRoomUpdateRequest:
@@ -1442,6 +2082,10 @@ components:
         robotConfigId: { type: string }
         coverUrl: { type: string }
         intro: { type: string }
+        moderationMode: { type: string, enum: [AUTO_VISIBLE, PRE_MODERATE] }
+        categoryRiskLevel: { type: string, enum: [NORMAL, RESTRICTED] }
+        qualificationStatusId: { type: string, enum: [QUAL_PENDING, QUAL_APPROVED, QUAL_REJECTED] }
+        qualificationRef: { type: string }
         statusId: { type: string, enum: [LR_SETUP, LR_READY, LR_LIVE, LR_DISABLED] }
         scheduledStartDate: { type: string }
         actualStartDate: { type: string }
@@ -1510,6 +2154,21 @@ components:
         displaySeq: { type: integer }
         stockQuota: { type: integer }
         lpStatusId: { type: string, enum: [LP_PENDING, LP_SHOWING, LP_PINNED, LP_REMOVED] }
+    LiveCheckoutValidateRequest:
+      type: object
+      description: items 与 productId+quantity 二选一；quantity 缺省 1
+      properties:
+        productId: { type: string, example: CTN-001 }
+        quantity: { type: number, example: 2 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [productId]
+            properties:
+              productId: { type: string, example: CTN-001 }
+              quantity: { type: number, example: 2 }
+        clientIp: { type: string, description: 可选，调用方来源 IP（可信反代覆写后传入），用于公开写接口限流 60 次/10 秒 }
 
     LiveMessageCreateRequest:
       type: object
@@ -1522,8 +2181,16 @@ components:
         productId: { type: string }
         partyId: { type: string, description: 服务端优先取登录 userLoginId，未登录才使用 body.partyId }
         guestToken: { type: string }
-        auditStatusId: { type: string, enum: [MSG_PENDING, MSG_VISIBLE, MSG_BLOCKED], default: MSG_VISIBLE }
-        filteredFlag: { type: string, enum: ["Y", "N"], default: "N" }
+        clientIp: { type: string, description: 可选，观众请求来源 IP（由可信反代覆写 X-Forwarded-For/X-Real-IP 后传入），用于独立 IP 限流桶 20 条/10 秒；无 guestToken/partyId 时亦作为限流维度 }
+        auditStatusId: { type: string, enum: [MSG_PENDING, MSG_VISIBLE, MSG_BLOCKED], default: MSG_VISIBLE, description: 仅非观众角色生效；观众由服务端按房间审核模式判定 }
+        filteredFlag: { type: string, enum: ["Y", "N"], default: "N", description: 仅非观众角色生效 }
+
+    LiveMessageModerateRequest:
+      type: object
+      description: action 与 auditStatusId 至少提供一个；action=APPROVE→MSG_VISIBLE，BLOCK→MSG_BLOCKED
+      properties:
+        action: { type: string, enum: [APPROVE, BLOCK] }
+        auditStatusId: { type: string, enum: [MSG_VISIBLE, MSG_BLOCKED] }
 
     LiveCouponGrantRequest:
       type: object

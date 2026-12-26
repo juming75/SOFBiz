@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { LiveRoomView } from "@/components/live/live-room-view"
 import { LIVE_MOCK_PUBLIC } from "@/lib/live/config"
 import { getLiveSessionState, LiveApiError } from "@/lib/live/client"
+import { toPublicLiveState } from "@/lib/live/public-state"
 
 export const dynamic = "force-dynamic"
 
@@ -13,14 +14,49 @@ type Params = Promise<{ sessionId: string }>
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { sessionId } = await params
+  const canonical = `/live/${encodeURIComponent(sessionId)}`
   try {
     const state = await getLiveSessionState(sessionId)
+    const title = `${state.room.roomName} · LIVE 直播`
+    const description =
+      state.room.intro?.trim() ||
+      `${state.room.roomName} 正在 SOFBiz 直播：AI 虚拟主播讲解工业品参数、实时报价与直播间专享价。`
+    const cover = state.room.coverUrl?.trim()
     return {
-      title: `${state.room.roomName} · LIVE 直播`,
-      description: state.room.intro ?? `直播间 ${sessionId}`,
+      title,
+      description,
+      keywords: ["直播", "工业品", "直播带货", state.room.roomName],
+      alternates: { canonical },
+      openGraph: {
+        title,
+        description,
+        url: canonical,
+        siteName: "SOFBiz 工业品供应链",
+        locale: "zh_CN",
+        type: "website",
+        ...(cover ? { images: [{ url: cover, alt: title }] } : {}),
+      },
+      twitter: {
+        card: "summary_large_image",
+        title,
+        description,
+        ...(cover ? { images: [cover] } : {}),
+      },
     }
   } catch {
-    return { title: "直播间 · SOFBiz LIVE" }
+    return {
+      title: "直播间 · SOFBiz LIVE",
+      description: "SOFBiz 直播频道：AI 虚拟主播带你看工厂、讲参数、实时报价。",
+      alternates: { canonical },
+      openGraph: {
+        title: "直播间 · SOFBiz LIVE",
+        description: "SOFBiz 直播频道：AI 虚拟主播带你看工厂、讲参数、实时报价。",
+        url: canonical,
+        siteName: "SOFBiz 工业品供应链",
+        locale: "zh_CN",
+        type: "website",
+      },
+    }
   }
 }
 
@@ -83,5 +119,5 @@ export default async function LiveRoomPage({ params }: { params: Params }) {
   }
   if (!state?.session || !state?.room) notFound()
 
-  return <LiveRoomView initialState={state} mockMode={LIVE_MOCK_PUBLIC} />
+  return <LiveRoomView initialState={toPublicLiveState(state)} mockMode={LIVE_MOCK_PUBLIC} />
 }

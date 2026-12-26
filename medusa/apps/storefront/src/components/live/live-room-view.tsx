@@ -12,6 +12,7 @@ import {
 import { getGuestToken } from "@/lib/live/guest-token"
 import { bagCount, loadBag, saveBag, type LiveBagItem } from "@/lib/live/bag"
 import { rememberLiveAttribution } from "@/lib/live/attribution"
+import { buildLiveShareUrl, readInviteSource, trackLiveEvent } from "@/lib/live/track"
 import { formatPrice } from "@/lib/live/labels"
 import { AiBadge, LiveStatusPill } from "./live-badges"
 import { LiveAvatarStage } from "./live-avatar-stage"
@@ -57,30 +58,140 @@ export function LiveRoomView({
   const [bag, setBag] = useState<LiveBagItem[]>([])
   const [bagOpen, setBagOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [onlineCount, setOnlineCount] = useState<number | null>(null)
+  const [realtimeMode, setRealtimeMode] = useState<"connecting" | "sse" | "poll">("connecting")
   const speech = useLiveSpeech()
   const speakingRef = useRef(false)
   speakingRef.current = Boolean(speech.speakingKey)
   const guestTokenRef = useRef<string>("")
+  const viewTrackedRef = useRef(false)
+  const lastMessageIdRef = useRef<string>(
+    (() => {
+      const ids = initialState.messages
+        .map((m) => Number(m.liveMessageId))
+        .filter((n) => Number.isFinite(n))
+      return ids.length ? String(Math.max(...ids)) : ""
+    })()
+  )
 
   useEffect(() => {
     guestTokenRef.current = getGuestToken()
     setBag(loadBag())
-  }, [])
-
-  // 弹幕/状态轮询（MVP 方案；二期替换为 SSE，见 tasks T27）
-  useEffect(() => {
-    const timer = setInterval(async () => {
-      const result = await refreshLiveStateAction(initialState.session.liveSessionId)
-      if (result.ok) setState(result.state)
-    }, LIVE_POLL_INTERVAL_MS)
-
-    const onVisible = () => {
-      if (document.hidden) clearInterval(timer)
+    if (!viewTrackedRef.current) {
+      viewTrackedRef.current = true
+      trackLiveEvent("live_view", {
+        liveSessionId: initialState.session.liveSessionId,
+        liveRoomId: initialState.room.liveRoomId,
+        storeId: initialState.room.storeId,
+        mockMode,
+        path: window.location.pathname,
+        ...readInviteSource(),
+      })
     }
-    document.addEventListener("visibilitychange", onVisible)
+  }, [
+    initialState.session.liveSessionId,
+    initialState.room.liveRoomId,
+    initialState.room.storeId,
+    mockMode,
+  ])
+
+  // 实时通道（T27）：SSE 推送弹幕/状态/在线人数；断线自动重连（Last-Event-ID 补拉），异常期间轮询兜底
+  useEffect(() => {
+    const sessionId = initialState.session.liveSessionId
+    let es: EventSource | null = null
+    let pollTimer: ReturnType<typeof setInterval> | null = null
+    let closed = false
+
+    const syncLastMessageId = (messages: LiveMessage[]) => {
+      const ids = messages.map((m) => Number(m.liveMessageId)).filter((n) => Number.isFinite(n))
+      if (ids.length) lastMessageIdRef.current = String(Math.max(...ids))
+    }
+
+    const mergeMessage = (incoming: LiveMessage) => {
+      if ((incoming.auditStatusId ?? "MSG_VISIBLE") !== "MSG_VISIBLE") return
+      const numericId = Number(incoming.liveMessageId)
+      if (Number.isFinite(numericId)) {
+        const current = Number(lastMessageIdRef.current || 0)
+        if (!Number.isFinite(current) || numericId > current) {
+          lastMessageIdRef.current = String(numericId)
+        }
+      }
+      setState((prev) => {
+        if (prev.messages.some((m) => m.liveMessageId === incoming.liveMessageId)) return prev
+        const messages = [...prev.messages, incoming]
+        return { ...prev, messages, messageCount: Math.max(prev.messageCount ?? 0, messages.length) }
+      })
+    }
+
+    const refreshOnce = async () => {
+      const result = await refreshLiveStateAction(sessionId)
+      if (!closed && result.ok) {
+        setState(result.state)
+        syncLastMessageId(result.state.messages ?? [])
+      }
+    }
+
+    const startPolling = () => {
+      setRealtimeMode("poll")
+      if (pollTimer) return
+      pollTimer = setInterval(() => {
+        void refreshOnce()
+      }, LIVE_POLL_INTERVAL_MS)
+    }
+    const stopPolling = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer)
+        pollTimer = null
+      }
+    }
+
+    if (typeof window !== "undefined" && "EventSource" in window) {
+      const query = lastMessageIdRef.current
+        ? `?lastMessageId=${encodeURIComponent(lastMessageIdRef.current)}`
+        : ""
+      es = new EventSource(`/api/live/sessions/${encodeURIComponent(sessionId)}/stream${query}`)
+      es.onopen = () => {
+        stopPolling()
+        setRealtimeMode("sse")
+      }
+      es.addEventListener("message", (event) => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { message?: LiveMessage }
+          if (data.message) mergeMessage(data.message)
+        } catch {
+          // 忽略非法事件
+        }
+      })
+      es.addEventListener("state", (event) => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { state?: LiveSessionState }
+          if (!data.state) return
+          setState(data.state)
+          syncLastMessageId(data.state.messages ?? [])
+        } catch {
+          // 忽略非法事件
+        }
+      })
+      es.addEventListener("online", (event) => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { onlineCount?: number }
+          if (typeof data.onlineCount === "number") setOnlineCount(data.onlineCount)
+        } catch {
+          // 忽略非法事件
+        }
+      })
+      es.onerror = () => {
+        // EventSource 会按服务端 retry(2s) 自动重连；重连期间用轮询兜底
+        startPolling()
+      }
+    } else {
+      startPolling()
+    }
+
     return () => {
-      clearInterval(timer)
-      document.removeEventListener("visibilitychange", onVisible)
+      closed = true
+      stopPolling()
+      if (es) es.close()
     }
   }, [initialState.session.liveSessionId])
 
@@ -127,6 +238,15 @@ export function LiveRoomView({
     async (product: LiveProduct) => {
       setSelectedProductId(product.productId)
       const result = await recordLiveProductClickAction(product.liveProductId)
+      trackLiveEvent("live_product_click", {
+        liveSessionId: state.session.liveSessionId,
+        liveRoomId: state.session.liveRoomId,
+        liveProductId: product.liveProductId,
+        productId: product.productId,
+        livePrice: product.livePrice ?? null,
+        clickCount: result.ok ? result.clickCount : null,
+        ok: result.ok,
+      })
       if (result.ok) {
         setState((prev) => ({
           ...prev,
@@ -138,7 +258,7 @@ export function LiveRoomView({
         }))
       }
     },
-    []
+    [state.session.liveSessionId, state.session.liveRoomId]
   )
 
   const handleAddToBag = useCallback(
@@ -170,6 +290,14 @@ export function LiveRoomView({
         liveRoomId: state.session.liveRoomId,
         anchorType: "ROBOT",
       })
+      trackLiveEvent("live_add_to_cart", {
+        liveSessionId: state.session.liveSessionId,
+        liveRoomId: state.session.liveRoomId,
+        liveProductId: product.liveProductId,
+        productId: product.productId,
+        livePrice: product.livePrice ?? null,
+        qty: 1,
+      })
       setToast(`已加入直播袋：${product.productName ?? product.productId}`)
       setBagOpen(true)
     },
@@ -200,12 +328,61 @@ export function LiveRoomView({
         clientTempId: tempId,
       })
       setPending((prev) => prev.filter((m) => m.clientTempId !== tempId))
-      if (!result.ok) throw new Error(result.message)
+      if (!result.ok) {
+        trackLiveEvent("live_chat_send", {
+          liveSessionId: state.session.liveSessionId,
+          roleTypeId: "VIEWER",
+          contentLength: content.length,
+          ok: false,
+          error: result.message,
+        })
+        throw new Error(result.message)
+      }
+      trackLiveEvent("live_chat_send", {
+        liveSessionId: state.session.liveSessionId,
+        roleTypeId: "VIEWER",
+        contentLength: content.length,
+        ok: true,
+        messageId: result.message?.liveMessageId ?? null,
+      })
       const refreshed = await refreshLiveStateAction(state.session.liveSessionId)
-      if (refreshed.ok) setState(refreshed.state)
+      if (refreshed.ok) {
+        setState(refreshed.state)
+        const ids = (refreshed.state.messages ?? [])
+          .map((m) => Number(m.liveMessageId))
+          .filter((n) => Number.isFinite(n))
+        if (ids.length) lastMessageIdRef.current = String(Math.max(...ids))
+      }
     },
     [state.session.liveSessionId, state.room.liveRoomId]
   )
+
+  const handleShare = useCallback(async () => {
+    const url = buildLiveShareUrl({
+      sessionId: state.session.liveSessionId,
+      inviter: guestTokenRef.current,
+      channel: "share",
+    })
+    let channel = "copy"
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url)
+        setToast("分享链接已复制（含直播间与邀请来源）")
+      } else {
+        channel = "prompt"
+        window.prompt("复制分享链接", url)
+      }
+    } catch {
+      channel = "prompt"
+      window.prompt("复制分享链接", url)
+    }
+    trackLiveEvent("live_share", {
+      liveSessionId: state.session.liveSessionId,
+      liveRoomId: state.session.liveRoomId,
+      channel,
+      url,
+    })
+  }, [state.session.liveSessionId, state.session.liveRoomId])
 
   const live = state.session.statusId === "LS_LIVE"
 
@@ -223,6 +400,28 @@ export function LiveRoomView({
             <LiveStatusPill status={state.session.statusId} />
           </div>
         </div>
+        <span
+          className="hidden items-center gap-1 text-[11px] text-white/60 sm:flex"
+          data-live-online={onlineCount ?? ""}
+          data-live-realtime={realtimeMode}
+          title={realtimeMode === "sse" ? "SSE 实时连接" : "轮询兜底中"}
+        >
+          <span
+            className={`inline-block h-1.5 w-1.5 rounded-full ${
+              realtimeMode === "sse" ? "bg-emerald-400" : "bg-amber-400"
+            }`}
+          />
+          {onlineCount !== null ? `${onlineCount} 在线` : "实时连接中"}
+        </span>
+        <button
+          type="button"
+          onClick={() => void handleShare()}
+          data-live-track="live_share"
+          title="复制带直播间与邀请来源的分享链接"
+          className="flex items-center gap-1 border border-white/20 px-2.5 py-1.5 text-xs text-white/80 transition-colors hover:border-accent/60 hover:text-accent"
+        >
+          🔗 分享
+        </button>
         <AiBadge text={state.robotConfig?.aiLabelText ?? "AI 虚拟主播讲解中"} />
         <button
           type="button"
@@ -345,6 +544,8 @@ export function LiveRoomView({
                     <button
                       type="button"
                       onClick={() => handleAddToBag(selectedProduct)}
+                      data-live-track="live_add_to_cart"
+                      data-product-id={selectedProduct.productId}
                       className="flex-1 bg-red-600 py-2.5 text-[13px] font-black tracking-wider text-white transition-colors hover:bg-red-700"
                     >
                       加入购物车
@@ -352,6 +553,8 @@ export function LiveRoomView({
                     <button
                       type="button"
                       onClick={() => handleSelectProduct(selectedProduct)}
+                      data-live-track="live_product_click"
+                      data-product-id={selectedProduct.productId}
                       className="border border-white/20 px-4 py-2.5 text-[13px] text-white/80 hover:border-accent hover:text-accent"
                     >
                       刷新讲解
@@ -376,6 +579,8 @@ export function LiveRoomView({
                     key={p.liveProductId}
                     type="button"
                     onClick={() => handleSelectProduct(p)}
+                    data-live-track="live_product_click"
+                    data-product-id={p.productId}
                     className={`flex w-full items-center gap-3 border p-2.5 text-left transition-colors ${
                       active ? "border-accent/70 bg-accent/10" : "border-white/10 bg-white/[0.03] hover:border-white/25"
                     }`}

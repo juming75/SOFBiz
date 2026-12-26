@@ -135,6 +135,10 @@
         <field name="robotConfigId" type="id"><description>虚拟机器人配置 CarpaiLiveRobotConfig.robotConfigId</description></field>
         <field name="coverUrl" type="url"><description>直播间封面</description></field>
         <field name="intro" type="long-varchar"><description>直播间简介</description></field>
+        <field name="moderationMode" type="id"><description>观众消息审核模式：AUTO_VISIBLE 先审敏感词后显（默认） / PRE_MODERATE 先审后显</description></field>
+        <field name="categoryRiskLevel" type="id"><description>经营类目风险等级：NORMAL 普通类目（默认） / RESTRICTED 受限类目（需资质审核通过才可开播/挂车）</description></field>
+        <field name="qualificationStatusId" type="id"><description>类目资质审核状态：QUAL_PENDING 待审核（默认） / QUAL_APPROVED 已通过 / QUAL_REJECTED 已驳回</description></field>
+        <field name="qualificationRef" type="id-vlong"><description>资质证明引用（许可证编号/附件链接/审核单号，合规留痕）</description></field>
         <field name="statusId" type="id"><description>状态：LR_SETUP 筹备 / LR_READY 待开播 / LR_LIVE 直播中 / LR_DISABLED 停用</description></field>
         <field name="scheduledStartDate" type="date-time"><description>预告开播时间</description></field>
         <field name="actualStartDate" type="date-time"><description>实际开播时间</description></field>
@@ -244,6 +248,8 @@
         <field name="productId" type="id"><description>关联商品（商品卡/问答引用时）</description></field>
         <field name="auditStatusId" type="id"><description>审核状态：MSG_PENDING 待审 / MSG_VISIBLE 可见 / MSG_BLOCKED 拦截</description></field>
         <field name="filteredFlag" type="indicator"><description>是否经敏感词/合规过滤（Y/N）</description></field>
+        <field name="auditedByUserLogin" type="id"><description>审核人 UserLoginId（人工审核动作写入）</description></field>
+        <field name="auditedDate" type="date-time"><description>审核时间（人工审核动作写入）</description></field>
         <field name="createdDate" type="date-time"><description>发送时间</description></field>
         <prim-key field="liveMessageId"/>
         <index name="CARPAI_LM_SES_TIME" unique="false">
@@ -306,6 +312,71 @@
         </index>
         <index name="CARPAI_LCG_PROMO" unique="false">
             <index-field name="productPromoId"/>
+        </index>
+    </entity>
+
+    <!-- ==================== M4 售后/退货/质量异议与日对账 ====================
+         ReturnHeader 无渠道外部 ID 与幂等键，使用 Link 表承载 Medusa 售后单映射；
+         质量异议在 OFBiz 无原生 Claim/Quality 单据，使用最小扩展实体并可关联 ReturnHeader。 -->
+
+    <entity entity-name="CarpaiAfterSaleLink" package-name="carpai.erp"
+            title="渠道售后单与 OFBiz 退货/质量异议映射">
+        <field name="linkId" type="id"><description>OFBiz 映射主键</description></field>
+        <field name="channelAfterSaleId" type="id-long"><description>Medusa 售后单 ID（幂等）</description></field>
+        <field name="channelOrderId" type="id-long"><description>渠道订单短键（OrderHeader.externalId）</description></field>
+        <field name="medusaOrderId" type="id-long"><description>Medusa 原始订单 ID</description></field>
+        <field name="orderId" type="id"><description>OFBiz 销售订单 ID</description></field>
+        <field name="afterSaleKind" type="id"><description>RETURN/REFUND/EXCHANGE/QUALITY_DISPUTE</description></field>
+        <field name="returnId" type="id"><description>关联 ReturnHeader.returnId</description></field>
+        <field name="disputeId" type="id"><description>关联 CarpaiQualityDispute.disputeId</description></field>
+        <field name="statusId" type="id"><description>售后状态（RETURN_REQUESTED/ACCEPTED/RECEIVED/COMPLETED/CANCELLED 等）</description></field>
+        <field name="totalAmount" type="currency-amount"><description>售后申请/退货/退款金额</description></field>
+        <field name="currencyUomId" type="id"><description>币种</description></field>
+        <field name="requestHash" type="very-long"><description>规范化请求 SHA-256 指纹，用于内容冲突识别</description></field>
+        <field name="lastEventId" type="id-long"><description>最近一次状态事件 ID</description></field>
+        <field name="lastStatusDate" type="date-time"><description>最近状态变更时间</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="linkId"/>
+        <index name="CARPAI_ASL_CHAN_UQ" unique="true">
+            <index-field name="channelAfterSaleId"/>
+        </index>
+        <index name="CARPAI_ASL_ORDER" unique="false">
+            <index-field name="orderId"/>
+        </index>
+        <index name="CARPAI_ASL_RETURN" unique="false">
+            <index-field name="returnId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiQualityDispute" package-name="carpai.erp"
+            title="质量异议/索赔单">
+        <field name="disputeId" type="id"><description>质量异议主键</description></field>
+        <field name="channelDisputeId" type="id-long"><description>Medusa 售后单 ID（幂等）</description></field>
+        <field name="linkId" type="id"><description>CarpaiAfterSaleLink 主键</description></field>
+        <field name="channelOrderId" type="id-long"><description>渠道订单短键</description></field>
+        <field name="orderId" type="id"><description>OFBiz 订单 ID</description></field>
+        <field name="orderItemSeqId" type="id"><description>OFBiz 订单行序号</description></field>
+        <field name="returnId" type="id"><description>可选关联退货单</description></field>
+        <field name="statusId" type="id"><description>QD_SUBMITTED/QD_REVIEWING/QD_ACCEPTED/QD_REJECTED/QD_CLOSED</description></field>
+        <field name="reasonCode" type="id"><description>质量原因码，如 RTN_DEFECTIVE_ITEM</description></field>
+        <field name="reason" type="long-varchar"><description>原因摘要</description></field>
+        <field name="description" type="very-long"><description>详细描述</description></field>
+        <field name="claimedAmount" type="currency-amount"><description>索赔金额</description></field>
+        <field name="currencyUomId" type="id"><description>币种</description></field>
+        <field name="evidenceUrls" type="very-long"><description>证据 URL JSON 数组</description></field>
+        <field name="resolution" type="very-long"><description>处理结论</description></field>
+        <field name="requestHash" type="very-long"><description>请求指纹</description></field>
+        <field name="createdDate" type="date-time"><description>提交时间</description></field>
+        <field name="resolvedDate" type="date-time"><description>关闭/解决时间</description></field>
+        <prim-key field="disputeId"/>
+        <index name="CARPAI_QD_CHAN_UQ" unique="true">
+            <index-field name="channelDisputeId"/>
+        </index>
+        <index name="CARPAI_QD_ORDER" unique="false">
+            <index-field name="orderId"/>
+        </index>
+        <index name="CARPAI_QD_RETURN" unique="false">
+            <index-field name="returnId"/>
         </index>
     </entity>
 

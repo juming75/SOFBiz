@@ -222,6 +222,6 @@
 - [ ] Q3：弹幕实时通道二期选型——SSE vs `cachebus-redis` pub-sub vs 第三方 IM/弹幕 SaaS；是否需要支撑多实例水平扩展。
 - [ ] Q4：TTS/数字人供应商与预算：自研/开源（如本地 TTS + Live2D）与云厂商方案（讯飞/硅基智能/腾讯/阿里）的取舍；是否有园区统一采购。
 - [ ] Q5：小程序直播路径——微信小程序直播组件（需类目与资质、规则限制）vs 自建 `live-player`+RTC/CDN vs 视频号联动；T09 仓库主体资质是否已具备。
-- [ ] Q6：直播专享价与现有 `CarpaiPriceTier`/促销引擎/Medusa 价格的关系：是否新增 `LIVE` 价格类型，还是仅在 `CarpaiLiveProduct.livePrice` 存场次价并由下单链路校验。
+- [x] Q6（2026-12-25 已决）：直播专享价仅存 `CarpaiLiveProduct.livePrice`，不新增 `CarpaiPriceTier` 的 `LIVE` 维度；生效窗口=所属场次直播窗口（`LS_LIVE` 且 `actualStartDate ≤ now`，关播即失效）；原价依据取 `ProductPrice(DEFAULT_PRICE, CNY)` 当前有效价，挂车/改价时 `livePrice > originalPrice` 拒绝（400/40002，禁止虚构原价）；加购与下单归因共用 `carpaiLiveValidateCheckout` 校验口径（42211/42212/42213）。
 - [ ] Q7：管理端权限模型：T17 账号与 OFBiz `UserLogin/Party/Role`、店铺归属如何映射；主播运营角色是否需要细粒度权限（开播、改价、审核、发券分离）。
 - [ ] Q8：直播回放与内容留存周期、弹幕审计留存周期与隐私（访客 guestToken/手机号）合规要求。

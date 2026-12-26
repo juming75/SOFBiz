@@ -186,8 +186,27 @@ jobs:
             exit "$status"
           fi
 
+      - name: Run TR-8.2 fault injection smoke
+        env:
+          TR82_OFBIZ_STOP_CMD: "pkill -f 'org.apache.ofbiz' || true"
+          TR82_OFBIZ_START_CMD: "nohup ./gradlew --no-daemon ofbiz -x npmInstall -x nodeSetup -x prepareDocAssets > \"$RUNNER_TEMP/ofbiz-run.log\" 2>&1 < /dev/null &"
+          TR82_MEDUSA_LOG: "${{ runner.temp }}/medusa-backend.log"
+        run: |
+          set +e
+          NODE_PATH="$GITHUB_WORKSPACE/medusa/node_modules" node plugins/carpai-erp-bridge/smoke/live-tr82-fault-injection.cjs 2>&1 | tee "$RUNNER_TEMP/live-tr82-fault-injection.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "===== TR-8.2 failures ====="
+            grep -E '^(FAIL|=====)' "$RUNNER_TEMP/live-tr82-fault-injection.log" | tail -n 60 || true
+            while IFS= read -r line; do
+              echo "::error::${line}"
+            done < <(grep -E '^FAIL' "$RUNNER_TEMP/live-tr82-fault-injection.log" | head -n 40 || true)
+            exit "$status"
+          fi
+
       - name: Dump service logs on failure
         if: failure()
         run: |
           echo "===== OFBiz log ====="; tail -n 120 "$RUNNER_TEMP/ofbiz-run.log" || true
           echo "===== Medusa log ====="; tail -n 120 "$RUNNER_TEMP/medusa-backend.log" || true
+          echo "===== TR-8.2 log ====="; tail -n 80 "$RUNNER_TEMP/live-tr82-fault-injection.log" || true

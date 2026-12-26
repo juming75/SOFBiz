@@ -24,6 +24,7 @@ under the License.
     <!-- CarpAI 侧通过 /rest/carpai/* 读取业务数据；api 目录由 OFBizApiConfig 自动扫描。 -->
     <resource-loader name="main" type="component"/>
     <service-resource type="model" loader="main" location="servicedef/services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/aftersale-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/live-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/park-services.xml"/>
     <service-resource type="eca" loader="main" location="servicedef/bizac.xml"/>

@@ -52,6 +52,13 @@ carpai.park.sso.secret=__ENV__CARPAI_PARK_SSO_SECRET
 # 是否允许 debug 日志打印 API key 后 4 位 (绝不打印 secret). 生产必须 false
 carpai.debug.log-api-key=false
 
+# ────────────────────────────────────────
+# 4. 直播弹幕限流共享存储（O-2：多实例一致）
+# ────────────────────────────────────────
+# Redis URI（redis://127.0.0.1:6379 或 redis://:password@host:6379）
+#   环境变量: CARPAI_LIVE_REDIS_URI；未配置/连接失败时自动回退进程内限流（单实例）
+carpai.live.ratelimit.redis-uri=__ENV__CARPAI_LIVE_REDIS_URI
+
 # =====================================================================
 # 密钥注入方式 (任选其一)
 # ---------------------------------------------------------------------

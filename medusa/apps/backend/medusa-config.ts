@@ -48,6 +48,7 @@ module.exports = defineConfig({
     { resolve: "./src/modules/settlement" },
     { resolve: "./src/modules/ofbiz-adapter" },
     { resolve: "./src/modules/live-attribution" },
+    { resolve: "./src/modules/erp-integration" },
     {
       resolve: "@medusajs/medusa/auth",
       options: {

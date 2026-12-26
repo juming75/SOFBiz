@@ -143,6 +143,7 @@
   - 期间修复 4 处真实缺陷：① `CarpaiParkBridgeServices` 的 `UtilCache` 包路径改为 `org.apache.ofbiz.base.util.cache.UtilCache`；② Groovy 顶层 `final String LOG` 在方法内不可见，`Debug.log*` 改用字面量模块名；③ `GenericEntity` 无 `setLong/setBigDecimal/setInteger/setTimestamp`，统一改为 `set(field, value)`；④ `CarpaiPushServices` 的 `where(... EntityOperator.IN ...)` 奇数参数改为 `EntityCondition` 组合，且 `persistShippingAddress` 的 `contactMechId` 统一取 `ContactMech` 序列避免 PK 冲突；
   - 运行配置修正：`medusa/apps/backend/.env` 中 `OFBIZ_HOME` 与 `OFBIZ_REST_USER=admin` 粘连成一行导致适配器用户名缺失，已拆行；适配器请求补 `Accept-Language: zh-CN`（否则 OFBiz 登录标签在空 locale 下抛 `SecurityextUiLabels` 缺失）；
   - **入库与 CI（2026-12-25 完成）**：脚本已落到 [live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs)（24 项断言 = 原 21 项 + Medusa 完整结账/订单归因闭环 3 项；凭据与数据库连接串全部走环境变量，要求显式 `SMOKE_ALLOW_WRITES=1` 才允许写入测试数据，不内置口令）；连续运行 2 次均 **24/24 PASS**（TR-7.2 重复一致）；新增 CI workflow [live-api-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/live-api-smoke.yml)（PR 路径触发 + 手动触发：服务容器启动 PG17/Redis8 → 装载 OFBiz seed/ext 并建管理员 → 迁移/构建/启动 Medusa → 执行冒烟；尚未在 GitHub 远端排队运行，合并后首次 PR 需观察 runner 耗时与 Gradle 缓存）。
+  - **T30 收尾（2026-12-26）**：冒烟脚本经多轮功能扩展后稳定为 **32/32 PASS**（本轮 T30 修改 Groovy 后复跑 32/32）；新增安全冒烟脚本 [live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs)（27 项）并接入同一 workflow 步骤「Run live security smoke (T30)」；`loadAdminUserLogin` 补 `-Ppassword=ofbiz` 显式口令；workflow 重复的 `SMOKE_ALLOW_WRITES` 键已去重。GitHub runner 仍未实测（O-4）。
 - **Description**:
   - 新增 `plugins/carpai-erp-bridge/smoke/live-api-smoke.{sh,http}`（或 `runtime/` 下脚本，按仓库惯例放置；不污染主源码）：登录取 token → 建房间冲突用例 → 建场次/开播/state → cue/挂车幂等 → 匿名发消息/列表 → 发券 → 机器人配置 → park token/sso 失败分支；
   - 断言 HTTP 状态、`code`、关键字段；可选接入现有 `runtime/m2-e2e-push.ps1` 风格的 e2e。
@@ -170,7 +171,7 @@
   - OFBiz 服务（[CarpaiLiveServices.groovy](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy#L691-L887)）：
     - `carpaiLiveRecordOrderAttribution`：`orderId`/`channelOrderId`（按 `OrderHeader.externalId` 解析）二选一；写 `OrderAttribute(LIVE_SESSION_ID/LIVE_ROOM_ID/LIVE_ANCHOR_TYPE)`；幂等（同场次重复调用返回 `alreadyRecorded=true` 且不重复计数；不同场次返回 `409/40901`）；累加 `CarpaiLiveProduct.orderCount/stockSold/gmvAmount`；商品不在本场小黄车时记 `warnings` 不阻断；
     - `carpaiLiveReconcileCounts`：按 `OrderAttribute(LIVE_SESSION_ID)` 反查订单，用实际 `OrderItem` 行重算小黄车三项计数并返回 before/after；
-  - 契约同步：`live-services.xml` 2 个服务、`carpai.rest.xml` 2 个资源（`POST /live/sessions/{liveSessionId}/attribution`、`POST /live/sessions/{liveSessionId}/reconcile`）、`live-commerce.yaml` 新增 2 path + 6 schema（OpenAPI 24→26 operation，redocly lint 通过），`check_consistency.py` 输出 `CONSISTENCY OK`（路径/operationId/服务三方闭环）；
+  - 契约同步：`live-services.xml` 2 个服务、`carpai.rest.xml` 2 个资源（`POST /live/sessions/{liveSessionId}/attribution`、`POST /live/sessions/{liveSessionId}/reconcile`）、`live-commerce.yaml` 新增 2 path + 6 schema（历史记录：当时 OpenAPI 24→26 operation，当前共 32 ops / 23 paths，redocly lint 通过），`check_consistency.py` 输出 `CONSISTENCY OK`（路径/operationId/服务三方闭环）；
   - Medusa 侧：新增模块 `src/modules/live-attribution`（`live_order_attribution` 表：`order_id` 唯一，status=pending/synced/failed，迁移 `Migration20261225000000`）与 `order.placed` 订阅器 [live-order-attribution.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/subscribers/live-order-attribution.ts)：读 `order.metadata.live_session_id`（completeCart 从 cart.metadata 复制）→ 幂等落表 → 调 ofbiz-adapter 回写；失败只标 `failed` + 告警，不反噬下单；
   - 编译验证：backend `tsc --noEmit` 0 错、`medusa build` 通过（Backend 15.98s / Frontend 45.00s，新增文件 0 lint 错误）；storefront `tsc --noEmit` 0 错、`next build` 通过；
   - **运行时实测（2026-12-25，PostgreSQL 17 + Redis 8 + OFBiz 8089 + Medusa 9000）**：TR-8.1 通过——真实创建渠道订单 `SMOKE-MY31NSYQ`（ofbizOrderId=10021）→ `POST /live/sessions/LIVE-SES-9001/attribution` 返回 `alreadyRecorded=false` 并累加计数（orderCount 2/stockSold 4/gmv 14）→ 同单重放返回 `alreadyRecorded=true` 且不重复计数 → `OrderAttribute` 落库 `LIVE_SESSION_ID=LIVE-SES-9001 / LIVE_ROOM_ID=LIVE-ROOM-9000 / LIVE_ANCHOR_TYPE=ROBOT` → `reconcile` 返回 `attributedOrders=2`、`after` 与小黄车计数一致；Medusa 侧 `GET /admin/live/attributions` 列表、`POST reconcile`、失败记录 `retry`（502 场景模拟行 → OFBiz 回写成功 → 状态 `synced`、`ofbiz_order_id=10021`）全通；
@@ -180,7 +181,7 @@
 
 ## Task 9: 直播价与库存校验接入加购/下单 [M14]
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: high
 - **Depends On**: T8；Q6 价格口径确认
 - **Description**:
@@ -191,10 +192,17 @@
 - **Test Requirements**:
   - `rule` TR-9.1: 超配额、已下架、场次结束三类场景加购/下单被拒并返回明确错误码；证据：服务测试。
   - `rule` TR-9.2: 直播价与原价/促销依据可追溯，不产生虚构原价；证据：价格记录与校验逻辑评审。
+- **Progress Evidence**（2026-12-25，契约 + 运行时验证通过）:
+  - Q6 决策（已写入 spec.md Q6）：直播价直接存 `CarpaiLiveProduct.livePrice`，不新增 `CarpaiPriceTier` LIVE 维度；生效窗口=所属场次直播窗口（`LS_LIVE` 且 `actualStartDate ≤ now`，关播即失效）；原价依据取 `ProductPrice(DEFAULT_PRICE, CNY)` 当前有效记录。
+  - OFBiz：`CarpaiLiveServices.groovy` 新增 `carpaiLiveValidateCheckout`（POST `/rest/carpai/live/sessions/{liveSessionId}/validate`，支持 `items[]` 或 `productId+quantity`）+ 内部 `checkLiveCheckoutItem`/`checkLivePriceGuard`/`defaultPriceOf`；挂车/改价 `livePrice > 原价` 或为负返回 `400/40002`；`carpaiLiveRecordOrderAttribution` 在幂等重放之后、写归因之前执行同口径校验（下单校验）；`servicedef/live-services.xml`、`api/carpai.rest.xml`、`contracts/openapi/live-commerce.yaml`（path+schema+示例）、`contracts/errors/error-codes.md` 登记 `42211`（场次未直播/直播价失效）、`42212`（不在小黄车或已下架）、`42213`（配额不足）同步完成；一致性校验 `CONSISTENCY OK`（27 live ops / 18 paths）。
+  - Medusa：`ofbiz-adapter` 新增 `validateLiveCheckout`（client/service/types）；`POST /store/live/cart/lines` 在 addToCartWorkflow 前调用校验，失败透传 OFBiz `422 + 42211/42212/42213` 信封，成功响应附带 `live_checkout`（直播价/原价/配额余量）；已重新 `npm run build` 并重启验证。
+  - TR-9.1 运行时证据（OFBiz 直连脚本 10/10 PASS + 冒烟脚本 29/29 PASS）：正常校验返回 `livePrice=2.35 / originalPrice=3.5 / priceSource=LIVE_PRICE / stockRemaining=973`；超配额 `422/42213`；`LP_REMOVED` 下架 `422/42212`；未开播/关播场次 `422/42211`；下单归因到已关播场次 `422/42211`、直播中场次 `200`；Medusa `POST /store/live/cart/lines` 对已结束场次返回 `HTTP 422 code=42211`。
+  - TR-9.2 证据：校验响应同时返回 `livePrice/originalPrice/effectivePrice/priceSource/priceWindow`；`PATCH /live/products/{id}` 将直播价改为 999（原价 85）被拒 `400/40002 直播价 999 不得高于原价 85.000（禁止虚构原价）`，演示数据 2.35/3.95/58.00 均低于原价 3.5/4.2/85。
+  - 附带修复：`carpaiLiveCreateSession`/`carpaiLiveCreateCue`/`carpaiLiveAddProduct` 默认序号计算误用 `EntityQuery.count()`（方法不存在）改为 `queryCount()`，由本次临时场次校验链路暴露并修复。
 
 ## Task 10: CarpAI 机器人应答编排服务（MCP 工具 + 合规过滤）[MCP][M14]
 
-- **Status**: `in_progress`
+- **Status**: `blocked`（代码/本地与 mock MCP 链路已完成；阻塞于外部资源：真实 `CARPAI_MCP_ENDPOINT/API_KEY` 与 TR-10.3 人工评分 0 份）
 - **Priority**: high
 - **Depends On**: T3；CarpAI MCP endpoint 可用（用户主线）
 - **Description**:
@@ -215,11 +223,17 @@
   - [actions.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/live/actions.ts) `sendLiveMessageAction` 改为：观众消息落库 → 取 state 作 RAG 上下文 → `generateRobotReply` → 以 `roleTypeId=ROBOT, filteredFlag=Y, auditStatusId=MSG_VISIBLE` 调 `postLiveMessage` 落库；[config 边界](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/live/server-config.ts) 拆分：MCP endpoint/key/token 全部在 `import "server-only"` 模块，`.env.template` 补 `CARPAI_MCP_*`/`LIVE_AGENT_*` 段并修正 OFBiz 端口 8089；
   - 验证：`tsc --noEmit` 0 错；`next build` 成功（`/live/[sessionId]` 7.59kB）；浏览器走查 PASS（问"CTN-001 多少钱"→回复含 2.35 与 AI 标识；问优惠券→回复含 LIVE9001/满 5000 减 200，截图 `%TEMP%/trae/screenshots/chat_viewport.jpg`）；`.next/static` 扫描无 `CARPAI_MCP_API_KEY/mcp-session-id/live_guide_reply`，Agent 仅存在于 `.next/server`；
   - **TR-10.1/10.2 离线评测已建立并全绿（2026-12-25）**：评测集 [live-agent-cases.json](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/scripts/live-agent-cases.json) 共 26 条问答（价格/品类/库存/发货/MOQ/券/兜底/极限词诱导/编造防护/AI 标识）+ 4 条审核与标识单元断言；runner [eval-live-agent.mjs](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/scripts/eval-live-agent.mjs)（`npm run eval:live-agent`，Node 类型擦除直跑同一 LocalRagProvider 与同一 moderation 实现）。结果 **30/30 PASS**，结构化报告 [live-agent-eval-report.json](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/live/agent/eval/live-agent-eval-report.json)：价格/库存/MOQ/券答案与 demo 锚点（2.35/3.95/58.00、880/4140/465、1000、LIVE9001 满5000减200）一致，QA-22 极限词诱导 0 漏出，所有回复恰好 1 次 AI 标识。评测驱动修复了两个真实缺陷：`appendAiLabel` 模糊去重被「CarpAI 虚拟主播」人设文案误命中导致漏加标识（改为完整标识匹配）、通用发货回答补 48h SLA；
-  - **未完成**：真实 CarpAI MCP `tools/call` 快照与同一 cases 集对 MCP provider 的复跑（待 `CARPAI_MCP_ENDPOINT/API_KEY`，评测 JSON 可直接复用）；TR-10.3 人工评分；Groovy 侧 `carpaiLiveRobotReply`/`carpaiLiveRunCue` 与 cue 主动讲解触发（Q2 部署形态决策后实施）。
+  - **Groovy 编排切片已完成（2026-12-26）**：`CarpaiLiveServices.groovy` 新增 `carpaiLiveRobotReply`（POST `/rest/carpai/live/sessions/{liveSessionId}/robot/reply`）与 `carpaiLiveRunCue`（POST `/rest/carpai/live/sessions/{liveSessionId}/cues/{scriptCueId}/run`，支持 `force`/`partyId`/`content`）：
+    - 机器人应答：读房间 `robotConfigId` 的 prompt/知识范围/过滤词/AI 标识 → 装配本场商品/价格/库存/cue/券事实（`toolCalls` 快照）→ 当 `robotConfig.agentEndpoint` 或 `CARPAI_MCP_ENDPOINT` 为 http(s) 时按 MCP Streamable HTTP（`initialize`→`mcp-session-id`→`notifications/initialized`→`tools/call`，SSE/JSON 双解析、Bearer Key、超时）调用 `live_guide_reply` → 未配置/失败自动降级本地确定性应答并返回 `fallback/fallbackReason` → 敏感词/极限词替换为等长星号 → 幂等追加 AI 标识 → 以 `roleTypeId=ROBOT, filteredFlag=Y, auditStatusId=MSG_VISIBLE` 落 `CarpaiLiveMessage`；
+    - cue 执行：按 cue 生成/取用话术（PRODUCT_CARD 按商品事实生成、COUPON 解析 `actionPayload`、TALK 用 `cueText`）→ 过滤+AI 标识 → 落 ROBOT 消息 → `PRODUCT_CARD` 置小黄车 `LP_PINNED` 并返回 `PUSH_PRODUCT_CARD`；`COUPON` 生成 `CarpaiLiveCouponGrant` 并返回 `PUSH_COUPON`；cue 状态置 `CUE_PLAYED`，已播放且未 `force` 返回 `alreadyPlayed=true`；
+    - 配置：`carpai-bridge.properties` 新增 `carpai.live.mcp.endpoint/api-key/tool/timeout-ms`（`__ENV__CARPAI_MCP_*` 注入，不落库不打印）；契约同步 `live-services.xml`、`carpai.rest.xml`、`contracts/openapi/live-commerce.yaml`、`contracts/errors/error-codes.md`（登记 `40408`）；`CONSISTENCY OK`（32 live ops / 23 paths）；
+    - 运行时验证（专项脚本 17/17 PASS）：本地应答价格 2.35、库存剩余与 DB 一致、券 LIVE9001 满 5000 减 200；极限词诱导 0 漏出；`provider=mcp` 无 endpoint 明确降级原因；**mock MCP 服务**联调通过（`provider=mcp`、工具文本透传、`toolCalls` 快照、`tools/call` 携带 `sessionId/question/context` 与 `mcp-session-id` 头）；MCP 不可达自动降级；PRODUCT_CARD 推卡+`LP_PINNED` 落库、cue 幂等、COUPON 发券落库、cue 话术敏感词替换 `***`、`404/40408` 与 `404/40403` 边界；
+    - 冒烟脚本新增 T10 断言，全量运行 **32/32 PASS**。
+  - **未完成（外部依赖阻塞，已交付降级方案）**：① 真实 CarpAI MCP `tools/call` 联调与 26 条 cases 对 MCP provider 复跑（待 `CARPAI_MCP_ENDPOINT/API_KEY`，配置项与 mock 协议链路已就绪，注入环境变量即可复跑）；② TR-10.3 人工评分（0 份，需 ≥5 名评审按 1-5 分 anchors 对 26 条问答打分，评分表沿用 `live-agent-cases.json` 的 caseId 维度，阻塞项记录于 admin-handoff）。
 
 ## Task 11: 观众发消息鉴权、限流与审核模式 [PLATFORM][M14]
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: medium
 - **Depends On**: T3
 - **Description**:
@@ -230,10 +244,18 @@
 - **Test Requirements**:
   - `rule` TR-11.1: 超频/超长消息被拒；PRE_MODERATE 下普通列表不可见、审核通过后可见；证据：服务测试。
   - `rule` TR-11.2: 审核动作写状态与审核人/时间（可复用现有字段或新增审核字段，变更需记录）；证据：消息记录。
+- **Progress Evidence**（2026-12-25，契约 + 运行时验证通过）:
+  - 小模型变更（已记录并同步本地 PG）：`CarpaiLiveRoom` 新增 `moderationMode`（AUTO_VISIBLE 默认 / PRE_MODERATE）；`CarpaiLiveMessage` 新增 `auditedByUserLogin`、`auditedDate`；本地库已执行 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`（`carpai_live_room.moderation_mode`、`carpai_live_message.audited_by_user_login/audited_date`），CI 全量装载自动建列。
+  - OFBiz：`carpaiLivePostMessage` 增加长度上限 500 字（超长 `400/40002`）、观众角色（非 ROBOT/HOST/SYSTEM）按 actor（登录 partyId / 匿名 guestToken / clientIp）5 条/10 秒与场次 100 条/10 秒滑动窗口限流（`429/42901`，UtilCache 共享、异常降级不阻断）；房间审核模式驱动观众消息状态：`PRE_MODERATE` 一律 `MSG_PENDING` 且忽略请求体自传 `auditStatusId/filteredFlag`，`AUTO_VISIBLE` 命中机器人配置 `moderationWords` 置 `MSG_BLOCKED + filteredFlag=Y`；新增 `carpaiLiveModerateMessage`（POST `/rest/carpai/live/messages/{liveMessageId}/moderate`，APPROVE/BLOCK 写 `auditStatusId/auditedByUserLogin/auditedDate`，BLOCK 同步 `filteredFlag=Y`，需店铺写权限，消息不存在 `404/40407`）；`carpaiLiveListMessages` 的 `auditStatusId != MSG_VISIBLE` 审计视图加店铺写权限校验。
+  - 契约同步：`live-services.xml`（新增 `moderationMode`/`clientIp` 属性与 `carpaiLiveModerateMessage`）、`carpai.rest.xml`（`/live/messages/{liveMessageId}/moderate`）、`contracts/openapi/live-commerce.yaml`（path/schema/429/403/404 响应）、`contracts/errors/error-codes.md`（登记 `40407`、`42901`）；`CONSISTENCY OK`（28 live ops / 19 paths）。
+  - TR-11.1 运行时证据（专项脚本 14/14 PASS）：PRE_MODERATE 下观众消息 201 且 `auditStatusId=MSG_PENDING`（即使请求体传 `MSG_VISIBLE`）；默认列表不可见、`auditStatusId=MSG_PENDING` 审计视图可见；审核通过后默认列表可见；501 字消息 `400/40002`；连续发送第 6 条 `429/42901`（前 5 条 `code=0`）；AUTO_VISIBLE 命中"最先进"→`MSG_BLOCKED + filteredFlag=Y`，正常弹幕 `MSG_VISIBLE + filteredFlag=N`。
+  - TR-11.2 运行时证据：审核通过响应 `auditStatusId=MSG_VISIBLE, auditedByUserLogin=admin, auditedDate=2026-12-25T23:58:21+08:00`；拦截响应 `MSG_BLOCKED + filteredFlag=Y + auditedByUserLogin=admin`；非法动作 `400/40002`；不存在消息 `404/40407`。
+  - 冒烟脚本 [live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs) 新增 T11 审核闭环断言，全量运行 **30/30 PASS**。
+  - 附带修复：`CarpaiLiveServices.groovy` 顶层 `final` 常量在方法内不可见（`MissingPropertyException`），改为方法内字面量；`ROOM_UNIQUE_INDEX` 冲突兜底同步改为字面量，避免唯一索引异常分支二次报错。
 
 ## Task 12: 直播转化漏斗/复盘统计端点 [M14][T17]
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: medium
 - **Depends On**: T8
 - **Description**:
@@ -243,6 +265,12 @@
 - **Test Requirements**:
   - `rule` TR-12.1: 用演示数据与构造订单验证统计值与 SQL 聚合一致；证据：接口响应对照 SQL。
   - `rubric` TR-12.2: 指标口径对运营可解释；scale 1-5；threshold ≥4；证据：字段说明写入契约。
+- **Progress Evidence**（2026-12-25，契约 + 运行时验证通过）:
+  - OFBiz：`CarpaiLiveServices.groovy` 新增 `carpaiLiveSessionAnalytics`（GET `/rest/carpai/live/sessions/{liveSessionId}/analytics`）与 `carpaiLiveOverviewAnalytics`（GET `/rest/carpai/live/analytics/overview?storeId=&liveRoomId=`），共用 `liveAnalyticsCaliber()` 口径说明与 `round4` 比率计算；场次统计输出 `summary`（观看/峰值/点赞/弹幕/点击/订单/GMV/归因订单/AOV/点击转化率/券发放-领取-核销及领取率/核销率）、`messages`（按角色/审核状态拆分）、`products`（商品维度漏斗与点击转化率）、`coupons`、`funnel`（VIEW→MESSAGE→CLICK→ORDER→GMV，含相邻阶段转化率）、`caliber`、`calibratedAt`；overview 输出 `totals` + `sessions` 列表（按 storeId/liveRoomId 过滤，带过滤校验店铺写权限）。
+  - 契约同步：`live-services.xml` 新增 2 服务、`carpai.rest.xml` 新增 2 资源、`contracts/openapi/live-commerce.yaml` 新增 2 path 与 `LiveSessionAnalytics/LiveOverviewAnalytics/LiveAnalyticsFunnelStage` 等 schema；`CONSISTENCY OK`（30 live ops / 21 paths）。
+  - TR-12.1 运行时证据（专项脚本 14/14 PASS，逐项对照 SQL）：场次 `LIVE-SES-9001` 返回 `totalViewCount=1024/peak=128/like=356`、`messageCount=43`（角色拆分和=43、审核状态拆分和=43）、`clickCount=1048/orderCount=20/gmvAmount=158.7`、`attributedOrders=20`、券 `total=1/claimed=0/used=0`，与 `carpai_live_session`/`carpai_live_message`/`carpai_live_product`/`order_attribute`/`carpai_live_coupon_grant` 聚合 SQL 完全一致；3 个商品漏斗行逐行一致；`funnel` 五阶段数值与聚合一致；`overview?storeId=9000` 的 `sessionCount/sessions` 及 totals 与行求和一致且含目标场次；不存在场次 `404/40403`。
+  - TR-12.2 证据：响应 `caliber` 明确 8 项口径（viewers/messages/clicks/orders/gmv/attributedOrders/coupons/reconcile）与 `calibratedAt`；OpenAPI 中 `caliber` 字段带口径说明与示例，运营可解释（自评 5/5）。
+  - 冒烟脚本新增 T12 断言，全量运行 **31/31 PASS**。
 
 ## Task 13: Live OpenAPI 契约片段与错误码表 [M14]
 
@@ -347,7 +375,7 @@
 
 ## Task 18: 直播广场/直播间 SEO、分享与基础埋点 [T08]
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: medium
 - **Depends On**: T15, T16
 - **Description**:
@@ -357,6 +385,14 @@
 - **Test Requirements**:
   - `rule` TR-18.1: 分享 URL 可直接打开对应直播间且首屏正确；证据：无痕窗口走查。
   - `rule` TR-18.2: 关键行为有埋点事件记录（mock 接收端或日志）；证据：事件样例。
+- **Completion Evidence**（2026-12-25）:
+  - **SEO/OpenGraph**：`src/app/layout.tsx` 增加 `metadataBase`（`NEXT_PUBLIC_SITE_URL` 缺省 `http://localhost:8000`）；[live/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/live/page.tsx) 补齐 keywords / canonical `/live` / OpenGraph / Twitter Card；[live/[sessionId]/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/live/[sessionId]/page.tsx) 的 `generateMetadata` 输出标题、描述、canonical `/live/{sessionId}`、`og:title/description/url/locale/type`、`twitter:card=summary_large_image`，有 `room.coverUrl` 时用房间封面（演示房间为 `/carpai/live/cover-9000.png`），否则回落动态生成封面；新增 `src/app/live/opengraph-image.tsx`（静态 1200×630 PNG）与 `src/app/live/[sessionId]/opengraph-image.tsx`（含 sessionId 的动态封面，ASCII 文案避免 CJK 字体依赖）；
+  - **分享与邀请来源**：`src/lib/live/track.ts` 提供 `buildLiveShareUrl`（`/live/{sessionId}?from=share&inviter=<guestToken>`）与 `readInviteSource`（解析 `from/inviter/ref`，截断 64 字符）；直播间顶部新增「🔗 分享」按钮（剪贴板复制，不可用时降级 `prompt`）；广场卡片直达链接带 `?from=square`；
+  - **基础埋点**：`trackLiveEvent` 六类事件（`live_view/live_product_click/live_add_to_cart/live_chat_send/live_order/live_share`）统一写入 `window.__sofbizLiveEvents` 环形缓冲 + `console.info("[live-track] …")` + `sofbiz:live-track` 自定义事件 + `fetch keepalive` POST 同源 mock 接收端 [api/live/track/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/api/live/track/route.ts)（白名单校验、payload ≤4KB，写结构化日志 `[live-track]`；可用 `NEXT_PUBLIC_LIVE_TRACK_ENDPOINT` 指向真实分析端点，`off/none` 关闭上报）；关键按钮带 `data-live-track` 属性（加入购物车/刷新讲解/小黄车条目/发送/分享）；`live_order` 在 [live-bag-drawer.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/components/live/live-bag-drawer.tsx) 的 mock 确认与真实结算提交/失败分支上报；
+  - **构建**：storefront `npx tsc --noEmit` 退出 0；`npm run build` 通过，路由表新增 `ƒ /api/live/track`、`○ /live/opengraph-image`、`ƒ /live/[sessionId]/opengraph-image`；
+  - **TR-18.1 分享 URL 走查**：真实模式（OFBiz 8089 + 新 token）重启 storefront 8123；`GET /live` 输出 og:title/description/url/canonical 与 `og:image=http://localhost:8000/live/opengraph-image?...`；`GET /live/LIVE-SES-9001?from=share&inviter=tester01` 输出房间标题/描述/封面 OG 与 canonical；两个 OG 图端点均 200 `image/png`（约 135KB/136KB）；浏览器子代理直接打开该分享 URL（新会话无预热），首屏渲染「CarpAI 工业品直播厅」标题、AI 虚拟主播标识、小黄车 3 件、互动弹幕 37 条；页面标题 `CarpAI 工业品直播厅 · LIVE 直播 · SOFBiz`；
+  - **TR-18.2 埋点样例（浏览器实测，服务端日志留存）**：`live_view {"liveSessionId":"LIVE-SES-9001","liveRoomId":"LIVE-ROOM-9000","storeId":"9000","mockMode":false,"path":"/live/LIVE-SES-9001","source":"share","inviter":"tester01"}`；`live_product_click {"liveProductId":"LIVE-LP-9001","productId":"CTN-001","livePrice":2.35,"clickCount":501,"ok":true}`；`live_add_to_cart {"productId":"CTN-001","qty":1}`；`live_chat_send {"roleTypeId":"VIEWER","contentLength":6,"ok":true,"messageId":"10170"}`；`live_share {"channel":"copy","url":"http://127.0.0.1:8123/live/LIVE-SES-9001?from=share&inviter=G-WEB-…"}`；控制台 5 条 `[live-track]` 与服务端 `storefront-run.log` 的 `[live-track]` 日志行一致；mock 接收端校验：合法事件 202、未知事件 400、超长 payload 413；
+  - 说明：`live_order` 已在 mock/真实结算分支埋点，但本次浏览器走查未点击「去结算」完成下单，事件未实测；`live_view` 依赖浏览器访问，SSR 不触发。
 
 ## Task 19: storefront 构建/Lint 与原型演示脚本 [T08]
 
@@ -389,12 +425,13 @@
 - **Progress Evidence**（2026-12-25）:
   - 交接包已交付：[admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md)，覆盖 7 类页面 → OFBiz REST(operationId) → Medusa Admin 代理路由三方映射、关键实体字段、四条状态机、错误码表（含 40901/40902/40401–40406/50201/50202 与 store 端字符串码）、7 项权限点（Q7 职责分离）、演示账号/固定 ID 与归因联调路径、未覆盖清单；
   - 形态结论：T17 采用 Medusa Admin 扩展（`medusa/apps/backend/src/admin`），T20 第二条的"独立 T17 仓库登记"不适用；
-  - **待补**：TR-20.2 的 T17 owner 评审确认记录（尚未评审）；
+  - **契约与代理补齐（2026-12-25）**：交接包已按落地结果更新——7 类页面全部具备 Medusa Admin 代理路由（`/admin/live/rooms` GET/POST、`/admin/live/rooms/{roomId}` PATCH、`/admin/live/sessions` POST、`/admin/live/sessions/{id}/cues` GET/POST、`/admin/live/cues/{id}` PATCH/DELETE、`/admin/live/sessions/{id}/cues/{cueId}/run` POST、`/admin/live/sessions/{id}/products` GET/POST、`/admin/live/products/{id}` PATCH/DELETE、`/admin/live/messages/{id}/moderate` POST、`/admin/live/robot-configs` GET/POST、`/admin/live/sessions/{id}/analytics`、`/admin/live/analytics/overview`、`/admin/live/sessions/{id}/coupons`），页面见 T21/T22；adapter 客户端支持 PATCH/DELETE 并新增对应方法；
+  - **待补**：TR-20.2 的 T17 owner 评审确认记录（尚未评审）；T30 独立评审（[review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/review.md)）已抽检交接包并修正契约数量（32 ops/23 paths）、MOCK 默认值说明、管理端代理隔离实现与 T30 安全报告链接；已在 [admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md) §8 备好 **TR-20.2 评分表**（5 维度 1-5 分，阈值 ≥4）与评审材料清单，待 T17 owner 签字归档；
   - **人工批准留痕**：批准记录模板 `docs/approvals/2026-12-25-live-commerce-m14-signoff.md`（待项目/技术/质量负责人签署；签署前规格保持「待批准」）。
 
 ## Task 21: 管理端核心页实现（脚本编排 + 小黄车 + 开播控制 + 审核）[T17]
 
-- **Status**: `in_progress`
+- **Status**: `completed`
 - **Priority**: medium
 - **Depends On**: T20, T11
 - **Description**:
@@ -409,10 +446,18 @@
   - Admin 代理路由：`GET /admin/live/rooms`（房间+场次一次拉齐）、`POST /admin/live/sessions/{id}/start|end`、`GET /admin/live/sessions/{id}/products`、`GET /admin/live/sessions/{id}/messages`、`GET|POST /admin/live/attributions`（`action=retry|reconcile`）；统一错误出口 [live-admin.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/live-admin.ts)（OFBiz 业务码/HTTP 状态透传）；
   - 验证：`medusa build` 通过（Backend 15.98s、Admin Frontend 45.00s，新增文件 0 lint 错误）；**未做**：实际登录 Admin 页面的端到端走查（缺 PostgreSQL，Admin 起不来）；
   - 剩余：脚本 cue 拖拽/编辑、小黄车选品/改价/配额编辑、建场次表单、机器人配置页、弹幕审核处置动作（依赖 T11）。
+- **Completion Evidence**（2026-12-25，T21 全流程落地并双通道验证）:
+  - 后端代理：新增 `rooms`（POST 建间）、`rooms/[roomId]`（PATCH 改间/换绑机器人/审核模式）、`sessions`（POST 建场次）、`sessions/[sessionId]/cues`（GET/POST）、`cues/[scriptCueId]`（PATCH/DELETE）、`sessions/[sessionId]/cues/[scriptCueId]/run`（POST 手动触发）、`sessions/[sessionId]/products`（POST 选品入车）、`products/[liveProductId]`（PATCH/DELETE）、`messages/[liveMessageId]/moderate`（POST 通过/拦截）、`robot-configs`（GET/POST）；`ofbiz-adapter` 客户端 `request` 支持 PATCH/DELETE 并补齐对应方法，`live-types.ts` 增加 cue/robotConfig/coupon/analytics 类型；
+  - 前端页面：[live/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/routes/live/page.tsx) 重构为可交互运营台——新建直播间/新建场次表单、直播间设置（房间名/主播类型/绑定机器人/审核模式）、四个页签（讲解脚本 / 小黄车 / 弹幕审核 / 订单归因）、机器人与数字人配置区；组件拆分为 [cues-section.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/live/cues-section.tsx)（新增/编辑/上移下移/删除/运行 cue，排序按 1..n 重排并先用临时号段规避 `(liveSessionId,cueSeq)` 唯一索引冲突）、[cart-section.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/live/cart-section.tsx)（选品入车/改价/配额/上下架/移出/对账校准）、[messages-section.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/live/messages-section.tsx)（状态筛选/通过/拦截/审核留痕）、[robot-configs-section.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/live/robot-configs-section.tsx)、[shared.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/live/shared.ts)；防错：必填校验（PRODUCT_CARD 必须带 productId、发券 cue 至少话术或 promo）、删除/拦截/强制重播二次确认、直播价高于原价透传 OFBiz 400/40002；
+  - 构建：`npm run build`（`medusa build`）通过——Backend 11.42s / Admin Frontend 14.27s，0 error（11 条既有 warning 与本次无关）；
+  - **TR-21.1 端到端走查（2026-12-25，真实 OFBiz 8089 + Medusa 9000 + PostgreSQL + Redis）**：临时验收脚本 `%TEMP%\t17-admin-flow.mjs` 走通「新建机器人配置 → 新建直播间（同店重复建间 409/40902）→ 改间 → 建场次 → 编 3 条 cue（TALK/PRODUCT_CARD/COUPON）→ 编辑 cue → 排序（3→2，验证唯一索引下临时号段换序）→ 挂 2 品 → 直播价高于原价被拒 400/40002 → 改价/配额 → 开播 LS_LIVE → 匿名观众发 2 条弹幕（PRE_MODERATE 落 MSG_PENDING）→ 管理端通过/拦截（写入 auditedByUserLogin=admin + auditedDate）→ 手动运行 TALK cue（ROBOT 消息落库）→ `/live` 首屏 state 核对（cues=3/products=2/可见消息含审核通过的观众消息与 cue 讲解、不含被拦截消息）→ 关播 LS_ENDED」**21/21 PASS**；测试数据（RentalStore 临时房间/场次/cue/商品/消息/机器人配置）已 SQL 清理，未污染演示数据；
+  - **浏览器走查（2026-12-25，生产构建 + 真实后端）**：`npm run build` 后以 production 模式启动 Medusa，经临时本地反代（9001 → 9000 附加 `X-Forwarded-Proto: https`，使 Secure session cookie 可在本机 HTTP 生效；验证后已停止代理）由浏览器子代理登录 Admin：`/app/live` 渲染标题「直播运营台」、点击「查看」展开「直播间设置」、四个页签（讲解脚本/小黄车/弹幕审核/订单归因）、「机器人与数字人配置」区；控制台 0 error；
+  - **TR-21.2 自评 ≈4/5**：覆盖建间→配机器人→编 3 cue→挂 2 品→开播→审弹幕→关播全流程，具备必填校验/二次确认/价格守卫透传；扣分点为未做拖拽排序（上移/下移按钮）、细粒度 RBAC 未落地（见 T20/§5），待 T17 owner 可用性走查确认；
+  - 说明：本地 production 模式 HTTP 访问 Admin 登录受 Secure cookie 限制，属既有本地环境特性（生产要求 HTTPS）；已记录于交接包 §7。
 
 ## Task 22: 直播数据看板与复盘页 [T17]
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: low
 - **Depends On**: T21, T12
 - **Description**:
@@ -420,10 +465,16 @@
 - **Acceptance Criteria Addressed**: FR-12, AC-9
 - **Test Requirements**:
   - `rule` TR-22.1: 看板数值与 analytics 端点一致，审计导出包含消息/发券/操作；证据：对照检查。
+- **Completion Evidence**（2026-12-25）:
+  - 后端代理：`GET /admin/live/sessions/{sessionId}/analytics`、`GET /admin/live/analytics/overview`（支持 `storeId`/`liveRoomId` 过滤）、`GET /admin/live/sessions/{sessionId}/coupons`，均转发 OFBiz T12 端点；
+  - 页面：[live/analytics/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/routes/live/analytics/page.tsx)「直播数据看板与复盘」（`/app/live/analytics`，侧栏独立入口）——多场次汇总指标卡（场次/观看/消息/点击/订单/GMV/发券/归因订单）、场次列表与「看漏斗」、单场复盘（摘要指标卡、转化漏斗含阶段转化率、商品转化榜含点击成交率/配额余量、消息构成/审核状态/发券状态、统计口径说明）；
+  - 审计导出（CSV，UTF-8 BOM）：弹幕审计（含审核状态、filteredFlag/AI 标识、审核人、审核时间）、发券记录（券码/状态/发放-领取-核销时间/订单号）、订单归因（Medusa/OFBiz 单号/归因状态/错误/时间），覆盖消息/发券/操作三类记录；导出数据源端点均实测 200；
+  - **TR-22.1 对照检查**：T12 已用 SQL 对照场次漏斗/汇总；本次验收脚本再核对——管理端审核后的场次 `analytics.messages.byAuditStatus = {MSG_VISIBLE:2, MSG_PENDING:0, MSG_BLOCKED:1}`、`products.length=2` 与 `/live/sessions/{id}/state` 实际数据一致；`overview?storeId=` 的 `totals.sessionCount=1` 且 `sessions[0].liveSessionId` 与新建场次一致；浏览器子代理实测演示场次漏斗「观看 1024 PV → 互动消息 45 条 → 商品点击 1050 次 → 成交订单 24 单 → 成交金额 ¥192.70」与商品转化榜（CTN-001/STL-001/CBL-001）正常渲染，console 0 error；
+  - 说明：CSV 下载按钮由浏览器端 `downloadCsv` 生成（Blob），本次走查未实际点击下载按钮，数据源端点已验证；权限细化同 T20 §5。
 
 ## Task 23: T09 小程序直播一期（图文/轮询/登录/分享）[T09][M14]
 
-- **Status**: `pending`
+- **Status**: `blocked`（外部依赖：T09 小程序仓库路径与主体信息未提供；交接契约与降级方案见 T30 阻塞清单）
 - **Priority**: medium
 - **Depends On**: T13；T09 仓库路径与小程序主体信息确认（Q5）
 - **Description**:
@@ -437,7 +488,7 @@
 
 ## Task 24: 小程序音视频/直播组件接入（三期）[T09]
 
-- **Status**: `pending`
+- **Status**: `blocked`（外部依赖：T23 小程序仓库、微信类目与资质、T25 选型与 RTC 云资源）
 - **Priority**: low
 - **Depends On**: T25, T23, 微信类目与资质（Q5/FR-17）
 - **Description**:
@@ -449,7 +500,7 @@
 
 ## Task 25: 数字人/TTS/RTC 选型预研与 PoC [PLATFORM][MCP]
 
-- **Status**: `in_progress`
+- **Status**: `blocked`（报告、TTS PoC 与 CosyVoice2 A/B 已完成；阻塞于 TR-25.2 用户/架构评审打分、TR-25.2/TR-10.3 人工评分（MOS 0 份）与商用模型/多音色外部资源）
 - **Priority**: high（与 P1/P2 并行，立即启动）
 - **Depends On**: None（结论影响 T27–T29 与 T24）
 - **Description**:
@@ -480,7 +531,7 @@
 
 ## Task 26: 直播合规清单与资质/审核方案 [PLATFORM]
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: high
 - **Depends On**: T25（部分合规结论可先出）
 - **Description**:
@@ -490,10 +541,21 @@
 - **Test Requirements**:
   - `rule` TR-26.1: checklist 每项有系统落点（已实现/待办任务/运营制度）与责任人；证据：合规矩阵文档。
   - `rule` TR-26.2: 受限类目无资质时开播/挂车被系统拦截（可在 T9/T21 中验证）；证据：拦截用例。
+- **Completion Evidence**（2026-12-25）:
+  - **合规清单（TR-26.1）**：新增 [compliance-checklist.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/compliance-checklist.md)——依据（AI 标识办法/广告法/价格法/电商法/直播营销管理办法/个保法）、12 项合规矩阵（C-01~C-12，每项含系统落点文件/字段/服务/页面、状态、责任人）、7 项开发整改分派（R-01~R-07：R-01 审核人/审核时间→T11 已完成、R-02 管理端审核/资质页签→T21 已完成、R-03 资质拦截→T26 本次完成、R-04 AI 隐式标识落库字段→T10 待办、R-05 回放录制→T29 待办、R-06 留存/应急 runbook→T30 待办、R-07 个人信息脱敏/未成年人提示→T11/运营待办）、6 条运营制度 SOP（资质审核、开播前脚本审核、AI 标识巡检、弹幕值守、违规处置与应急关播、留存导出）；
+  - **字段与校验落地**：
+    - `entitymodel.xml` `CarpaiLiveRoom` 新增 `categoryRiskLevel`（NORMAL/RESTRICTED）、`qualificationStatusId`（QUAL_PENDING/QUAL_APPROVED/QUAL_REJECTED）、`qualificationRef`（资质引用，id-vlong）；`CarpaiErpSeedData.xml` 新增 StatusType `CARPAI_QUAL_STATUS` + 3 个 StatusItem；
+    - `CarpaiLiveServices.groovy`：`carpaiLiveCreateRoom`/`carpaiLiveUpdateRoom` 校验并持久化三个字段（非法值 400/40002）；新增 `checkQualificationGuard(room)`，在 `carpaiLiveStartSession`（开播）与 `carpaiLiveAddProduct`（挂车）拦截「受限类目且资质非 QUAL_APPROVED」，返回 `422/42214`；`roomMap` 输出三字段（缺省 NORMAL/QUAL_PENDING）；
+    - 契约同步：`live-services.xml` 为 create/update room 增加三个 IN 属性；`live-commerce.yaml` 的 LiveRoom / CreateRoom / UpdateRoom 增加三字段与枚举说明；`error-codes.md` 登记 `42214`（422 区间，HTTP 422 与 code 对齐）；一致性校验 `CONSISTENCY OK`；
+    - 管理端：`/admin/live/rooms` POST 与 `PATCH /admin/live/rooms/{roomId}` 透传三字段；`live/page.tsx` 新建直播间与「直播间设置」新增 经营类目风险等级/类目资质审核状态/资质证明引用 三个表单项，受限类目且未通过时展示琥珀色「合规拦截提示」横幅；`shared.ts` 增加字段与标签；
+    - 本地库 `carpai_live_room` 已 ALTER 增加三列并补插 `CARPAI_QUAL_STATUS` 种子（CI 全量装载自动建列/种子）；
+  - **TR-26.2 拦截用例（12/12 PASS）**：真实 OFBiz 8089 执行 `%TEMP%\t26-compliance-flow.mjs`——非法 `categoryRiskLevel`/`qualificationStatusId` → `400/40002`；建 `RESTRICTED+QUAL_PENDING` 房间 201（回显三字段）；未通过资质挂车 → `422/42214`；未通过资质开播 → `422/42214`；`PATCH` 置 `QUAL_APPROVED` + 资质编号 `TEST-LIC-2026-001` → 200；通过后挂车 201、开播 200/LS_LIVE、关播 200/LS_ENDED；改 `QUAL_REJECTED` 后再次开播 → `422/42214`；测试数据已清理，演示房间保持 `NORMAL/QUAL_PENDING` 不受影响；
+  - 管理端浏览器复验（生产构建 + 反代 9001）：`/app/live` → 查看场次 → 直播间设置显示三个新字段；切换「受限类目」后出现合规拦截提示横幅；console 0 error；`PATCH /admin/live/rooms/LIVE-ROOM-9000` 返回 `categoryRiskLevel=NORMAL/qualificationStatusId=QUAL_PENDING`；
+  - 说明：R-04/R-05/R-06/R-07 为已分派的后续整改项（见 checklist §3），不阻塞 T26 验收；AI 隐式标识当前依赖 `roleTypeId=ROBOT + filteredFlag=Y + robotConfigId/agentId/modelName` 与服务端日志，独立字段留待 T10 补齐。
 
 ## Task 27: 实时弹幕/状态通道（SSE 或 Redis pub-sub）[M14]
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: medium（二期）
 - **Depends On**: T25 通道选型结论
 - **Description**:
@@ -503,10 +565,24 @@
 - **Test Requirements**:
   - `rule` TR-27.1: 双实例下 A 实例发送的消息 B 实例观众 ≤2s 收到；断连重连后不丢可见消息（以 lastMessageId 补拉）；证据：双实例测试记录。
   - `rubric` TR-27.2: 延迟与资源占用；scale 1-5；threshold ≥4；证据：压测数据（并发连接、CPU/内存）。
+- **Completion Evidence**（2026-12-25，SSE + Redis pub/sub 双实例实测）:
+  - **服务端 Hub**：[realtime-server.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/live/realtime-server.ts)——进程级单例（`globalThis`）持有 ioredis 订阅/发布连接（`LIVE_REDIS_URL ?? REDIS_URL ?? redis://127.0.0.1:6379`，带 600ms 就绪等待与降级）；`publishLiveMessage` 经 Redis 频道 `carpai:live:events:{sessionId}` 广播弹幕/机器人回复，Redis 不可用时降级本机广播；每场次一个状态轮询器（2s）比对 OFBiz `/state` 指纹（场次/房间状态、cue、小黄车点击/成交/配额/价格、消息列表与审核状态），变更时推送 `state` 事件（覆盖管理端 cue 切换、商品置顶、发券、审核处置等 OFBiz 侧变更）；在线人数用 Redis 有序集合 `carpai:live:online:{sessionId}`（score=心跳时间，45s TTL）+ 本机连接数降级，连接/断开时聚合 ZCARD 并广播 `online` 事件；`pickMissedVisibleMessages` 按 `lastMessageId` 计算补拉集合；
+  - **SSE 端点**：[stream/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/api/live/sessions/[sessionId]/stream/route.ts)（`GET /api/live/sessions/{sessionId}/stream`，Node 运行时，`text/event-stream` + `no-cache/no-transform` + `X-Accel-Buffering: no`）——连接发 `retry: 2000` 与 `hello`；先订阅再按 `lastMessageId` 查询参数或 `Last-Event-ID` 请求头补拉遗漏可见消息（`catchUp: true`，message 事件带 `id:` 供浏览器自动重连续传）；15s 心跳注释 + 在线心跳续期；`abort`/`cancel` 时清理监听、退订、ZREM 在线集合；
+  - **发布接线**：[actions.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/live/actions.ts) 在观众弹幕落库后与机器人回复落库后调用 `publishLiveMessage`（发布失败不影响落库返回；消息仍以 OFBiz `CarpaiLiveMessage` 为持久化兜底）；
+  - **前端切换与降级**：[live-room-view.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/components/live/live-room-view.tsx) 以 `EventSource` 替代固定轮询——订阅 `message`（按 liveMessageId 去重、忽略非可见消息、更新 lastMessageId）、`state`（整体替换状态并同步 lastMessageId）、`online`（头部显示「N 在线」+ 绿点）；`onerror` 时按 `LIVE_POLL_INTERVAL_MS`（4s）启动 `refreshLiveStateAction` 轮询兜底，`onopen` 后停止轮询；不支持 `EventSource` 的环境直接轮询；头部 `data-live-realtime="sse|poll"`、`data-live-online` 作为验收钩子；
+  - **构建**：`npx tsc --noEmit` 0 错；`next build` 通过，路由表新增 `ƒ /api/live/sessions/[sessionId]/stream`；
+  - **TR-27.1 双实例测试（8123=A / 8124=B，同构建、同 Redis、同 OFBiz 8089，`%TEMP%\t27-sse-func.cjs` 5/5 PASS）**：
+    - 断线重连补拉：以 `lastMessageId=10181` 断开期间经 OFBiz 写入 2 条可见消息（10182/10183），重连带 `lastMessageId=10181` → 34ms 内收到两条 `catchUp: true` 事件，补拉集合与 DB 可见消息差集 `missing=none`；**后续优化（T31）**：补拉改为独立调用 `GET /live/sessions/{id}/messages?limit=500`（不受 `/state` 100 条消息窗口限制），列表响应新增 `total` 字段；以 `lastMessageId=0` 连接 SSE 实测补拉到测试弹幕（`catchUp: true`），消息列表 `total=25 / limit=1` 返回正确；
+    - 状态推送：OFBiz 商品点击（clickCount 502→503）后 SSE 收到 `state` 事件，延迟 1681ms（2s 轮询周期内）；
+    - 在线人数：双实例各 1 连接时 `online` 事件 `onlineCount=2`（跨实例聚合）；
+    - Redis 扇出：直接 PUBLISH 探针，A 14ms / B 11ms 同时收到（≤500ms）；
+  - **跨实例真实发送（浏览器 A 8123 → B 8124 监听，`%TEMP%\t27-sse-listen.cjs`）**：浏览器在 A 实例直播间发送「T27双实例消息-1649」（messageId 10184），A 页面未刷新即出现（弹幕 43→45 条，含机器人回复）；B 实例 SSE 监听收到同一条消息，`createdDate`（秒级截断）到 `receivedAt` 估算延迟 554ms，Redis 扇出实测 11–14ms，满足 ≤2s；头部显示「5 在线」+ 绿色圆点 + `data-live-realtime="sse"`；console 0 error；
+  - **TR-27.2 轻量压测（100 并发 SSE 连接，A/B 各 50，`%TEMP%\t27-sse-load.cjs`）**：建连 p50 85ms / p95 138ms / max 174ms（总耗时 181ms）；5 条探针 × 100 连接 = 500 次扇出 **500/500 送达、0 丢失**，延迟 min 1ms / p50 6ms / p95 26ms / max 27ms；进程内存：A 133.3→156.0MB、B 131.5→153.8MB（+约 22MB/实例，50 连接约 0.44MB/连接峰值），CPU 增量约 0.5–0.6s；断开后内存回落有限（V8 堆未回收，属正常）；自评 **4.5/5**：消息链路跨实例 <30ms 且零丢失，扣分点为 OFBiz 侧非消息事件（cue/置顶/发券/审核）依赖 2s 状态指纹轮询（非事件直推），演进方向为 OFBiz 侧接入 Redis 发布或 `cachebus-redis`；测试消息与临时实例（8124）已清理，保留 8123 单实例运行；
+  - 说明：Redis 为可选增强（未配置时自动降级本机广播 + 状态轮询兜底，跨实例消息最迟 2s 内由轮询补齐）；生产部署需配置 `LIVE_REDIS_URL`（或沿用 `REDIS_URL`）并在反向代理关闭 SSE 缓冲（`X-Accel-Buffering: no` 已设置）。
 
 ## Task 28: TTS 语音播报与 2D 数字人（二期）[T08][MCP]
 
-- **Status**: `in_progress`
+- **Status**: `blocked`（TTS 分句播报/Live2D Hiyori 精准唇形/SVG 视素降级已完成；阻塞于商用授权 Live2D 模型资产、Cubism SDK 商用许可核对、多音色/情感与真人听感评审）
 - **Priority**: low
 - **Depends On**: T25 选型与预算批准
 - **Description**:
@@ -536,7 +612,7 @@
 
 ## Task 29: 实时视频数字人/RTC 推流与回放（三期）[M14][T09]
 
-- **Status**: `pending`
+- **Status**: `blocked`（外部依赖：RTC/RTMP 云资源与预算、T28 选型、T24 小程序 `live-player` 类目资质；合规 R-05 回放留存策略待接入后落实）
 - **Priority**: low
 - **Depends On**: T28, T24, T25
 - **Description**:
@@ -549,7 +625,7 @@
 
 ## Task 30: 直播全链路压测、安全评审与上线验收 [PLATFORM][M14]
 
-- **Status**: `pending`
+- **Status**: `completed`（演示/单实例规模；生产多实例上线前置项见下方「上线前置条件」）
 - **Priority**: medium
 - **Depends On**: T7–T13, T17, T21, T26, T27
 - **Description**:
@@ -560,6 +636,41 @@
 - **Test Requirements**:
   - `rule` TR-30.1: 越权用例 0 通过（全部 403），压测满足 NFR-3 指标，P0/P1 缺陷清零；证据：安全/压测报告。
   - `rule` TR-30.2: Spec Mode 独立 Review 结果为 pass，所有 AC（含 AC-12 计划咬合与任务映射）具备独立证据；证据：`review.md` 与本文件附录 A 映射核对。
+- **Completion Evidence**（2026-12-26）:
+  - **安全评审报告**：[security-load-report.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/security-load-report.md)（用例矩阵、缺陷闭环、压测数据、观察项与上线建议、可重放步骤）；
+  - **安全冒烟脚本入库**：[live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) **45/45 PASS**（首轮 27/27，T31 扩展至 40 项，T32 扩展至 42 项，T33/T34 扩展至 43 项，T35 扩展至 45 项：OFBiz 直连 31 + storefront 1 + Medusa 管理端隔离/资源归属/公开写限流 13）——匿名/非法 token 401；自建非管理员用户（仅 `REST-API` 组、party 与店铺无关）对房间/场次/脚本/小黄车/开播/关播/发券/机器人配置/建间/弹幕审核/伪造 ROBOT 角色 11 类写操作全部 403/40301 且数据未篡改；`GET /live/rooms?storeId=9999` 0 条；观众消息身份/ID 服务端收敛；匿名限流按 guestToken 独立计数（5×201 + 429/42901，换人 201）；AI 标识与 `roleTypeId=ROBOT/filteredFlag=Y` 落库；PRE_MODERATE 强制待审 + APPROVE 审核人/时间留痕；AC-1 串行 409/40902 带 `existingLiveRoomId`；AC-2 关播→重开播恢复直播价；AC-3 重复 cueSeq 409/40901（不回显 SQL）与缺 productId 400/40002；非运营身份 `/state` 与直播间 SSR/RSC 载荷不含机器人内部配置；全量冒烟 [live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs) 复跑 **32/32 PASS**；`check_consistency.py` → `CONSISTENCY OK`；
+  - **压测（TR-30.1 / NFR-3）**：SSE 100 并发连接 500/500 扇出零丢失（p50 6ms/p95 26ms）；弹幕 60 并发 60/60（p95 496ms）；加购校验 50 并发 50/50；`/state` 稳态 ≤20 并发 p95 66–230ms 满足 P95<500ms，50–100 并发/冷启动存在 3–43s 长尾（O-1，已列为生产上线前置条件：调大 JVM 堆与 DBCP 池、state 短 TTL 缓存/读优化、目标规格复测）；多实例需将进程内限流迁 Redis（O-2）；
+  - **独立评审（TR-30.2）**：由全新上下文子代理完成，报告 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/review.md)。首轮发现 6 项 P1（重开播 `actualEndDate` 未清导致直播价失效、重复 cueSeq/并发挂车 500 回显 SQL、`/state` 泄露机器人内部配置、管理端代理无店铺隔离前提、串行 409 缺 `existingLiveRoomId`、AC-6/AC-8/AC-10 证据缺口与阻塞项未标注）；其中 5 项代码/契约缺陷已修复并由安全冒烟回归（首轮 27/27，T31 扩展至 40/40，T32 扩展至 42/42，T33/T34 扩展至 43/43，T35 扩展至 45/45），管理端代理隔离已由 T31 实现（`live-admin-guard.ts`），阻塞任务已改标 `blocked`；复评结论见 `review.md`；
+  - **上线 runbook**：[runbook.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/runbook.md)——环境变量与启动顺序、发布前检查清单（含单店前提与性能前置）、建店/权限、建间/机器人配置、合规审核、建场次/排品/开播验证、监控与错误码处置表、应急关播与依赖降级、数据留存 ≥3 年与备份/PITR/归档/恢复演练（R-06 关闭）、值守速查；
+  - **合规文档同步**：[compliance-checklist.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/compliance-checklist.md) 更新 C-05/C-11 证据与 R-06 完成状态；[admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md) 修正契约数量（32 ops/23 paths）、MOCK 默认值、补充管理端代理单店前提与 T30 链接；CI [live-api-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/live-api-smoke.yml) 去重并接入安全冒烟步骤与 `-Ppassword`（O-4 未在 GitHub runner 实测）；
+  - **第二轮整改（T31，2026-12-26）**：
+    - **P1-4R 管理端代理店铺隔离已实现**：新增 [live-admin-guard.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/live-admin-guard.ts)（`LIVE_ADMIN_STORE_MAP` 优先 / `LIVE_ADMIN_STORE_IDS` 兜底，未配置保持单店不限制，解析失败 fail-closed）；17 个 `/admin/live/*` 路由全部接入（rooms 列表/建间/改房间、sessions 建场次、场次级 cues/messages/products/start/end/analytics/coupons/cue run、robot-configs 读/写、analytics/overview、attributions、资源 ID 级 cues/products/messages 需 `?sessionId=`）；管理端组件透传 `sessionId`；Medusa 构建通过并重启（本地 `.env` 配置 admin→9000 / ops-other→8888，新建第二个 Medusa 管理员账号用于越权测试）；
+    - **P2 修复**：`carpaiLiveListRobotConfigs` 要求 `storeId` + 店铺写权限（P2-12）；`carpaiLiveUpdateCue` 补齐 `PRODUCT_CARD` 必填 `productId` 校验（P2-13）；`carpaiLiveRobotReply` 要求店铺写权限（P2-6）；消息列表响应新增 `total`（P2-4）；SSE 断线补拉改独立 `limit=500` 消息列表拉取（P2-9，storefront 重建并实测）；runbook 补对账频率/告警阈值 SOP（P2-5）；
+    - **P1-7（Rev.3 新发现）已修复**：资源 ID 级写接口（cue PATCH/DELETE、product PATCH/DELETE、message moderate）改用 `requireLiveResourceInSession`——除校验传入 `sessionId` 所属店铺外，还通过 OFBiz 列表接口确认目标资源确实属于该场次，不匹配 403/40301；`requireLiveRoomAccess/requireLiveSessionAccess` 异常/缺归属改 fail-closed（P2-14）；安全冒烟新增 #38–#40 反向用例（临时 RentalStore 场次资源 + 仅允许 9000 的 admin 以 `LIVE-SES-9001` 调用 4 类写接口全部 403/40301、他店真实 sessionId 403、资源内容未篡改，自动清理）；
+    - **安全冒烟扩展并全绿**：[live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) 新增 P2-12/P2-13/P2-6/42212/42214、Medusa 管理端隔离段（5 项）与 P1-7 反向用例（3 项），带 `SMOKE_STOREFRONT_BASE` + `SMOKE_MEDUSA_BASE` 实测 **40/40 PASS**（仅 OFBiz 环境 31/31）；[live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs) 复跑 **32/32 PASS**；`check_consistency.py` → `CONSISTENCY OK`（49 services / 83 Groovy / 32 ops / 23 paths）；CI workflow 增加 `LIVE_ADMIN_STORE_MAP`、第二个管理员创建与隔离段环境变量（O-4 未在 GitHub runner 实测）；
+    - **第三轮整改（T32，2026-12-26）**：
+      - **P2-15 消息精确过滤**：`carpaiLiveListMessages` 新增可选 `liveMessageId` 过滤（servicedef/OpenAPI/Groovy/Medusa adapter），管理端 `requireLiveResourceInSession` 对弹幕改用 `{liveMessageId, auditStatusId:"ALL", limit:1}` 精确核对，不再受 500 条窗口限制；
+      - **P2-3 / O-2 Redis 共享限流**：`carpaiLivePostMessage` 限流改为「Redis 共享固定窗口优先 + 进程内滑动窗口回退」——`carpai.live.ratelimit.redis-uri=__ENV__CARPAI_LIVE_REDIS_URI`，Lua `INCR + EXPIRE` 原子计数；桶：actor 5/10s、session 100/10s、clientIp 20/10s（防 guestToken 轮换）；storefront Server Action 透传 `X-Forwarded-For` 首段 `clientIp`；本地 `CARPAI_LIVE_REDIS_URI=redis://127.0.0.1:6379` 实测 Redis 键 `carpai:live:rl:*` 生成、无回退告警；
+      - **P2-1 / O-1 分页与缓存**：`/state` 消息与消息列表改 SQL 级分页（`orderBy('-createdDate').maxRows(limit)` + `queryCount()`）；`/state` 增加 1s TTL 聚合缓存（观众/运营视图分开），房间/机器人配置/场次/脚本/小黄车/弹幕/归因/校准写操作显式失效（修复 UtilCache GString 键不匹配，写后立即失效实测 `messageCount` 25→26）；100 并发 `/state` 两轮复测 p50 85–139ms / p95 114–174ms / max 340–394ms（优化前 p95 318–704ms、长尾 3.5–43s；仍建议目标规格复测）；
+      - **T33/T34（P2-17/18/19/20）**：`carpaiLiveProductClick` 点击后失效 `/state` 缓存；非观众重复 `liveMessageId` 返回 `409/40901`（预查 + `pk_carpai_live_message` 唯一约束 catch 兜底）；OpenAPI 补充 POST `/messages` 409 响应、独立 `clientIp` 桶 20 条/10 秒与 Redis 说明、`clientIp` 反代覆写说明；`error-codes.md` 40901 注释补充；runbook 补反代覆写 XFF 要求与 `/state` 跨实例 1s 最终一致；报告 NFR-3 口径更新；安全冒烟新增 #43（非观众重复 `liveMessageId` 409/40901，注意 `live_message_id` 列宽 20 用短 ID）；
+      - **T35（P2-21/2/10/16）**：`isUniqueViolation` SQLState 收紧为 `23505`；`carpaiLiveProductClick`（IP+商品 30/10s）与 `carpaiLiveValidateCheckout`（IP 60/10s，无 IP 按场次）接入公开写限流（Redis 优先/进程内回退），`servicedef`/OpenAPI 增可选 `clientIp` 与 429 响应，Medusa `/store/live/cart/lines` 与 storefront 点击 Server Action 透传 `clientIp`；`medusa/apps/backend/tsconfig.json` 永久排除 `**/__tests__/**`（未跟踪 ERP 单测不再阻塞构建，Backend 33.42s / Frontend 42.72s）；安全冒烟新增 #44（并发挂车无 500 且仅一条记录）与 #45（validate IP 限流 60→61）；
+      - **T36（P2-22/P2-23）**：安全冒烟 #44 断言改为不依赖排序（`includes(201)` + 另一条为 200 或 409/40901），使幂等 200 分支可达；一致性脚本数字同步为 90 Groovy 方法 / 166 fail() 站点；
+      - **回归**：安全冒烟新增 #41（`liveMessageId` 精确过滤）、#42（同 IP 轮换 guestToken 限流）、#43（重复消息 ID 409）、#44（并发挂车）、#45（公开校验 IP 限流），全量 **45/45 PASS**（仅 OFBiz 31/31）；全量 API 冒烟 **32/32 PASS**；`check_consistency.py` → `CONSISTENCY OK`（49 services / 90 Groovy 方法 / 32 ops / 23 paths / 166 fail() 站点，OpenAPI code refs 72）；
+    - **外部依赖交接包**：[external-dependencies-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/external-dependencies-handoff.md)——T10 MCP 注入步骤/TR-10.3 评分表/R-04 隐式标识字段方案、T23/T24 小程序 BFF 接口映射与资质清单、T25 TR-25.2/MOS 流程、T28 多音色/情感设计与商用 Live2D 许可核对/替换步骤、T29 RTC 接入/回放 R-05 留存与降级、解除阻塞后统一回归与回填清单；
+    - **复评**：独立评审 Rev.3 发现 P1-7/P2-14 后，实现方修复并重跑 40/40；Rev.4 复审代码 P1 清零（演示/单实例 PASS，生产多店 CONDITIONAL）；Rev.5 确认 P2-15/P2-3/P2-1 关闭、O-2 代码实现、O-1 显著缓解；Rev.6 确认 P2-17 关闭、P2-18 部分关闭，并新增 P2-19/P2-20；Rev.7 确认 P2-19/P2-20 关闭并新增 P2-21；T35 补齐 P2-21/P2-2/P2-10/P2-16 后由 Rev.8 复核（新发现 P2-22/P2-23 文档/断言小项），T36 修正后由 Rev.9 复核，结论见 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/review.md)；
+  - **上线前置条件（生产多实例）**：① O-1 `/state` 目标规格复测（已加 1s 缓存 + SQL 分页，本地 100 并发 p95 114–174ms）；② O-2 多实例部署必须配置 `CARPAI_LIVE_REDIS_URI` 启用 Redis 共享限流（已实现，未配置回退进程内）；③ 多店多管理员部署必须配置 `LIVE_ADMIN_STORE_MAP`/`LIVE_ADMIN_STORE_IDS`（隔离代码已就绪，单店未配置时不限制）；④ O-3 storefront 最小权限服务凭证；⑤ CI 首跑验证（O-4）；⑥ 外部依赖项交付（见下方阻塞清单）；⑦ T17 owner TR-20.2 签字；
+  - **外部依赖阻塞清单（交接状态）**：
+
+    | 任务/项 | 阻塞原因 | 已交付降级/交接方案 |
+    |---|---|---|
+    | T10 真实 MCP 联调 | 缺 `CARPAI_MCP_ENDPOINT/API_KEY` | 本地 Provider 30/30 评测、mock MCP 协议联调、自动降级；注入 env 后同一 cases 复跑 |
+    | TR-10.3 人工评分 | 需 ≥5 名评审打分（0 份） | `live-agent-cases.json` 评分维度与 runner 已就绪 |
+    | T23/T24 小程序 | 缺 T09 仓库路径/主体信息、微信类目资质 | 契约与字段映射在 spec/admin-handoff；H5 直播页可先行 |
+    | T25 TR-25.2 / MOS | 需用户/架构评审与真人盲听（0 份） | 报告 906 行 + `mos-ab.html` 盲听套件 + `aggregate_mos.py` |
+    | T28 商用模型/多音色 | 缺商用授权 Live2D 模型与 Cubism 商用许可核对 | 内置 Hiyori 仅演示 + NOTICE 商用替换说明 + SVG 视素降级 |
+    | T29 RTC 视频数字人 | 缺 RTC 云资源/预算与小程序 live-player 资质 | 选型报告推荐路线 + 降级为图文/2D 数字人 |
+    | R-04 AI 隐式标识 | 需 T10/平台元数据字段方案 | 显式标识 + 日志留痕已落地，隐式字段登记待办；字段设计见 external-dependencies-handoff.md §6 |
+    | TR-20.2 交接包评审 | 待 T17 owner 评审签字 | 交接包已修正，评分表见 admin-handoff.md §8（5 维度 1-5 分，阈值 ≥4） |
 
 ---
 

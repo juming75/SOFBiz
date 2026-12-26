@@ -11,6 +11,21 @@ import type { LiveRoomListResponse } from "@/lib/live/types"
 export const metadata: Metadata = {
   title: "直播广场 · SOFBiz 工业品供应链",
   description: "AI 虚拟主播带你看工厂、讲参数、实时报价，直播间专享价与满减券限时领取。",
+  keywords: ["工业品直播", "AI 虚拟主播", "工厂直播", "直播专享价", "SOFBiz"],
+  alternates: { canonical: "/live" },
+  openGraph: {
+    title: "SOFBiz 直播广场 · AI 虚拟主播带你看工厂",
+    description: "工厂源头直播、工业品参数讲解、实时价格库存问答，直播间专享价与满减券限时领取。",
+    url: "/live",
+    siteName: "SOFBiz 工业品供应链",
+    locale: "zh_CN",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SOFBiz 直播广场",
+    description: "AI 虚拟主播带你看工厂、讲参数、实时报价，直播间专享价与满减券限时领取。",
+  },
 }
 
 export const dynamic = "force-dynamic"

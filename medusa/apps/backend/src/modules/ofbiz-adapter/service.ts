@@ -9,12 +9,19 @@ import type {
   ErpProduct,
 } from "./types"
 import type {
+  LiveCheckoutValidateRequest,
+  LiveCheckoutValidateResult,
+  LiveCouponGrantDto,
+  LiveCueDto,
   LiveMessageDto,
   LiveOrderAttributionRequest,
   LiveOrderAttributionResult,
+  LiveOverviewAnalytics,
   LiveProductDto,
   LiveReconcileResult,
+  LiveRobotConfigDto,
   LiveRoomDto,
+  LiveSessionAnalytics,
   LiveSessionDto,
 } from "./live-types"
 
@@ -42,6 +49,30 @@ class OfbizAdapterModuleService extends MedusaService({
     return this.client.createOrder(payload)
   }
 
+  createAfterSale(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.client.createAfterSale(payload)
+  }
+
+  getAfterSale(channelAfterSaleId: string): Promise<Record<string, unknown>> {
+    return this.client.getAfterSale(channelAfterSaleId)
+  }
+
+  updateAfterSaleStatus(
+    channelAfterSaleId: string,
+    payload: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
+    return this.client.updateAfterSaleStatus(channelAfterSaleId, payload)
+  }
+
+  getDailyReconciliation(params: {
+    date?: string
+    windowStart?: string
+    windowEnd?: string
+    limit?: number
+  }): Promise<Record<string, unknown>> {
+    return this.client.getDailyReconciliation(params)
+  }
+
   // ── M14 直播频道（管理端代理 + 订单归因） ──
 
   recordLiveOrderAttribution(
@@ -59,6 +90,17 @@ class OfbizAdapterModuleService extends MedusaService({
     return this.client.listLiveRooms(params)
   }
 
+  getLiveRoom(liveRoomId: string): Promise<LiveRoomDto> {
+    return this.client.getLiveRoom(liveRoomId)
+  }
+
+  getLiveSessionState(liveSessionId: string): Promise<{
+    session?: { liveSessionId?: string; storeId?: string; liveRoomId?: string }
+    room?: { liveRoomId?: string; storeId?: string }
+  }> {
+    return this.client.getLiveSessionState(liveSessionId)
+  }
+
   listLiveSessions(liveRoomId: string): Promise<{ items: LiveSessionDto[]; count: number }> {
     return this.client.listLiveSessions(liveRoomId)
   }
@@ -73,13 +115,97 @@ class OfbizAdapterModuleService extends MedusaService({
 
   listLiveMessages(
     liveSessionId: string,
-    params: { auditStatusId?: string; limit?: number } = {}
-  ): Promise<{ items: LiveMessageDto[]; count: number }> {
+    params: { auditStatusId?: string; limit?: number; liveMessageId?: string } = {}
+  ): Promise<{ items: LiveMessageDto[]; count: number; total?: number }> {
     return this.client.listLiveMessages(liveSessionId, params)
   }
 
   listLiveProducts(liveSessionId: string): Promise<{ items: LiveProductDto[]; count: number }> {
     return this.client.listLiveProducts(liveSessionId)
+  }
+
+  validateLiveCheckout(
+    liveSessionId: string,
+    payload: LiveCheckoutValidateRequest
+  ): Promise<LiveCheckoutValidateResult> {
+    return this.client.validateLiveCheckout(liveSessionId, payload)
+  }
+
+  // ── M14 直播管理端（T17/T21/T22） ──
+
+  createLiveRoom(payload: Record<string, unknown>): Promise<LiveRoomDto> {
+    return this.client.createLiveRoom(payload)
+  }
+
+  updateLiveRoom(liveRoomId: string, payload: Record<string, unknown>): Promise<LiveRoomDto> {
+    return this.client.updateLiveRoom(liveRoomId, payload)
+  }
+
+  createLiveSession(payload: Record<string, unknown>): Promise<LiveSessionDto> {
+    return this.client.createLiveSession(payload)
+  }
+
+  listLiveCues(liveSessionId: string): Promise<{ items: LiveCueDto[]; count: number }> {
+    return this.client.listLiveCues(liveSessionId)
+  }
+
+  createLiveCue(liveSessionId: string, payload: Record<string, unknown>): Promise<LiveCueDto> {
+    return this.client.createLiveCue(liveSessionId, payload)
+  }
+
+  updateLiveCue(scriptCueId: string, payload: Record<string, unknown>): Promise<LiveCueDto> {
+    return this.client.updateLiveCue(scriptCueId, payload)
+  }
+
+  deleteLiveCue(scriptCueId: string): Promise<{ deleted: string }> {
+    return this.client.deleteLiveCue(scriptCueId)
+  }
+
+  runLiveCue(
+    liveSessionId: string,
+    scriptCueId: string,
+    payload: Record<string, unknown> = {}
+  ): Promise<Record<string, unknown>> {
+    return this.client.runLiveCue(liveSessionId, scriptCueId, payload)
+  }
+
+  addLiveProduct(liveSessionId: string, payload: Record<string, unknown>): Promise<LiveProductDto> {
+    return this.client.addLiveProduct(liveSessionId, payload)
+  }
+
+  updateLiveProduct(liveProductId: string, payload: Record<string, unknown>): Promise<LiveProductDto> {
+    return this.client.updateLiveProduct(liveProductId, payload)
+  }
+
+  removeLiveProduct(liveProductId: string): Promise<{ deleted: string }> {
+    return this.client.removeLiveProduct(liveProductId)
+  }
+
+  moderateLiveMessage(
+    liveMessageId: string,
+    payload: { action?: string; auditStatusId?: string }
+  ): Promise<LiveMessageDto> {
+    return this.client.moderateLiveMessage(liveMessageId, payload)
+  }
+
+  listLiveRobotConfigs(params: { storeId?: string } = {}): Promise<{ items: LiveRobotConfigDto[]; count: number }> {
+    return this.client.listLiveRobotConfigs(params)
+  }
+
+  createLiveRobotConfig(payload: Record<string, unknown>): Promise<LiveRobotConfigDto> {
+    return this.client.createLiveRobotConfig(payload)
+  }
+
+  listLiveCouponGrants(liveSessionId: string): Promise<{ items: LiveCouponGrantDto[]; count: number }> {
+    return this.client.listLiveCouponGrants(liveSessionId)
+  }
+
+  getLiveSessionAnalytics(liveSessionId: string): Promise<LiveSessionAnalytics> {
+    return this.client.getLiveSessionAnalytics(liveSessionId)
+  }
+
+  getLiveOverviewAnalytics(params: { storeId?: string; liveRoomId?: string } = {}): Promise<LiveOverviewAnalytics> {
+    return this.client.getLiveOverviewAnalytics(params)
   }
 
   async findStatusEvent(eventId: string) {

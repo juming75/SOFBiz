@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/site-header"
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/config"
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:8000"),
   title: {
     default: SITE_NAME,
     template: `%s · SOFBiz`,

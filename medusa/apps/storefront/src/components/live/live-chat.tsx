@@ -198,6 +198,7 @@ export function LiveChat({
           <button
             type="submit"
             disabled={disabled || sending || !draft.trim()}
+            data-live-track="live_chat_send"
             className="h-10 shrink-0 bg-accent px-4 text-[13px] font-bold text-white transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-40"
           >
             发送

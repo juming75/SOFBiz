@@ -47,6 +47,10 @@ tags:
     description: 基础价与锁价查询
   - name: orders
     description: 渠道订单受理
+  - name: after-sales
+    description: 退货、退款、换货与质量异议同步
+  - name: reconciliation
+    description: 日对账快照与差异核对
   - name: callbacks
     description: OFBiz → Medusa 状态回传
 
@@ -196,6 +200,197 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/after-sales:
+    post:
+      tags: [after-sales]
+      operationId: createErpAfterSale
+      summary: 渠道售后/退货/退款/换货/质量异议写入 OFBiz
+      description: |
+        统一售后入口。`type=return/refund/exchange` 映射 OFBiz ReturnHeader/ReturnItem；
+        `type=quality_dispute` 写入 CarpaiQualityDispute，并可关联 Return。
+        幂等键取 `idempotencyKey`，重复请求返回首次 OFBiz 单据。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AfterSaleCreateRequest'
+      responses:
+        '200':
+          description: 幂等命中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AfterSaleEnvelope'
+        '201':
+          description: 已创建 OFBiz 售后/退货/质量异议单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AfterSaleEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/after-sales/{channelAfterSaleId}:
+    get:
+      tags: [after-sales]
+      operationId: getErpAfterSale
+      summary: 按渠道售后 ID 查询 OFBiz 售后与状态历史
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: channelAfterSaleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 售后单快照
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AfterSaleEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/after-sales/{channelAfterSaleId}/status:
+    post:
+      tags: [after-sales]
+      operationId: updateErpAfterSaleStatus
+      summary: 更新 OFBiz 售后状态并向 Medusa 发送 Webhook
+      description: 供 OFBiz 内部售后处理或集成测试驱动状态迁移；服务必须幂等并产生稳定 eventId。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: channelAfterSaleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AfterSaleStatusUpdateRequest'
+      responses:
+        '200':
+          description: 状态已更新或重复事件已忽略
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AfterSaleEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/reconciliation/daily:
+    get:
+      tags: [reconciliation]
+      operationId: getErpDailyReconciliationSnapshot
+      summary: 拉取日对账所需订单、行、退款/退货/质量异议快照
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+            example: '2026-12-26'
+        - name: windowStart
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: windowEnd
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5000
+            default: 1000
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: OFBiz 对账快照
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationSnapshotEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /hooks/ofbiz/after-sale-status:
+    post:
+      tags: [callbacks, after-sales]
+      operationId: onErpAfterSaleStatusChanged
+      summary: OFBiz 向 Medusa 回传售后状态
+      servers:
+        - url: http://localhost:9000
+      security:
+        - webhookHmac: []
+      parameters:
+        - name: X-SOFBiz-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AfterSaleStatusEvent'
+      responses:
+        '202':
+          description: 已接收或重复/乱序事件已忽略
+        '401':
+          description: 签名校验失败
+        '404':
+          description: Medusa 售后单不存在
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /hooks/ofbiz/order-status:
     post:
       tags: [callbacks]
@@ -271,6 +466,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
+    Conflict:
+      description: 幂等冲突或非法状态迁移
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnprocessableEntity:
+      description: 业务校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     ServerError:
       description: 服务端错误
       content:
@@ -279,6 +486,177 @@ components:
             $ref: '#/components/schemas/ErrorEnvelope'
 
   schemas:
+    AfterSaleCreateRequest:
+      type: object
+      required: [idempotencyKey, channelAfterSaleId, channelOrderId, type]
+      properties:
+        idempotencyKey:
+          type: string
+          maxLength: 120
+        channelAfterSaleId:
+          type: string
+          description: Medusa 售后单 ID
+        channelOrderId:
+          type: string
+          description: OFBiz externalId 使用的确定性短键
+        medusaOrderId:
+          type: string
+        type:
+          type: string
+          enum: [return, refund, exchange, quality_dispute]
+        status:
+          type: string
+        reasonCode:
+          type: string
+          example: RTN_DEFECTIVE_ITEM
+        reason:
+          type: string
+        description:
+          type: string
+        requestedAmount:
+          type: string
+          description: 十进制金额字符串；退货可省略，退款/质量索赔建议提供
+        currencyUomId:
+          type: string
+          example: CNY
+        customerEmail:
+          type: string
+          format: email
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AfterSaleItem'
+        occurredAt:
+          type: string
+          format: date-time
+
+    AfterSaleItem:
+      type: object
+      required: [orderLineId, quantity]
+      properties:
+        orderLineId:
+          type: string
+          description: Medusa 订单行 ID；服务端转换为 OFBiz 短键/OrderItem externalId
+        lineExternalId:
+          type: string
+        productId:
+          type: string
+        quantity:
+          type: number
+          minimum: 0
+        unitAmount:
+          type: string
+        reasonCode:
+          type: string
+        note:
+          type: string
+
+    AfterSaleStatusUpdateRequest:
+      type: object
+      required: [eventId, status]
+      properties:
+        eventId:
+          type: string
+        status:
+          type: string
+          enum: [REQUESTED, ACCEPTED, RECEIVED, COMPLETED, REFUNDED, MAN_REFUND, CANCELLED, REJECTED]
+        occurredAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    AfterSaleStatusEvent:
+      type: object
+      required: [eventId, channelAfterSaleId, status, occurredAt]
+      properties:
+        eventId:
+          type: string
+        channelAfterSaleId:
+          type: string
+        channelOrderId:
+          type: string
+        ofbizReturnId:
+          type: string
+        ofbizDisputeId:
+          type: string
+        status:
+          type: string
+          enum: [REQUESTED, ACCEPTED, RECEIVED, COMPLETED, REFUNDED, MAN_REFUND, CANCELLED, REJECTED]
+        occurredAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    AfterSaleDocument:
+      type: object
+      properties:
+        channelAfterSaleId:
+          type: string
+        afterSaleId:
+          type: string
+        returnId:
+          type: string
+        disputeId:
+          type: string
+        channelOrderId:
+          type: string
+        orderId:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+        totalAmount:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        statusHistory:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    AfterSaleEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AfterSaleDocument'
+
+    ReconciliationSnapshotEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                windowStart:
+                  type: string
+                  format: date-time
+                windowEnd:
+                  type: string
+                  format: date-time
+                orders:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                afterSales:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                totals:
+                  type: object
+                  additionalProperties: true
+
     Envelope:
       type: object
       required: [code, message]

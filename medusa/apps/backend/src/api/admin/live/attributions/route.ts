@@ -4,6 +4,11 @@ import { LIVE_ATTRIBUTION_MODULE } from "../../../../modules/live-attribution"
 import { ensureOfbizOrderAndAttribution } from "../../../../lib/live-attribution-bridge"
 import type { LiveReconcileResult } from "../../../../modules/ofbiz-adapter/live-types"
 import { queryInt, queryString, sendLiveAdminError } from "../../../../lib/live-admin"
+import {
+  liveAdminStoreIsolationEnabled,
+  requireLiveSessionAccess,
+  type LiveAdminGuardAdapter,
+} from "../../../../lib/live-admin-guard"
 
 interface AttributionRow {
   id: string
@@ -54,6 +59,15 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     const status = queryString(req.query.status)
     const limit = queryInt(req.query.limit, 50, 1, 200)
 
+    if (liveAdminStoreIsolationEnabled()) {
+      if (!sessionId) {
+        res.status(400).json({ code: 40001, message: "多店隔离下需指定 session_id" })
+        return
+      }
+      const adapter = req.scope.resolve(OFBIZ_ADAPTER_MODULE) as AdapterLike
+      if (!(await requireLiveSessionAccess(req, res, adapter as unknown as LiveAdminGuardAdapter, sessionId))) return
+    }
+
     const filter: Record<string, unknown> = {}
     if (sessionId) filter.live_session_id = sessionId
     if (status) filter.status = status
@@ -92,6 +106,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
         res.status(404).json({ code: 40401, message: `归因记录不存在: ${attributionId}` })
         return
       }
+      if (!(await requireLiveSessionAccess(req, res, adapter as unknown as LiveAdminGuardAdapter, record.live_session_id))) return
       if (record.status === "synced") {
         res.json({ record, alreadySynced: true })
         return
@@ -129,6 +144,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
         res.status(400).json({ code: 40001, message: "缺少 live_session_id" })
         return
       }
+      if (!(await requireLiveSessionAccess(req, res, adapter as unknown as LiveAdminGuardAdapter, sessionId))) return
       const result = await adapter.reconcileLiveCounts(sessionId)
       res.json({ result })
       return

@@ -29,6 +29,7 @@ import java.time.ZoneId
 import org.apache.ofbiz.base.util.Debug
 import org.apache.ofbiz.base.util.UtilDateTime
 import org.apache.ofbiz.entity.GenericValue
+import org.apache.ofbiz.entity.jdbc.SQLProcessor
 import org.apache.ofbiz.entity.util.EntityQuery
 import org.apache.ofbiz.service.ServiceUtil
 
@@ -302,6 +303,11 @@ Map carpaiCreateOrder() {
                 note           : parameters.note
         ]))
 
+        // OrderHeader.externalId 没有核心唯一约束，客户端超时重试或两个订阅器并发时，
+        // check-then-create 会在第一个事务提交前往数据库插入重复渠道单。
+        // 用 PostgreSQL 事务级咨询锁把同一 channelOrderId 的检查与建单串行化。
+        acquireChannelOrderLock(channelOrderId)
+
         GenericValue existingOrder = EntityQuery.use(delegator).from('OrderHeader')
                 .where('externalId', channelOrderId).queryFirst()
         if (existingOrder != null) {
@@ -463,6 +469,35 @@ Map carpaiCreateOrder() {
             Debug.logWarning(ignored, 'CarpaiBridgeServices')
         }
         return fail(500, 50001, e.getMessage())
+    }
+}
+
+/**
+ * Acquire a transaction-scoped PostgreSQL advisory lock for one channel order.
+ * The service is transactional, so the lock is released by commit/rollback.
+ * Non-PostgreSQL runtimes keep the original check-then-create behavior.
+ */
+void acquireChannelOrderLock(String channelOrderId) {
+    SQLProcessor sqlProcessor = new SQLProcessor(
+            delegator,
+            delegator.getGroupHelperInfo(delegator.getEntityGroupName('OrderHeader'))
+    )
+    try {
+        def connection = sqlProcessor.getConnection()
+        String productName = connection.getMetaData().getDatabaseProductName()?.toLowerCase(Locale.ROOT)
+        if (productName != null && productName.contains('postgresql')) {
+            def statement = connection.prepareStatement(
+                    'SELECT pg_advisory_xact_lock(hashtextextended(?, 0))'
+            )
+            try {
+                statement.setString(1, channelOrderId)
+                statement.execute()
+            } finally {
+                statement.close()
+            }
+        }
+    } finally {
+        sqlProcessor.close()
     }
 }
 

@@ -522,6 +522,12 @@
     <StatusItem statusId="LR_LIVE" statusTypeId="CARPAI_LR_STATUS" statusCode="LR_LIVE" sequenceId="03" description="直播中"/>
     <StatusItem statusId="LR_DISABLED" statusTypeId="CARPAI_LR_STATUS" statusCode="LR_DISABLED" sequenceId="04" description="已停用"/>
 
+    <!-- 直播类目资质审核状态（T26 合规：受限类目未通过资质审核禁止开播/挂车） -->
+    <StatusType statusTypeId="CARPAI_QUAL_STATUS" description="直播类目资质审核状态" hasTable="N"/>
+    <StatusItem statusId="QUAL_PENDING" statusTypeId="CARPAI_QUAL_STATUS" statusCode="QUAL_PENDING" sequenceId="01" description="待审核"/>
+    <StatusItem statusId="QUAL_APPROVED" statusTypeId="CARPAI_QUAL_STATUS" statusCode="QUAL_APPROVED" sequenceId="02" description="审核通过"/>
+    <StatusItem statusId="QUAL_REJECTED" statusTypeId="CARPAI_QUAL_STATUS" statusCode="QUAL_REJECTED" sequenceId="03" description="审核驳回"/>
+
     <!-- 直播场次状态 -->
     <StatusType statusTypeId="CARPAI_LS_STATUS" description="直播场次状态" hasTable="N"/>
     <StatusItem statusId="LS_SCHEDULED" statusTypeId="CARPAI_LS_STATUS" statusCode="LS_SCHEDULED" sequenceId="01" description="已预告"/>

@@ -2,6 +2,9 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Modules } from "@medusajs/framework/utils"
 import { addToCartWorkflow, updateCartWorkflow } from "@medusajs/medusa/core-flows"
 import { LIVE_META_KEYS } from "../../../../../subscribers/live-order-attribution"
+import { OFBIZ_ADAPTER_MODULE } from "../../../../../modules/ofbiz-adapter"
+import { OfbizApiError } from "../../../../../modules/ofbiz-adapter/client"
+import type { LiveCheckoutValidateResult } from "../../../../../modules/ofbiz-adapter/live-types"
 
 interface LiveCartLineInput {
   cart_id?: string
@@ -17,6 +20,22 @@ interface ProductLike {
   variants?: Array<{ id: string }> | null
 }
 
+interface AdapterLike {
+  validateLiveCheckout(
+    liveSessionId: string,
+    payload: { items: Array<{ productId: string; quantity: number }>; clientIp?: string }
+  ): Promise<LiveCheckoutValidateResult>
+}
+
+function extractClientIp(headers: Record<string, unknown>): string | undefined {
+  const fwdRaw = headers["x-forwarded-for"]
+  const fwd = Array.isArray(fwdRaw) ? fwdRaw[0] : fwdRaw
+  const first = typeof fwd === "string" ? fwd.split(",")[0]?.trim() : ""
+  if (first) return first
+  const real = headers["x-real-ip"]
+  return typeof real === "string" && real.trim() ? real.trim() : undefined
+}
+
 /**
  * 直播间小黄车加购（T17）：把 OFBiz 商品加入现有 Medusa 购物车并透传直播归因。
  *
@@ -29,7 +48,9 @@ interface ProductLike {
  * - 商品映射：取 Medusa 商品 metadata.ofbiz_product_id（由 ofbiz-catalog-sync 任务写入）对应的第一个变体；
  * - 加购走 core-flow addToCartWorkflow，归因写进 cart.metadata（completeCart 时复制到 order.metadata），
  *   订单成立后由 order.placed 订阅器回写 OFBiz OrderAttribute（T8）；
- * - 任一商品尚未同步到商城时整单拒绝，返回 404 与未映射清单，避免半单归因。
+ * - 任一商品尚未同步到商城时整单拒绝，返回 404 与未映射清单，避免半单归因；
+ * - 加购前调用 OFBiz `POST /carpai/live/sessions/{id}/validate` 校验直播价与配额（T9）：
+ *   场次未直播 42211 / 不在小黄车或已下架 42212 / 配额不足 42213，校验失败整单拒绝。
  */
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const body = (req.body ?? {}) as LiveCartLineInput
@@ -75,6 +96,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   const lines: Array<{ variant_id: string; quantity: number }> = []
+  const validateItems: Array<{ productId: string; quantity: number }> = []
   const unmapped: string[] = []
   for (const item of rawItems) {
     const productId = String(item.product_id)
@@ -85,12 +107,31 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     }
     const quantity = Math.max(1, Math.floor(Number(item.quantity ?? 1)) || 1)
     lines.push({ variant_id: variantId, quantity })
+    validateItems.push({ productId, quantity })
   }
   if (unmapped.length > 0) {
     res.status(404).json({
       code: "LIVE_PRODUCT_NOT_SYNCED",
       message: `商品尚未同步到商城，无法加入购物车: ${unmapped.join(", ")}`,
       unmapped,
+    })
+    return
+  }
+
+  // T9：加购前校验直播场次有效 / 小黄车在架 / 配额余量 / 直播价生效窗口
+  const adapter = req.scope.resolve(OFBIZ_ADAPTER_MODULE) as AdapterLike
+  const clientIp = extractClientIp((req.headers ?? {}) as Record<string, unknown>)
+  let validation: LiveCheckoutValidateResult
+  try {
+    validation = await adapter.validateLiveCheckout(liveSessionId, { items: validateItems, clientIp })
+  } catch (error) {
+    if (error instanceof OfbizApiError) {
+      res.status(error.httpStatus || 422).json({ code: error.code, message: error.message })
+      return
+    }
+    res.status(500).json({
+      code: 50001,
+      message: error instanceof Error ? error.message : "直播价与库存校验失败",
     })
     return
   }
@@ -112,5 +153,5 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   })
 
   const cart = await cartModule.retrieveCart(cartId, { relations: ["items"] })
-  res.json({ cart })
+  res.json({ cart, live_checkout: validation })
 }

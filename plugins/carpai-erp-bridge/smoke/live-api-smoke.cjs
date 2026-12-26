@@ -219,6 +219,100 @@ async function main() {
     check("POST /live/products/LIVE-LP-9001/click 商品点击", false, e.message)
   }
 
+  // 6.5 T9 直播价与库存校验（加购/下单共用口径）
+  try {
+    const r = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/validate`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ items: [{ productId: "CTN-001", quantity: 1 }] }),
+    })
+    const item = r.body?.data?.items?.[0]
+    check(
+      "POST /live/sessions/LIVE-SES-9001/validate 直播价校验通过",
+      r.status === 200 && r.body?.code === 0 && item?.priceSource === "LIVE_PRICE" && Number(item?.livePrice) > 0 && Number(item?.originalPrice) >= Number(item?.livePrice),
+      `HTTP ${r.status} item=${JSON.stringify(item)}`
+    )
+  } catch (e) {
+    check("POST /live/sessions/LIVE-SES-9001/validate 直播价校验通过", false, e.message)
+  }
+  try {
+    const r = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/validate`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ productId: "CTN-001", quantity: 1000000 }),
+    })
+    check("直播配额不足拒绝 422/42213", r.status === 422 && r.body?.code === 42213, `HTTP ${r.status} code=${r.body?.code} msg=${r.body?.message}`)
+  } catch (e) {
+    check("直播配额不足拒绝 422/42213", false, e.message)
+  }
+
+  // 6.6 T11 弹幕审核模式（PRE_MODERATE 先审后显 + 审核动作）
+  let t11MsgId = null
+  try {
+    await jfetch(`${OFBIZ_REST}/carpai/live/rooms/LIVE-ROOM-9000`, { method: "PATCH", headers: auth, body: JSON.stringify({ moderationMode: "PRE_MODERATE" }) })
+    const p = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/messages`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ roleTypeId: "VIEWER", msgType: "TEXT", content: `冒烟待审弹幕 ${runId}`, guestToken: `smoke-mod-${runId}` }),
+    })
+    t11MsgId = p.body?.data?.liveMessageId
+    const pendingOk = p.status === 201 && p.body?.data?.auditStatusId === "MSG_PENDING"
+    const listBefore = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/messages?limit=500`, { headers: auth })
+    const hidden = !(listBefore.body?.data?.items || []).some((m) => m.liveMessageId === t11MsgId)
+    const mod = await jfetch(`${OFBIZ_REST}/carpai/live/messages/${t11MsgId}/moderate`, { method: "POST", headers: auth, body: JSON.stringify({ action: "APPROVE" }) })
+    const approved = mod.status === 200 && mod.body?.data?.auditStatusId === "MSG_VISIBLE" && mod.body?.data?.auditedByUserLogin === "admin" && Boolean(mod.body?.data?.auditedDate)
+    const listAfter = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/messages?limit=500`, { headers: auth })
+    const visible = (listAfter.body?.data?.items || []).some((m) => m.liveMessageId === t11MsgId)
+    check("T11 PRE_MODERATE 先审后显（PENDING→不可见→APPROVE→可见）", pendingOk && hidden && approved && visible, `pending=${pendingOk} hidden=${hidden} approved=${approved} visible=${visible}`)
+  } catch (e) {
+    check("T11 PRE_MODERATE 先审后显（PENDING→不可见→APPROVE→可见）", false, e.message)
+  } finally {
+    await jfetch(`${OFBIZ_REST}/carpai/live/rooms/LIVE-ROOM-9000`, { method: "PATCH", headers: auth, body: JSON.stringify({ moderationMode: "AUTO_VISIBLE" }) }).catch(() => {})
+    if (t11MsgId && OFBIZ_DB_URL) {
+      const db = new Client({ connectionString: OFBIZ_DB_URL })
+      await db.connect().then(() => db.query("DELETE FROM carpai_live_message WHERE live_message_id = $1", [t11MsgId])).catch(() => {}).finally(() => db.end().catch(() => {}))
+    }
+  }
+
+  // 6.7 T12 转化漏斗/复盘统计
+  try {
+    const r = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/analytics`, { headers: auth })
+    const d = r.body?.data
+    const summaryOk = Boolean(d?.summary) && Array.isArray(d?.funnel) && d.funnel.length === 5 && Boolean(d?.caliber?.gmv) && Boolean(d?.calibratedAt)
+    const ov = await jfetch(`${OFBIZ_REST}/carpai/live/analytics/overview?storeId=9000`, { headers: auth })
+    const od = ov.body?.data
+    const ovOk = ov.status === 200 && ov.body?.code === 0 && Number(od?.totals?.sessionCount) === (od?.sessions?.length ?? -1) && (od?.sessions || []).some((x) => x.liveSessionId === "LIVE-SES-9001")
+    check("T12 GET /live/sessions/{id}/analytics + /live/analytics/overview", r.status === 200 && r.body?.code === 0 && summaryOk && ovOk, `analyticsHTTP=${r.status} funnel=${d?.funnel?.length} overviewHTTP=${ov.status} sessions=${od?.sessions?.length}`)
+  } catch (e) {
+    check("T12 GET /live/sessions/{id}/analytics + /live/analytics/overview", false, e.message)
+  }
+
+  // 6.8 T10 机器人应答与 cue 编排
+  const t10Msgs = []
+  try {
+    const rr = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/robot/reply`, { method: "POST", headers: auth, body: JSON.stringify({ content: "CTN-001 多少钱", provider: "local" }) })
+    const rd = rr.body?.data
+    if (rd?.replyMessageId) t10Msgs.push(rd.replyMessageId)
+    const cue1 = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/cues/LIVE-CUE-9001/run`, { method: "POST", headers: auth, body: JSON.stringify({ force: "true" }) })
+    const cd = cue1.body?.data
+    if (cd?.message?.liveMessageId) t10Msgs.push(cd.message.liveMessageId)
+    const cue2 = await jfetch(`${OFBIZ_REST}/carpai/live/sessions/LIVE-SES-9001/cues/LIVE-CUE-9001/run`, { method: "POST", headers: auth, body: "{}" })
+    check(
+      "T10 机器人应答（本地降级+AI 标识）与 cue 执行/幂等",
+      rr.status === 200 && rr.body?.code === 0 && rd?.provider === "local" && /2\.35/.test(rd?.reply || "") && rd?.reply.includes(rd?.aiLabelText)
+        && cue1.status === 200 && cd?.alreadyPlayed === false && cd?.message?.roleTypeId === "ROBOT"
+        && cue2.status === 200 && cue2.body?.data?.alreadyPlayed === true,
+      `replyHTTP=${rr.status} provider=${rd?.provider} cueHTTP=${cue1.status} played=${cd?.alreadyPlayed} idem=${cue2.body?.data?.alreadyPlayed}`
+    )
+  } catch (e) {
+    check("T10 机器人应答（本地降级+AI 标识）与 cue 执行/幂等", false, e.message)
+  } finally {
+    if (t10Msgs.length && OFBIZ_DB_URL) {
+      const db = new Client({ connectionString: OFBIZ_DB_URL })
+      await db.connect().then(() => db.query("UPDATE carpai_live_script SET cue_status_id='CUE_PLAYED' WHERE script_cue_id='LIVE-CUE-9001'").then(() => db.query("DELETE FROM carpai_live_message WHERE live_message_id = ANY($1::varchar[])", [t10Msgs]))).catch(() => {}).finally(() => db.end().catch(() => {}))
+    }
+  }
+
   // 7. Create OFBiz order
   let ofbizOrderId = null
   try {
@@ -415,6 +509,33 @@ async function main() {
     const meta = addRes.body?.cart?.metadata ?? {}
     const metaOk = addRes.status === 200 && meta.live_session_id === "LIVE-SES-9001" && Boolean(meta.live_attribution_source ?? meta.live_anchor_type ?? meta.live_room_id ?? meta.live_cart_id)
     check("POST /store/live/cart/lines 直播加购写归因 metadata", metaOk, `HTTP ${addRes.status} metadata=${JSON.stringify(meta)} items=${addRes.body?.cart?.items?.length ?? 0}`)
+
+    // T9：已结束场次的直播加购被 OFBiz 校验拒绝（422/42211）
+    const endedSessionId = `SE-${runId}`
+    const sesRes = await jfetch(`${OFBIZ_REST}/carpai/live/sessions`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({
+        liveSessionId: endedSessionId,
+        liveRoomId: "LIVE-ROOM-9000",
+        statusId: "LS_ENDED",
+        scheduledStartDate: "2026-12-25 10:00:00",
+        actualStartDate: "2026-12-25 10:00:00",
+        actualEndDate: "2026-12-25 11:00:00",
+      }),
+    })
+    const endedAdd = await jfetch(`${MEDUSA}/store/live/cart/lines`, {
+      method: "POST",
+      headers: storeHeaders,
+      body: JSON.stringify({ cart_id: cartId, live_session_id: endedSessionId, items: [{ product_id: "CTN-001", quantity: 1 }] }),
+    })
+    check(
+      "POST /store/live/cart/lines 已结束场次拒绝 422/42211",
+      sesRes.status === 201 && endedAdd.status === 422 && endedAdd.body?.code === 42211,
+      `sessionHTTP=${sesRes.status} HTTP ${endedAdd.status} code=${endedAdd.body?.code} msg=${endedAdd.body?.message}`
+    )
+    await ofbizDb.query("DELETE FROM carpai_live_session WHERE live_session_id = $1", [endedSessionId]).catch(() => {})
+
     await jfetch(`${MEDUSA}/admin/products/${product.id}`, { method: "POST", headers: mh, body: JSON.stringify({ metadata: origMeta }) })
   } catch (e) {
     check("POST /store/live/cart/lines 直播加购写归因 metadata", false, e.message)

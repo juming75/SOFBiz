@@ -54,6 +54,31 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ========== M4 售后/退货/质量异议与日对账 ========== -->
+    <resource name="after-sales" path="/after-sales">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateAfterSale"/>
+        </operation>
+    </resource>
+
+    <resource name="after-sale" path="/after-sales/{channelAfterSaleId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetAfterSale"/>
+        </operation>
+    </resource>
+
+    <resource name="after-sale-status" path="/after-sales/{channelAfterSaleId}/status">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiUpdateAfterSaleStatus"/>
+        </operation>
+    </resource>
+
+    <resource name="reconciliation-daily" path="/reconciliation/daily">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetDailyReconciliationSnapshot"/>
+        </operation>
+    </resource>
+
     <!-- ========== SOFBiz ↔ 园区平台 对接端点 (4 个新增 + token) ========== -->
 
     <!-- 0. 园区平台换 JWT: API key/secret → HS256 自签 token
@@ -210,6 +235,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 4.5 直播价与库存校验（T9：加购/下单前校验场次/小黄车/配额/直播价窗口） -->
+    <resource name="live-session-validate" path="/live/sessions/{liveSessionId}/validate">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveValidateCheckout"/>
+        </operation>
+    </resource>
+
     <!-- 5. 互动消息（弹幕/机器人回复） -->
     <resource name="live-session-messages" path="/live/sessions/{liveSessionId}/messages">
         <operation verb="get" produces="application/json">
@@ -217,6 +249,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiLivePostMessage"/>
+        </operation>
+    </resource>
+
+    <!-- 5.5 弹幕人工审核（T11：PRE_MODERATE 审核后可见） -->
+    <resource name="live-message-moderate" path="/live/messages/{liveMessageId}/moderate">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveModerateMessage"/>
         </operation>
     </resource>
 
@@ -250,6 +289,32 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="live-session-reconcile" path="/live/sessions/{liveSessionId}/reconcile">
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiLiveReconcileCounts"/>
+        </operation>
+    </resource>
+
+    <!-- 9. 转化漏斗与复盘统计（T12） -->
+    <resource name="live-session-analytics" path="/live/sessions/{liveSessionId}/analytics">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveSessionAnalytics"/>
+        </operation>
+    </resource>
+
+    <resource name="live-analytics-overview" path="/live/analytics/overview">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveOverviewAnalytics"/>
+        </operation>
+    </resource>
+
+    <!-- 10. 机器人应答与 cue 主动讲解编排（T10） -->
+    <resource name="live-session-robot-reply" path="/live/sessions/{liveSessionId}/robot/reply">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveRobotReply"/>
+        </operation>
+    </resource>
+
+    <resource name="live-session-cue-run" path="/live/sessions/{liveSessionId}/cues/{scriptCueId}/run">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveRunCue"/>
         </operation>
     </resource>
 
