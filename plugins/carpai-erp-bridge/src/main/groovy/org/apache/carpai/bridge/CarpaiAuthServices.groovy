@@ -21,7 +21,6 @@ package org.apache.carpai.bridge
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.sql.Timestamp
-import java.util.Base64
 
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -42,7 +41,7 @@ import org.apache.ofbiz.service.ServiceUtil
  */
 Map carpaiUnifiedLogin() {
     String identifier = parameters.identifier?.toString()?.trim()
-    String password = parameters.password?.toString()
+    String password = parameters.password
     try {
         if (!identifier || !password) {
             return fail(422, 42201, 'identifier 与 password 不能为空')
@@ -58,7 +57,7 @@ Map carpaiUnifiedLogin() {
         Map loginResult = dispatcher.runSync('userLogin', [
                 ('login.username'): userLoginId,
                 ('login.password'): password,
-                locale            : new Locale('zh', 'CN')
+                locale: new Locale('zh', 'CN')
         ])
         if (ServiceUtil.isError(loginResult) || loginResult.get('userLogin') == null) {
             recordAuthAudit('LOGIN_FAILED', userLoginId, null, masked, 'failure', 'bad_credentials')
@@ -82,13 +81,13 @@ Map carpaiUnifiedLogin() {
         recordAuthAudit('LOGIN_SUCCESS', userLoginId, roleTypeId, masked, 'success', null)
 
         return ok([
-                userLoginId : userLoginId,
-                partyId     : partyId,
-                displayName : userLogin.getString('userFullName') ?: userLoginId,
-                roleTypeId  : roleTypeId,
-                identityId  : identityId,
-                ssoTicket   : ticket,
-                expiresIn   : 60
+                userLoginId: userLoginId,
+                partyId: partyId,
+                displayName: userLogin.getString('userFullName') ?: userLoginId,
+                roleTypeId: roleTypeId,
+                identityId: identityId,
+                ssoTicket: ticket,
+                expiresIn: 60
         ])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiAuthServices')
@@ -137,21 +136,21 @@ Map carpaiSsoExchange() {
         long ttlSec = 1800L
         long iat = System.currentTimeMillis() / 1000L
         String token = signUserJwt([
-                iss    : 'sofbiz-unified-auth',
-                sub    : userLoginId,
-                role   : roleTypeId,
+                iss: 'sofbiz-unified-auth',
+                sub: userLoginId,
+                role: roleTypeId,
                 partyId: partyId,
-                iat    : iat,
-                exp    : iat + ttlSec
+                iat: iat,
+                exp: iat + ttlSec
         ], secret)
         recordAuthAudit('SSO_EXCHANGE_SUCCESS', userLoginId, roleTypeId, null, 'success', null)
         return ok([
-                userLoginId : userLoginId,
-                roleTypeId  : roleTypeId,
-                partyId     : partyId,
-                token       : token,
-                tokenType   : 'Bearer',
-                expiresIn   : ttlSec
+                userLoginId: userLoginId,
+                roleTypeId: roleTypeId,
+                partyId: partyId,
+                token: token,
+                tokenType: 'Bearer',
+                expiresIn: ttlSec
         ])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiAuthServices')
@@ -190,11 +189,14 @@ String resolveBusinessRole(String userLoginId) {
             .where('userLoginId', userLoginId)
             .filterByDate(now, 'fromDate', 'thruDate')
             .queryList()
-    Set<String> groupIds = groups.collect { it.getString('groupId') } as Set<String>
-    if (groupIds.contains('CARPAI_MERCHANT')) return 'MERCHANT'
-    if (groupIds.contains('CARPAI_FACTORY')) return 'FACTORY'
-    if (groupIds.contains('CARPAI_BUYER')) return 'BUYER'
-    return null
+    Set<String> groupIds = groups*.getString('groupId').toSet()
+    if (groupIds.contains('CARPAI_MERCHANT')) {
+        return 'MERCHANT'
+    }
+    if (groupIds.contains('CARPAI_FACTORY')) {
+        return 'FACTORY'
+    }
+    return groupIds.contains('CARPAI_BUYER') ? 'BUYER' : null
 }
 
 String upsertIdentityMap(String userLoginId, String partyId, String roleTypeId, String identifier) {
@@ -211,15 +213,15 @@ String upsertIdentityMap(String userLoginId, String partyId, String roleTypeId, 
     }
     String identityId = delegator.getNextSeqId('CarpaiIdentityMap')
     delegator.makeValue('CarpaiIdentityMap', [
-            identityId  : identityId,
-            userLoginId : userLoginId,
-            partyId     : partyId,
-            roleTypeId  : roleTypeId,
-            emailMasked : maskIdentifier(identifier),
-            statusId    : 'ACTIVE',
-            lastLoginAt : now,
-            createdDate : now,
-            updatedDate : now
+            identityId: identityId,
+            userLoginId: userLoginId,
+            partyId: partyId,
+            roleTypeId: roleTypeId,
+            emailMasked: maskIdentifier(identifier),
+            statusId: 'ACTIVE',
+            lastLoginAt: now,
+            createdDate: now,
+            updatedDate: now
     ]).create()
     return identityId
 }
@@ -231,12 +233,12 @@ String issueSsoTicket(String userLoginId, String roleTypeId, String partyId) {
     Timestamp now = UtilDateTime.nowTimestamp()
     Timestamp expiresAt = new Timestamp(now.getTime() + 60_000L)
     delegator.makeValue('CarpaiSsoTicket', [
-            ticketId   : delegator.getNextSeqId('CarpaiSsoTicket'),
-            ticketHash : sha256(rawTicket),
+            ticketId: delegator.getNextSeqId('CarpaiSsoTicket'),
+            ticketHash: sha256(rawTicket),
             userLoginId: userLoginId,
-            roleTypeId : roleTypeId,
-            partyId    : partyId,
-            expiresAt  : expiresAt,
+            roleTypeId: roleTypeId,
+            partyId: partyId,
+            expiresAt: expiresAt,
             createdDate: now
     ]).create()
     return rawTicket
@@ -245,14 +247,14 @@ String issueSsoTicket(String userLoginId, String roleTypeId, String partyId) {
 void recordAuthAudit(String eventType, String userLoginId, String roleTypeId, String identifierMasked,
                      String result, String reason) {
     delegator.makeValue('CarpaiAuthAudit', [
-            auditId         : delegator.getNextSeqId('CarpaiAuthAudit'),
-            eventType       : eventType,
-            userLoginId     : userLoginId,
-            roleTypeId      : roleTypeId,
+            auditId: delegator.getNextSeqId('CarpaiAuthAudit'),
+            eventType: eventType,
+            userLoginId: userLoginId,
+            roleTypeId: roleTypeId,
             identifierMasked: identifierMasked,
-            result          : result,
-            reason          : reason,
-            createdDate     : UtilDateTime.nowTimestamp()
+            result: result,
+            reason: reason,
+            createdDate: UtilDateTime.nowTimestamp()
     ]).create()
 }
 
@@ -261,7 +263,9 @@ String signUserJwt(Map payload, String secret) {
     StringBuilder json = new StringBuilder('{')
     boolean first = true
     payload.each { String key, Object value ->
-        if (!first) json.append(',')
+        if (!first) {
+            json.append(',')
+        }
         first = false
         json.append('"').append(key.replace('"', '\\"')).append('":')
         if (value instanceof Number) {
@@ -291,7 +295,9 @@ String sha256(String text) {
 }
 
 String maskIdentifier(String identifier) {
-    if (!identifier) return null
+    if (!identifier) {
+        return null
+    }
     String value = identifier.trim()
     int at = value.indexOf('@')
     if (at > 0) {
@@ -312,10 +318,10 @@ void acquireAuthLock(String lockKey) {
             delegator.getGroupHelperInfo(delegator.getEntityGroupName('OrderHeader'))
     )
     try {
-        def connection = sqlProcessor.getConnection()
+        Object connection = sqlProcessor.getConnection()
         String productName = connection.getMetaData().getDatabaseProductName()?.toLowerCase(Locale.ROOT)
-        if (productName != null && productName.contains('postgresql')) {
-            def statement = connection.prepareStatement('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))')
+        if (productName?.contains('postgresql')) {
+            Object statement = connection.prepareStatement('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))')
             try {
                 statement.setString(1, lockKey)
                 statement.execute()
@@ -334,7 +340,7 @@ Map ok(Object data) {
 
 Object compact(Object value) {
     if (value instanceof Map) {
-        Map result = new LinkedHashMap()
+        Map result = [:]
         ((Map) value).each { Object key, Object entry ->
             if (entry != null) {
                 result[key] = compact(entry)

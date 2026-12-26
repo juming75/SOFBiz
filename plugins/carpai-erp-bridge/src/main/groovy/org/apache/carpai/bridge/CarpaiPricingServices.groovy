@@ -2,7 +2,6 @@ package org.apache.carpai.bridge
 
 import groovy.json.JsonOutput
 import java.math.RoundingMode
-import java.math.BigDecimal
 import java.sql.Timestamp
 import org.apache.ofbiz.base.util.Debug
 import org.apache.ofbiz.base.util.UtilDateTime
@@ -61,13 +60,7 @@ Map carpaiUpdateProductCost() {
         GenericValue existing = EntityQuery.use(delegator).from('CarpaiProductCost')
                 .where('productId', productId).queryOne()
         String currencyUomId = text(parameters.currencyUomId) ?: existing?.getString('currencyUomId') ?: 'CNY'
-        BigDecimal basePrice = components.basePrice
-        if (basePrice == null) {
-            basePrice = existing?.getBigDecimal('basePrice')
-        }
-        if (basePrice == null) {
-            basePrice = latestProductPrice(productId, currencyUomId)
-        }
+        BigDecimal basePrice = resolveBasePrice(components.basePrice, existing, productId, currencyUomId)
         if (basePrice == null) {
             return fail(404, 40413, "商品 ${productId} 缺少产品价，无法建立成本模型")
         }
@@ -80,17 +73,20 @@ Map carpaiUpdateProductCost() {
         Timestamp now = UtilDateTime.nowTimestamp()
         String userLoginId = parameters.userLogin?.getString('userLoginId') ?: 'system'
         GenericValue cost = existing ?: delegator.makeValue('CarpaiProductCost', [productId: productId])
-        cost.set('currencyUomId', currencyUomId)
-        cost.set('basePrice', scale2(basePrice))
-        cost.set('logisticsCost', scale2(logistics))
-        cost.set('capitalCost', scale2(capital))
-        cost.set('laborCost', scale2(labor))
-        cost.set('otherCost', scale2(other))
-        cost.set('landedCost', landedCost)
-        cost.set('effectiveDate', parseDate(parameters.effectiveDate) ?: now)
-        cost.set('updatedByUserLogin', userLoginId)
-        cost.set('lastUpdated', now)
-        cost.set('note', text(parameters.note))
+        Map<String, Object> costFields = [
+                currencyUomId: currencyUomId,
+                basePrice: scale2(basePrice),
+                logisticsCost: scale2(logistics),
+                capitalCost: scale2(capital),
+                laborCost: scale2(labor),
+                otherCost: scale2(other),
+                landedCost: landedCost,
+                effectiveDate: parseDate(parameters.effectiveDate) ?: now,
+                updatedByUserLogin: userLoginId,
+                lastUpdated: now,
+                note: text(parameters.note)
+        ]
+        costFields.each { String key, Object value -> cost.set(key, value) }
         if (existing == null) {
             cost.create()
         } else {
@@ -213,18 +209,18 @@ Map carpaiRequestPriceException() {
         String exceptionId = delegator.getNextSeqId('CarpaiPriceException')
         String userLoginId = parameters.userLogin?.getString('userLoginId') ?: 'system'
         delegator.makeValue('CarpaiPriceException', [
-                exceptionId         : exceptionId,
-                productId           : productId,
-                channelType         : (text(parameters.channelType) ?: 'ALL').toUpperCase(),
-                floorPrice          : scale2(floorPrice),
-                landedCost          : landedCost,
-                reasonTypeId        : reasonTypeId,
-                statusId            : 'REQUESTED',
+                exceptionId: exceptionId,
+                productId: productId,
+                channelType: (text(parameters.channelType) ?: 'ALL').toUpperCase(),
+                floorPrice: scale2(floorPrice),
+                landedCost: landedCost,
+                reasonTypeId: reasonTypeId,
+                statusId: 'REQUESTED',
                 requestedByUserLogin: userLoginId,
-                requestedDate       : now,
-                validFrom           : validFrom,
-                validTo             : validTo,
-                note                : text(parameters.note)
+                requestedDate: now,
+                validFrom: validFrom,
+                validTo: validTo,
+                note: text(parameters.note)
         ]).create()
         writePriceAudit('EXCEPTION_REQUESTED', productId, text(parameters.channelType), floorPrice, landedCost,
                 exceptionId, userLoginId, [reasonTypeId: reasonTypeId])
@@ -294,6 +290,63 @@ Map carpaiApprovePriceException() {
     }
 }
 
+private static BigDecimal scale2(BigDecimal value) {
+    return value == null ? null : value.setScale(2, RoundingMode.HALF_UP)
+}
+
+private static BigDecimal decimalOrNull(Object value) {
+    if (value == null || value.toString().trim().isEmpty()) {
+        return null
+    }
+    BigDecimal parsed = null
+    try {
+        parsed = new BigDecimal(value.toString().trim())
+    } catch (NumberFormatException ignored) {
+        parsed = null
+    }
+    return parsed
+}
+
+private static String text(Object value) {
+    String text = value?.toString()?.trim()
+    return text ?: null
+}
+
+private static Timestamp parseDate(Object value) {
+    String text = value?.toString()?.trim()
+    if (!text) {
+        return null
+    }
+    Timestamp parsed = null
+    try {
+        parsed = Timestamp.valueOf(text.replace('T', ' ').replace('Z', '').take(19))
+    } catch (Exception ignored) {
+        parsed = null
+    }
+    return parsed
+}
+
+private static Map ok(Object data, int httpStatus = 200) {
+    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
+}
+
+private static Map fail(int httpStatus, int code, String message) {
+    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
+}
+
+/** 基础价优先级：本次提交值 > 已建档成本 > 最近生效产品价；仅在为 null 时回落（0 价不回落）。 */
+private BigDecimal resolveBasePrice(BigDecimal provided, GenericValue existing, String productId,
+                                    String currencyUomId) {
+    if (provided != null) {
+        return provided
+    }
+    BigDecimal stored = existing?.getBigDecimal('basePrice')
+    if (stored != null) {
+        return stored
+    }
+    return latestProductPrice(productId, currencyUomId)
+}
+
 /** 返回成本构成；未建档时回落到 ProductPrice 并且 landedCost = 产品价（成本组件为 0）。 */
 private Map resolveProductCost(String productId, String currencyUomId) {
     GenericValue row = EntityQuery.use(delegator).from('CarpaiProductCost')
@@ -312,18 +365,18 @@ private Map resolveProductCost(String productId, String currencyUomId) {
     BigDecimal other = row?.getBigDecimal('otherCost') ?: BigDecimal.ZERO
     BigDecimal landed = scale2(basePrice.add(logistics).add(capital).add(labor).add(other))
     return [
-            productId          : productId,
-            currencyUomId      : currency,
-            basePrice          : scale2(basePrice),
-            logisticsCost      : scale2(logistics),
-            capitalCost        : scale2(capital),
-            laborCost          : scale2(labor),
-            otherCost          : scale2(other),
-            landedCost         : landed,
+            productId: productId,
+            currencyUomId: currency,
+            basePrice: scale2(basePrice),
+            logisticsCost: scale2(logistics),
+            capitalCost: scale2(capital),
+            laborCost: scale2(labor),
+            otherCost: scale2(other),
+            landedCost: landed,
             costModelConfigured: row != null,
-            effectiveDate      : row?.getTimestamp('effectiveDate')?.toString(),
-            updatedByUserLogin : row?.getString('updatedByUserLogin'),
-            lastUpdated        : row?.getTimestamp('lastUpdated')?.toString()
+            effectiveDate: row?.getTimestamp('effectiveDate')?.toString(),
+            updatedByUserLogin: row?.getString('updatedByUserLogin'),
+            lastUpdated: row?.getTimestamp('lastUpdated')?.toString()
     ]
 }
 
@@ -356,17 +409,15 @@ private String validatePriceException(GenericValue exception, String productId, 
     Timestamp now = UtilDateTime.nowTimestamp()
     Timestamp validFrom = exception.getTimestamp('validFrom')
     Timestamp validTo = exception.getTimestamp('validTo')
-    if (validFrom != null && validFrom.after(now)) {
+    if (validFrom?.after(now)) {
         return '例外审批单尚未生效'
     }
     if (validTo != null && !validTo.after(now)) {
         return '例外审批单已过期'
     }
     BigDecimal floorPrice = exception.getBigDecimal('floorPrice')
-    if (floorPrice != null && unitPrice < floorPrice) {
-        return "成交价低于例外最低价 ${floorPrice.stripTrailingZeros().toPlainString()}"
-    }
-    return ''
+    return (floorPrice != null && unitPrice < floorPrice) ?
+            "成交价低于例外最低价 ${floorPrice.stripTrailingZeros().toPlainString()}" : ''
 }
 
 private boolean isPriceApprover(String userLoginId) {
@@ -388,20 +439,20 @@ private boolean isPriceApprover(String userLoginId) {
 
 private Map priceExceptionDocument(GenericValue exception) {
     return [
-            exceptionId         : exception.getString('exceptionId'),
-            productId           : exception.getString('productId'),
-            channelType         : exception.getString('channelType'),
-            floorPrice          : exception.getBigDecimal('floorPrice'),
-            landedCost          : exception.getBigDecimal('landedCost'),
-            reasonTypeId        : exception.getString('reasonTypeId'),
-            statusId            : exception.getString('statusId'),
+            exceptionId: exception.getString('exceptionId'),
+            productId: exception.getString('productId'),
+            channelType: exception.getString('channelType'),
+            floorPrice: exception.getBigDecimal('floorPrice'),
+            landedCost: exception.getBigDecimal('landedCost'),
+            reasonTypeId: exception.getString('reasonTypeId'),
+            statusId: exception.getString('statusId'),
             requestedByUserLogin: exception.getString('requestedByUserLogin'),
-            requestedDate       : exception.getTimestamp('requestedDate')?.toString(),
-            approvedByUserLogin : exception.getString('approvedByUserLogin'),
-            approvedDate        : exception.getTimestamp('approvedDate')?.toString(),
-            validFrom           : exception.getTimestamp('validFrom')?.toString(),
-            validTo             : exception.getTimestamp('validTo')?.toString(),
-            note                : exception.getString('note')
+            requestedDate: exception.getTimestamp('requestedDate')?.toString(),
+            approvedByUserLogin: exception.getString('approvedByUserLogin'),
+            approvedDate: exception.getTimestamp('approvedDate')?.toString(),
+            validFrom: exception.getTimestamp('validFrom')?.toString(),
+            validTo: exception.getTimestamp('validTo')?.toString(),
+            note: exception.getString('note')
     ]
 }
 
@@ -409,58 +460,18 @@ private void writePriceAudit(String eventType, String productId, String channelT
                              BigDecimal landedCost, String exceptionId, String actor, Map detail) {
     try {
         delegator.makeValue('CarpaiPriceAudit', [
-                auditId    : delegator.getNextSeqId('CarpaiPriceAudit'),
-                eventType  : eventType,
-                productId  : productId,
+                auditId: delegator.getNextSeqId('CarpaiPriceAudit'),
+                eventType: eventType,
+                productId: productId,
                 channelType: channelType,
-                unitPrice  : unitPrice == null ? null : scale2(unitPrice),
-                landedCost : landedCost == null ? null : scale2(landedCost),
+                unitPrice: unitPrice == null ? null : scale2(unitPrice),
+                landedCost: landedCost == null ? null : scale2(landedCost),
                 exceptionId: exceptionId,
-                actor      : actor,
-                detail     : JsonOutput.toJson(detail ?: [:]),
+                actor: actor,
+                detail: JsonOutput.toJson(detail ?: [:]),
                 createdDate: UtilDateTime.nowTimestamp()
         ]).create()
     } catch (Exception e) {
         Debug.logWarning(e, 'CarpaiPricingServices: 价格审计写入失败')
     }
-}
-
-private static BigDecimal scale2(BigDecimal value) {
-    return value == null ? null : value.setScale(2, RoundingMode.HALF_UP)
-}
-
-private static BigDecimal decimalOrNull(Object value) {
-    if (value == null || value.toString().trim().isEmpty()) {
-        return null
-    }
-    try {
-        return new BigDecimal(value.toString().trim())
-    } catch (NumberFormatException ignored) {
-        return null
-    }
-}
-
-private static String text(Object value) {
-    String text = value?.toString()?.trim()
-    return text ? text : null
-}
-
-private static Timestamp parseDate(Object value) {
-    String text = value?.toString()?.trim()
-    if (!text) {
-        return null
-    }
-    try {
-        return Timestamp.valueOf(text.replace('T', ' ').replace('Z', '').take(19))
-    } catch (Exception ignored) {
-        return null
-    }
-}
-
-private static Map ok(Object data, int httpStatus = 200) {
-    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
-}
-
-private static Map fail(int httpStatus, int code, String message) {
-    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
 }
