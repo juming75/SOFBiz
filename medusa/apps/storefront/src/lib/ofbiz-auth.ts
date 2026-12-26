@@ -83,3 +83,26 @@ export async function ofbizSsoExchange(ticket: string): Promise<string | null> {
     return null
   }
 }
+
+/**
+ * OFBiz Web 会话换票入口：/sso/control/login?ticket=...&next=/webtools/control/main。
+ * 浏览器直接跳转即可建立 JSESSIONID，无需二次输入口令（Phase 2 统一入口收敛）。
+ */
+function webBaseUrl(): string {
+  const explicit = process.env.OFBIZ_WEB_URL?.trim()
+  if (explicit) return explicit.replace(/\/+$/, "")
+  const webtools = process.env.OFBIZ_WEBTOOLS_URL?.trim()
+  if (webtools) {
+    const index = webtools.indexOf("/webtools")
+    if (index > 0) return webtools.slice(0, index)
+  }
+  return "http://127.0.0.1:8089"
+}
+
+export function ofbizSsoEntryUrl(
+  ticket: string | null | undefined,
+  next = "/webtools/control/main"
+): string | null {
+  if (!ticket) return null
+  return `${webBaseUrl()}/sso/control/login?ticket=${encodeURIComponent(ticket)}&next=${encodeURIComponent(next)}`
+}

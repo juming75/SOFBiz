@@ -11,7 +11,7 @@ import {
 } from "../auth"
 import { AUTH_COOKIE, PENDING_AUTH_COOKIE } from "../config"
 import { landingPathForRole } from "../auth-roles"
-import { ofbizSsoExchange, ofbizUnifiedLogin } from "../ofbiz-auth"
+import { ofbizSsoEntryUrl, ofbizSsoExchange, ofbizUnifiedLogin } from "../ofbiz-auth"
 import {
   buildBuyerSession,
   buildOfbizSession,
@@ -124,8 +124,14 @@ export async function login(formData: FormData) {
   // Phase 1：统一入口优先按 OFBiz 账号认证（FACTORY/MERCHANT/BUYER 角色由 SecurityGroup 决定）
   const unified = await ofbizUnifiedLogin(email, password)
   if (unified.ok) {
-    const ofbizToken = await ofbizSsoExchange(unified.data.ssoTicket)
     const fallback = landingPathForRole(unified.data.roleTypeId)
+    // Phase 2：FACTORY/MERCHANT 登录后直接换票进入 ERP（/sso/control/login），
+    // 换票只可使用一次，因此不再先调 sso-exchange 消耗它；BUYER 仍换取 REST 令牌。
+    const erpEntry =
+      unified.data.roleTypeId !== "BUYER"
+        ? ofbizSsoEntryUrl(unified.data.ssoTicket, "/webtools/control/main")
+        : null
+    const ofbizToken = erpEntry ? null : await ofbizSsoExchange(unified.data.ssoTicket)
     const target =
       requestedRedirect && requestedRedirect !== "/account"
         ? safeRedirect(requestedRedirect, fallback)
@@ -146,7 +152,8 @@ export async function login(formData: FormData) {
     )
     store.delete(AUTH_COOKIE)
     revalidatePath("/", "layout")
-    redirect(target)
+    // 未显式指定站内回跳时，FACTORY/MERCHANT 走 ERP 单点入口；BUYER 回商城首页/账户。
+    redirect(erpEntry && (!requestedRedirect || requestedRedirect === "/account") ? erpEntry : target)
   }
   if (unified.definitive) {
     fail("/login", unified.message || "登录失败")

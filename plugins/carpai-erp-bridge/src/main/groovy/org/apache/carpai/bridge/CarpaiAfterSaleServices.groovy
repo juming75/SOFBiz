@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import java.sql.Timestamp
 import java.time.Duration
 import java.time.OffsetDateTime
+import java.util.Locale
 import org.apache.ofbiz.base.util.Debug
 import org.apache.ofbiz.base.util.UtilProperties
 import org.apache.ofbiz.base.util.UtilDateTime
@@ -18,6 +19,7 @@ import org.apache.ofbiz.entity.GenericValue
 import org.apache.ofbiz.entity.condition.EntityCondition
 import org.apache.ofbiz.entity.condition.EntityComparisonOperator
 import org.apache.ofbiz.entity.condition.EntityJoinOperator
+import org.apache.ofbiz.entity.jdbc.SQLProcessor
 import org.apache.ofbiz.entity.util.EntityQuery
 import org.apache.ofbiz.service.ServiceUtil
 
@@ -394,6 +396,374 @@ Map carpaiGetDailyReconciliationSnapshot() {
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiAfterSaleServices')
         return fail(500, 50001, e.getMessage())
+    }
+}
+
+/**
+ * 售后退货收货回补：商品仓（GW） -N、售后仓（AS） +N。
+ *
+ * 业务规则（M4/仓储审计 R4）：
+ * - Medusa/渠道负责登记退货；OFBiz 负责收货入库并把实收数量回写 ReturnItem.receivedQuantity；
+ * - 收货动作按 requestId 幂等，重复提交返回首单结果（idempotentReplay=true）；
+ * - 商品仓库存不足时拒绝收货（42231），不允许负库存；
+ * - 全部退货行收齐后，ReturnHeader.needsInventoryReceive 置 N 并追加 ReturnStatus。
+ */
+Map carpaiReceiveReturn() {
+    try {
+        String channelAfterSaleId = text(parameters.channelAfterSaleId)
+        String headerKey = parameters.get('Idempotency-Key')?.toString()?.trim()
+        String requestId = text(parameters.requestId) ?: headerKey
+        if (!channelAfterSaleId || !requestId) {
+            return fail(422, 42215, "缺少 channelAfterSaleId/requestId")
+        }
+        if (headerKey && headerKey != requestId) {
+            return fail(422, 42215, "Idempotency-Key 与 requestId 不一致")
+        }
+        List rawItems = parameters.items instanceof List ? (List) parameters.items : []
+        if (rawItems.isEmpty()) {
+            return fail(422, 42215, "缺少收货明细 items")
+        }
+
+        acquireReturnAdvisoryLock('carpai-return-receipt-req:' + requestId)
+        GenericValue existingReceipt = EntityQuery.use(delegator).from('CarpaiReturnReceipt')
+                .where('requestId', requestId).queryOne()
+        if (existingReceipt != null) {
+            if (existingReceipt.getString('channelAfterSaleId') != channelAfterSaleId) {
+                return fail(409, 40901, "幂等键冲突：requestId=${requestId} 对应售后单不一致")
+            }
+            return ok(buildReturnReceiptDocument(existingReceipt, true), 200)
+        }
+
+        GenericValue link = EntityQuery.use(delegator).from('CarpaiAfterSaleLink')
+                .where('channelAfterSaleId', channelAfterSaleId).queryOne()
+        if (link == null) {
+            return fail(404, 40409, "售后单不存在: ${channelAfterSaleId}")
+        }
+        String returnId = link.getString('returnId')
+        if (!returnId) {
+            return fail(422, 42215, "售后单 ${channelAfterSaleId} 无退货单，无法收货")
+        }
+        GenericValue returnHeader = EntityQuery.use(delegator).from('ReturnHeader')
+                .where('returnId', returnId).queryOne()
+        if (returnHeader == null) {
+            return fail(404, 40409, "退货单不存在: ${returnId}")
+        }
+        if ((returnHeader.getString('statusId') ?: '') in ['RETURN_CANCELLED', 'RETURN_COMPLETED']) {
+            return fail(409, 40903, "退货单状态不允许收货: ${returnHeader.getString('statusId')}")
+        }
+
+        List<GenericValue> returnItems = EntityQuery.use(delegator).from('ReturnItem')
+                .where('returnId', returnId).orderBy('returnItemSeqId').queryList()
+        if (returnItems.isEmpty()) {
+            return fail(422, 42215, "退货单 ${returnId} 无退货行")
+        }
+
+        List<Map> lines = []
+        BigDecimal totalQuantity = BigDecimal.ZERO
+        for (Object rawItem : rawItems) {
+            Map item = rawItem instanceof Map ? (Map) rawItem : [:]
+            String seqId = text(item.returnItemSeqId) ?: text(item.orderItemSeqId)
+            String productId = text(item.productId)
+            GenericValue target = null
+            if (seqId) {
+                target = returnItems.find { GenericValue ri -> ri.getString('returnItemSeqId') == seqId }
+            } else if (productId) {
+                List<GenericValue> matches = returnItems.findAll { GenericValue ri -> ri.getString('productId') == productId }
+                if (matches.size() == 1) {
+                    target = matches[0]
+                }
+            }
+            if (target == null) {
+                return fail(422, 42215, "无法定位退货行: ${seqId ?: productId}")
+            }
+            BigDecimal quantity = decimal(item.quantity, BigDecimal.ZERO)
+            if (quantity.signum() <= 0) {
+                return fail(422, 42233, "收货数量必须大于 0")
+            }
+            BigDecimal requested = target.getBigDecimal('returnQuantity') ?: BigDecimal.ZERO
+            BigDecimal received = target.getBigDecimal('receivedQuantity') ?: BigDecimal.ZERO
+            if (received.add(quantity) > requested) {
+                return fail(422, 42233,
+                        "收货数量超过申请数量: 行 ${target.getString('returnItemSeqId')} 申请 ${requested.stripTrailingZeros().toPlainString()}，已收 ${received.stripTrailingZeros().toPlainString()}，本次 ${quantity.stripTrailingZeros().toPlainString()}")
+            }
+            lines << [returnItem: target, quantity: quantity, productId: target.getString('productId')]
+            totalQuantity = totalQuantity.add(quantity)
+        }
+
+        // 按商品聚合后逐仓回补：同一商品一次收货只产生一组出入库流水。
+        Map<String, BigDecimal> quantityByProduct = [:]
+        lines.each { Map line ->
+            String productId = line.productId as String
+            quantityByProduct[productId] = (quantityByProduct[productId] ?: BigDecimal.ZERO) + (line.quantity as BigDecimal)
+        }
+
+        String receiptId = delegator.getNextSeqId('CarpaiReturnReceipt')
+        Timestamp now = UtilDateTime.nowTimestamp()
+        String userLoginId = parameters.userLogin?.getString('userLoginId') ?: 'system'
+        String receiptFromFacilityId = null
+        String receiptToFacilityId = null
+        List<Map> receiptItems = []
+        for (Map.Entry<String, BigDecimal> entry : quantityByProduct.entrySet()) {
+            String productId = entry.key
+            BigDecimal quantity = entry.value
+            Map facilities = resolveReturnReceiptFacilities(productId, text(parameters.fromFacilityId), text(parameters.toFacilityId))
+            String fromFacilityId = facilities.fromFacilityId as String
+            String toFacilityId = facilities.toFacilityId as String
+            if (receiptFromFacilityId == null) {
+                receiptFromFacilityId = fromFacilityId
+                receiptToFacilityId = toFacilityId
+            }
+            acquireReturnAdvisoryLock("carpai-return-stock:${productId}:${fromFacilityId}:${toFacilityId}")
+            Map movement = moveReturnStock(productId, fromFacilityId, toFacilityId, quantity, receiptId, requestId)
+            if (!movement.ok) {
+                org.apache.ofbiz.entity.transaction.TransactionUtil.rollback()
+                return fail(movement.httpStatus as int, movement.code as int, movement.message as String)
+            }
+            List<Map> productLines = lines.findAll { Map line -> line.productId == productId }
+            for (Map line : productLines) {
+                GenericValue returnItem = line.returnItem as GenericValue
+                BigDecimal lineQuantity = line.quantity as BigDecimal
+                String receiptItemId = delegator.getNextSeqId('CarpaiReturnReceiptItem')
+                delegator.makeValue('CarpaiReturnReceiptItem', [
+                        receiptItemId     : receiptItemId,
+                        receiptId         : receiptId,
+                        returnId          : returnId,
+                        returnItemSeqId   : returnItem.getString('returnItemSeqId'),
+                        productId         : productId,
+                        quantity          : lineQuantity,
+                        fromInventoryItemId: movement.fromInventoryItemId,
+                        toInventoryItemId : movement.toInventoryItemId,
+                        createdDate       : now
+                ]).create()
+                BigDecimal received = (returnItem.getBigDecimal('receivedQuantity') ?: BigDecimal.ZERO).add(lineQuantity)
+                returnItem.set('receivedQuantity', received)
+                if (received >= (returnItem.getBigDecimal('returnQuantity') ?: BigDecimal.ZERO)) {
+                    returnItem.set('statusId', 'RETURN_RECEIVED')
+                }
+                returnItem.store()
+                receiptItems << [returnItemSeqId: returnItem.getString('returnItemSeqId'), productId: productId, quantity: lineQuantity]
+            }
+        }
+
+        delegator.makeValue('CarpaiReturnReceipt', [
+                receiptId          : receiptId,
+                requestId          : requestId,
+                channelAfterSaleId : channelAfterSaleId,
+                returnId           : returnId,
+                fromFacilityId     : receiptFromFacilityId,
+                toFacilityId       : receiptToFacilityId,
+                totalQuantity      : totalQuantity,
+                itemCount          : receiptItems.size(),
+                statusId           : 'RECEIPT_COMPLETED',
+                createdByUserLogin : userLoginId,
+                createdDate        : now,
+                note               : text(parameters.note)
+        ]).create()
+
+        boolean fullyReceived = EntityQuery.use(delegator).from('ReturnItem')
+                .where('returnId', returnId).queryList()
+                .every { GenericValue ri ->
+                    (ri.getBigDecimal('receivedQuantity') ?: BigDecimal.ZERO) >= (ri.getBigDecimal('returnQuantity') ?: BigDecimal.ZERO)
+                }
+        if (fullyReceived) {
+            returnHeader.set('needsInventoryReceive', 'N')
+            returnHeader.set('statusId', 'RETURN_RECEIVED')
+            returnHeader.store()
+            delegator.makeValue('ReturnStatus', [
+                    returnStatusId      : delegator.getNextSeqId('ReturnStatus'),
+                    returnId            : returnId,
+                    statusId            : 'RETURN_RECEIVED',
+                    statusDatetime      : now,
+                    changeByUserLoginId : userLoginId
+            ]).create()
+            link.set('statusId', 'RETURN_RECEIVED')
+            link.set('lastStatusDate', now)
+            link.store()
+        }
+
+        GenericValue created = EntityQuery.use(delegator).from('CarpaiReturnReceipt')
+                .where('receiptId', receiptId).queryOne()
+        return ok(buildReturnReceiptDocument(created, false), 201)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiAfterSaleServices')
+        try {
+            org.apache.ofbiz.entity.transaction.TransactionUtil.rollback()
+        } catch (Exception ignored) {
+            Debug.logWarning(ignored, 'CarpaiAfterSaleServices')
+        }
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/** 构造退货收货响应；重放时从收货明细重建，保证同一 requestId 返回一致结果。 */
+private Map buildReturnReceiptDocument(GenericValue receipt, boolean replay) {
+    List<GenericValue> receiptItems = EntityQuery.use(delegator).from('CarpaiReturnReceiptItem')
+            .where('receiptId', receipt.getString('receiptId')).orderBy('receiptItemId').queryList()
+    List<Map> items = []
+    for (GenericValue receiptItem : receiptItems) {
+        GenericValue returnItem = EntityQuery.use(delegator).from('ReturnItem')
+                .where('returnId', receiptItem.getString('returnId'),
+                        'returnItemSeqId', receiptItem.getString('returnItemSeqId')).queryOne()
+        items << [
+                returnItemSeqId: receiptItem.getString('returnItemSeqId'),
+                productId      : receiptItem.getString('productId'),
+                quantity       : receiptItem.getBigDecimal('quantity'),
+                receivedQuantity: returnItem?.getBigDecimal('receivedQuantity'),
+                returnQuantity : returnItem?.getBigDecimal('returnQuantity')
+        ]
+    }
+    return [
+            receiptId         : receipt.getString('receiptId'),
+            requestId         : receipt.getString('requestId'),
+            channelAfterSaleId: receipt.getString('channelAfterSaleId'),
+            returnId          : receipt.getString('returnId'),
+            fromFacilityId    : receipt.getString('fromFacilityId'),
+            toFacilityId      : receipt.getString('toFacilityId'),
+            totalQuantity     : receipt.getBigDecimal('totalQuantity'),
+            statusId          : receipt.getString('statusId'),
+            createdDate       : rfc3339(receipt.getTimestamp('createdDate')),
+            idempotentReplay  : replay,
+            items             : items
+    ]
+}
+
+/**
+ * 商品 -> (商品仓, 售后仓) 映射：沿用种子仓命名（CTN/CBL/SEN/STL 分组），
+ * 非分组商品回落到默认渠道仓（CARPAI_FAC_GOODS -> CARPAI_FAC_GOODS_AS）。
+ */
+private static Map resolveReturnReceiptFacilities(String productId, String fromFacilityId, String toFacilityId) {
+    if (fromFacilityId && toFacilityId) {
+        return [fromFacilityId: fromFacilityId, toFacilityId: toFacilityId]
+    }
+    String group = null
+    if (productId && productId.contains('-')) {
+        String prefix = productId.substring(0, productId.indexOf('-')).toUpperCase(Locale.ROOT)
+        if (prefix in ['CTN', 'CBL', 'SEN', 'STL']) {
+            group = prefix
+        }
+    }
+    String from = fromFacilityId ?: (group ? "CARPAI_FAC_${group}_GW".toString() : 'CARPAI_FAC_GOODS')
+    String to = toFacilityId ?: (group ? "CARPAI_FAC_${group}_AS".toString() : 'CARPAI_FAC_GOODS_AS')
+    return [fromFacilityId: from, toFacilityId: to]
+}
+
+/** 在商品仓扣减、售后仓入库，返回首批次库存项 ID；失败时返回 fail 语义。 */
+private Map moveReturnStock(String productId, String fromFacilityId, String toFacilityId,
+                            BigDecimal quantity, String receiptId, String requestId) {
+    for (String facilityId : [fromFacilityId, toFacilityId]) {
+        if (EntityQuery.use(delegator).from('Facility').where('facilityId', facilityId).queryOne() == null) {
+            return [ok: false, httpStatus: 404, code: 40412, message: "仓库不存在: ${facilityId}"]
+        }
+    }
+    List<GenericValue> sourceItems = EntityQuery.use(delegator).from('InventoryItem')
+            .where('productId', productId, 'facilityId', fromFacilityId)
+            .orderBy('datetimeReceived')
+            .queryList()
+            .findAll { GenericValue item ->
+                (item.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO).signum() > 0
+            }
+    BigDecimal totalAtp = sourceItems.inject(BigDecimal.ZERO) { BigDecimal sum, GenericValue item ->
+        sum + (item.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO)
+    }
+    if (totalAtp < quantity) {
+        return [ok: false, httpStatus: 422, code: 42231,
+                message: "商品仓可用库存不足: ${fromFacilityId} 可用 ${totalAtp.stripTrailingZeros().toPlainString()}，退货收货 ${quantity.stripTrailingZeros().toPlainString()}"]
+    }
+
+    BigDecimal remaining = quantity
+    String firstFromItemId = null
+    BigDecimal unitCost = BigDecimal.ZERO
+    String lotId = null
+    for (GenericValue item : sourceItems) {
+        if (remaining.signum() <= 0) {
+            break
+        }
+        BigDecimal itemAtp = item.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO
+        BigDecimal take = itemAtp.min(remaining)
+        if (take.signum() <= 0) {
+            continue
+        }
+        if (firstFromItemId == null) {
+            firstFromItemId = item.getString('inventoryItemId')
+            unitCost = item.getBigDecimal('unitCost') ?: BigDecimal.ZERO
+            lotId = item.getString('lotId')
+        }
+        Map detailResult = dispatcher.runSync('createInventoryItemDetail', [
+                inventoryItemId        : item.getString('inventoryItemId'),
+                quantityOnHandDiff     : take.negate(),
+                availableToPromiseDiff : take.negate(),
+                unitCost               : item.getBigDecimal('unitCost'),
+                comments               : "CARPAI_RETURN_OUT ${receiptId} ${requestId}".toString(),
+                userLogin              : parameters.userLogin
+        ])
+        if (ServiceUtil.isError(detailResult)) {
+            return [ok: false, httpStatus: 500, code: 50001, message: ServiceUtil.getErrorMessage(detailResult)]
+        }
+        remaining = remaining.subtract(take)
+    }
+    if (firstFromItemId == null || remaining.signum() > 0) {
+        return [ok: false, httpStatus: 422, code: 42231, message: "商品仓可用库存不足: ${fromFacilityId}"]
+    }
+
+    GenericValue destItem = EntityQuery.use(delegator).from('InventoryItem')
+            .where('productId', productId, 'facilityId', toFacilityId)
+            .orderBy('-datetimeReceived')
+            .queryList()
+            .find { GenericValue item ->
+                item.getString('inventoryItemTypeId') == 'NON_SERIAL_INV_ITEM' && !item.getString('serialNumber')
+            }
+    String destItemId
+    if (destItem != null) {
+        destItemId = destItem.getString('inventoryItemId')
+    } else {
+        destItemId = delegator.getNextSeqId('InventoryItem')
+        delegator.makeValue('InventoryItem', [
+                inventoryItemId        : destItemId,
+                inventoryItemTypeId    : 'NON_SERIAL_INV_ITEM',
+                productId              : productId,
+                facilityId             : toFacilityId,
+                quantityOnHandTotal    : BigDecimal.ZERO,
+                availableToPromiseTotal: BigDecimal.ZERO,
+                unitCost               : unitCost,
+                lotId                  : lotId,
+                datetimeReceived       : UtilDateTime.nowTimestamp(),
+                comments               : "CARPAI_RETURN_IN ${receiptId} ${requestId}".toString()
+        ]).create()
+    }
+    Map destDetail = dispatcher.runSync('createInventoryItemDetail', [
+            inventoryItemId        : destItemId,
+            quantityOnHandDiff     : quantity,
+            availableToPromiseDiff : quantity,
+            unitCost               : unitCost,
+            comments               : "CARPAI_RETURN_IN ${receiptId} ${requestId}".toString(),
+            userLogin              : parameters.userLogin
+    ])
+    if (ServiceUtil.isError(destDetail)) {
+        return [ok: false, httpStatus: 500, code: 50001, message: ServiceUtil.getErrorMessage(destDetail)]
+    }
+    return [ok: true, fromInventoryItemId: firstFromItemId, toInventoryItemId: destItemId]
+}
+
+/** PostgreSQL 事务级 advisory lock；非 PostgreSQL 运行时退化为纯幂等预查。 */
+private void acquireReturnAdvisoryLock(String lockKey) {
+    SQLProcessor sqlProcessor = new SQLProcessor(
+            delegator,
+            delegator.getGroupHelperInfo(delegator.getEntityGroupName('OrderHeader'))
+    )
+    try {
+        def connection = sqlProcessor.getConnection()
+        String productName = connection.getMetaData().getDatabaseProductName()?.toLowerCase(Locale.ROOT)
+        if (productName != null && productName.contains('postgresql')) {
+            def statement = connection.prepareStatement('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))')
+            try {
+                statement.setString(1, lockKey)
+                statement.execute()
+            } finally {
+                statement.close()
+            }
+        }
+    } finally {
+        sqlProcessor.close()
     }
 }
 

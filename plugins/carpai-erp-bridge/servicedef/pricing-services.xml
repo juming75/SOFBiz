@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  F3 进货价成本模型与低价守卫服务注册。
+  REST 资源见 api/carpai.rest.xml 的 /costs 与 /prices/guard、/prices/exceptions。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+
+    <service name="carpaiGetProductCost" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPricingServices.groovy"
+            invoke="carpaiGetProductCost">
+        <description>返回进货价成本构成（产品价 + 物流/资金/人工/其他）与合计进货价。</description>
+        <attribute name="productId" type="String" mode="IN" optional="false"/>
+        <attribute name="currencyUomId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiUpdateProductCost" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPricingServices.groovy"
+            invoke="carpaiUpdateProductCost">
+        <description>维护商品进货成本构成（成本项非负，landedCost 由服务端计算）。</description>
+        <attribute name="productId" type="String" mode="IN" optional="false"/>
+        <attribute name="currencyUomId" type="String" mode="IN" optional="true"/>
+        <attribute name="basePrice" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="logisticsCost" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="capitalCost" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="laborCost" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="otherCost" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="effectiveDate" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiEvaluatePrice" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPricingServices.groovy"
+            invoke="carpaiEvaluatePrice">
+        <description>价格守卫：成交价低于进货价时阻断（42236），仅有有效 APPROVED 例外可放行。</description>
+        <attribute name="productId" type="String" mode="IN" optional="false"/>
+        <attribute name="unitPrice" type="java.math.BigDecimal" mode="IN" optional="false"/>
+        <attribute name="channelType" type="String" mode="IN" optional="true"/>
+        <attribute name="exceptionId" type="String" mode="IN" optional="true"/>
+        <attribute name="currencyUomId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiRequestPriceException" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPricingServices.groovy"
+            invoke="carpaiRequestPriceException">
+        <description>申请低于进货价的例外审批（促销/清仓/其他），需审批后生效。</description>
+        <attribute name="productId" type="String" mode="IN" optional="false"/>
+        <attribute name="floorPrice" type="java.math.BigDecimal" mode="IN" optional="false"/>
+        <attribute name="reasonTypeId" type="String" mode="IN" optional="false"/>
+        <attribute name="channelType" type="String" mode="IN" optional="true"/>
+        <attribute name="validFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="validTo" type="String" mode="IN" optional="false"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="currencyUomId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiApprovePriceException" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPricingServices.groovy"
+            invoke="carpaiApprovePriceException">
+        <description>价格例外审批（APPROVED/REJECTED），仅 CARPAI_PRICE_APPROVER/FULLADMIN 可执行。</description>
+        <attribute name="exceptionId" type="String" mode="IN" optional="false"/>
+        <attribute name="decision" type="String" mode="IN" optional="false"/>
+        <attribute name="validFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="validTo" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+</services>

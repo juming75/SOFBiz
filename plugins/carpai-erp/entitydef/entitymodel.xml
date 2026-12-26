@@ -468,4 +468,115 @@
         </index>
     </entity>
 
+    <!-- 售后退货收货单：商品仓 -N、售后仓 +N 的回补幂等锚点 -->
+    <entity entity-name="CarpaiReturnReceipt" package-name="carpai.erp"
+            title="售后退货收货单">
+        <field name="receiptId" type="id"><description>收货单主键</description></field>
+        <field name="requestId" type="id-long"><description>幂等请求键（客户端传入，同键同内容重放）</description></field>
+        <field name="channelAfterSaleId" type="id-long"><description>渠道售后单 ID</description></field>
+        <field name="returnId" type="id"><description>OFBiz 退货单 ID</description></field>
+        <field name="fromFacilityId" type="id"><description>源仓（商品仓）</description></field>
+        <field name="toFacilityId" type="id"><description>目标仓（售后仓）</description></field>
+        <field name="totalQuantity" type="fixed-point"><description>本次收货总量</description></field>
+        <field name="itemCount" type="numeric"><description>收货明细行数</description></field>
+        <field name="statusId" type="id"><description>RECEIPT_COMPLETED</description></field>
+        <field name="createdByUserLogin" type="id"><description>操作人</description></field>
+        <field name="createdDate" type="date-time"><description>收货时间</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <prim-key field="receiptId"/>
+        <index name="CARPAI_RR_REQ_UQ" unique="true">
+            <index-field name="requestId"/>
+        </index>
+        <index name="CARPAI_RR_RETURN" unique="false">
+            <index-field name="returnId"/>
+        </index>
+    </entity>
+
+    <!-- 售后退货收货明细：与 ReturnItem 关联，记录本次实收数量 -->
+    <entity entity-name="CarpaiReturnReceiptItem" package-name="carpai.erp"
+            title="售后退货收货明细">
+        <field name="receiptItemId" type="id"><description>明细主键</description></field>
+        <field name="receiptId" type="id"><description>收货单</description></field>
+        <field name="returnId" type="id"><description>退货单</description></field>
+        <field name="returnItemSeqId" type="id"><description>退货行序号</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="quantity" type="fixed-point"><description>本次实收数量</description></field>
+        <field name="fromInventoryItemId" type="id"><description>源库存项（首批次）</description></field>
+        <field name="toInventoryItemId" type="id"><description>售后仓库存项（首批次）</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="receiptItemId"/>
+        <index name="CARPAI_RRI_RECEIPT" unique="false">
+            <index-field name="receiptId"/>
+        </index>
+        <index name="CARPAI_RRI_RETURN_ITEM" unique="false">
+            <index-field name="returnId"/>
+            <index-field name="returnItemSeqId"/>
+        </index>
+    </entity>
+
+    <!-- 进货价成本构成：OFBiz 产品价（含制造毛利）+ 物流/资金/人工/其他成本 -->
+    <entity entity-name="CarpaiProductCost" package-name="carpai.erp"
+            title="商品进货成本构成">
+        <field name="productId" type="id"><description>商品（一商品一条成本基线）</description></field>
+        <field name="currencyUomId" type="id"><description>币种</description></field>
+        <field name="basePrice" type="currency-amount"><description>产品价快照（来自 ProductPrice）</description></field>
+        <field name="logisticsCost" type="currency-amount"><description>物流成本</description></field>
+        <field name="capitalCost" type="currency-amount"><description>资金成本</description></field>
+        <field name="laborCost" type="currency-amount"><description>人工成本</description></field>
+        <field name="otherCost" type="currency-amount"><description>其他成本</description></field>
+        <field name="landedCost" type="currency-amount"><description>进货价合计（base+物流+资金+人工+其他）</description></field>
+        <field name="effectiveDate" type="date-time"><description>生效时间</description></field>
+        <field name="updatedByUserLogin" type="id"><description>维护人</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <prim-key field="productId"/>
+        <index name="CARPAI_PC_EFFECTIVE" unique="false">
+            <index-field name="effectiveDate"/>
+        </index>
+    </entity>
+
+    <!-- 低于进货价的例外审批（促销/清仓）：人工确认留痕 -->
+    <entity entity-name="CarpaiPriceException" package-name="carpai.erp"
+            title="价格例外审批单">
+        <field name="exceptionId" type="id"><description>主键</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="channelType" type="id"><description>渠道：LIVE/ONLINE/ALL</description></field>
+        <field name="floorPrice" type="currency-amount"><description>允许的最低成交价</description></field>
+        <field name="landedCost" type="currency-amount"><description>审批时的进货价快照</description></field>
+        <field name="reasonTypeId" type="id"><description>PROMOTION/CLEARANCE/OTHER</description></field>
+        <field name="statusId" type="id"><description>REQUESTED/APPROVED/REJECTED/EXPIRED</description></field>
+        <field name="requestedByUserLogin" type="id"><description>申请人</description></field>
+        <field name="requestedDate" type="date-time"><description>申请时间</description></field>
+        <field name="approvedByUserLogin" type="id"><description>审批人</description></field>
+        <field name="approvedDate" type="date-time"><description>审批时间</description></field>
+        <field name="validFrom" type="date-time"><description>生效时间</description></field>
+        <field name="validTo" type="date-time"><description>失效时间</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <prim-key field="exceptionId"/>
+        <index name="CARPAI_PE_PRODUCT" unique="false">
+            <index-field name="productId"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 价格守卫与例外审批审计留痕 -->
+    <entity entity-name="CarpaiPriceAudit" package-name="carpai.erp"
+            title="价格守卫审计">
+        <field name="auditId" type="id"><description>主键</description></field>
+        <field name="eventType" type="id"><description>PRICE_GUARD_PASS/PRICE_GUARD_BLOCKED/COST_UPDATED/EXCEPTION_REQUESTED/EXCEPTION_APPROVED/EXCEPTION_REJECTED/EXCEPTION_APPLIED（≤20 字符）</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="channelType" type="id"><description>渠道</description></field>
+        <field name="unitPrice" type="currency-amount"><description>成交价快照</description></field>
+        <field name="landedCost" type="currency-amount"><description>进货价快照</description></field>
+        <field name="exceptionId" type="id"><description>关联例外审批单</description></field>
+        <field name="actor" type="id"><description>操作人</description></field>
+        <field name="detail" type="very-long"><description>上下文 JSON（脱敏）</description></field>
+        <field name="createdDate" type="date-time"><description>事件时间</description></field>
+        <prim-key field="auditId"/>
+        <index name="CARPAI_PA_PRODUCT" unique="false">
+            <index-field name="productId"/>
+            <index-field name="createdDate"/>
+        </index>
+    </entity>
+
 </entitymodel>

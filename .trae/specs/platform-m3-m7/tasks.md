@@ -80,9 +80,10 @@
 
 ## Task 3: Medusa 售后/退货/退款/质量异议模型与流程
 
-- **Status**: `in_progress`
+- **Status**: `completed`
 - **Completion Evidence**:
-  - 2026-12-26 仓库/价格专项审计（`docs/audit/2026-12-26-warehouse-pricing.md` F2/F5）复核发现 TR-3.3 未闭环：Medusa 侧无原生 return/refund 事件订阅或查询补偿实现，OFBiz 售后退货仅创建 `ReturnHeader/RETURN_REQUESTED` 与 `ReturnItem(receivedQuantity=0)`，无收货入库与商品仓 -1/售后仓 +1 联动，故状态回退为 `in_progress`。
+  - 2026-12-26 仓库/价格专项审计（`docs/audit/2026-12-26-warehouse-pricing.md` F2/F5）曾复核 TR-3.3 未闭环：Medusa 侧无退货收货实现，OFBiz 售后退货仅创建 `ReturnHeader/RETURN_REQUESTED` 与 `ReturnItem(receivedQuantity=0)`。**已在本轮修复**（见下条），状态恢复 `completed`。
+  - **TR-3.3 闭环证据（2026-12-26）**：Medusa 2.23 原生 `receive-complete-return` 工作流不发送事件，改为 Admin 编排端点 `POST /admin/erp/after-sales/{id}/receive`（[route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp/after-sales/[id]/receive/route.ts) + [return-receipt.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/return-receipt.ts)）编排 OFBiz `carpaiReceiveReturn`（`POST /rest/carpai/after-sales/{channelAfterSaleId}/receive`）：商品仓 -N / 售后仓 +N、回写 `ReturnItem.receivedQuantity`、`requestId` 幂等、超收 42233、源仓不足 42231。实机：`plugins/carpai-erp-bridge/smoke/warehouse-pricing-smoke.cjs` 22/22 PASS；Medusa 编排 8/8 PASS（case `mretS1` → receipt `10020`，GW 150→149、AS 0→1，重放 `idempotentReplay=true`，清理后余额复原）；jest `return-receipt.unit.spec.ts` 5/5。
   - 已新增 `erp_after_sales_case` 模型、Store 售后路由 [route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/store/erp/after-sales/route.ts)、Admin ERP API 目录 [admin/erp](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp) 和推送编排 [erp-after-sales-sync.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/erp-after-sales-sync.ts)。
   - Review 修复后最终冒烟 run `MY3S50WJ9B4161`：退货 `01MAR1NKC4E8J61CC14KHQHAD8`→OFBiz return `10101`/doc `10070`，退款 `01MAR1NKFPGSDK8R3GBAXDQGAN`→`10102`/`10071`，换货 `01MAR1NKHDW58MN28QCKT4HTT5`→`10103`/`10072`，无 items 质量异议 `01MAR1NKQ16MY1EZ4F9YHZJNE9`→dispute `10060`/doc `10074`；已同步退货 retry 返回 HTTP 200 `reused=true`。
   - 扩展后的早前冒烟 run `MY3QNHT5CC3F41` 覆盖退货、退款、换货和无 items 质量异议：退货 `01MAQZ9FA6H2P4ZQQ1G09QTWYA`→OFBiz `10070`，退款 `01MAQZ9FEESVD6JFE88ZN2X35A`→`10071`，换货 `01MAQZ9FGY1DMBM2WGPDGNAYPT`→`10072`，质量异议 `01MAQZ9FKRR2Q2WHF7Q1JDJFK5`→dispute `10040`。

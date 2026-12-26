@@ -6,8 +6,15 @@ import type {
   ErpInventoryTransferResult,
   ErpOrderCreateRequest,
   ErpOrderCreateResponse,
+  ErpPriceException,
+  ErpPriceExceptionRequest,
+  ErpPriceGuardRequest,
+  ErpPriceGuardResult,
   ErpPriceQuote,
   ErpProduct,
+  ErpProductCost,
+  ErpReturnReceiptRequest,
+  ErpReturnReceiptResult,
 } from './types'
 import type {
   LiveCheckoutValidateRequest,
@@ -231,6 +238,55 @@ export class OfbizClient {
       path: `/carpai/after-sales/${encodeURIComponent(channelAfterSaleId)}/status`,
       body: payload,
       idempotencyKey: typeof payload.eventId === 'string' ? payload.eventId : undefined,
+    })
+  }
+
+  receiveReturn(
+    channelAfterSaleId: string,
+    payload: ErpReturnReceiptRequest
+  ): Promise<ErpReturnReceiptResult> {
+    return this.request<ErpReturnReceiptResult>({
+      method: 'POST',
+      path: `/carpai/after-sales/${encodeURIComponent(channelAfterSaleId)}/receive`,
+      body: payload,
+      idempotencyKey: payload.requestId,
+      timeoutMs: 15_000,
+    })
+  }
+
+  // ── F3 进货价成本模型与低价守卫 ──
+
+  getProductCost(productId: string, currencyUomId?: string): Promise<ErpProductCost> {
+    const query = currencyUomId ? `?currencyUomId=${encodeURIComponent(currencyUomId)}` : ''
+    return this.request<ErpProductCost>({
+      path: `/carpai/costs/${encodeURIComponent(productId)}${query}`,
+    })
+  }
+
+  evaluatePrice(payload: ErpPriceGuardRequest): Promise<ErpPriceGuardResult> {
+    return this.request<ErpPriceGuardResult>({
+      method: 'POST',
+      path: '/carpai/prices/guard',
+      body: payload,
+    })
+  }
+
+  requestPriceException(payload: ErpPriceExceptionRequest): Promise<ErpPriceException> {
+    return this.request<ErpPriceException>({
+      method: 'POST',
+      path: '/carpai/prices/exceptions',
+      body: payload,
+    })
+  }
+
+  approvePriceException(
+    exceptionId: string,
+    payload: { decision: 'APPROVED' | 'REJECTED'; validFrom?: string; validTo?: string; note?: string }
+  ): Promise<ErpPriceException> {
+    return this.request<ErpPriceException>({
+      method: 'POST',
+      path: `/carpai/prices/exceptions/${encodeURIComponent(exceptionId)}/approve`,
+      body: payload,
     })
   }
 

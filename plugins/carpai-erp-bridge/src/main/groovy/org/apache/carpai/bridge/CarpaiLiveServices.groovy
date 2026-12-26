@@ -691,7 +691,7 @@ Map carpaiLiveAddProduct() {
 
         BigDecimal livePrice = parameters.livePrice != null ? new BigDecimal(parameters.livePrice.toString()) : null
         Long stockQuota = parameters.stockQuota != null ? Long.parseLong(parameters.stockQuota.toString()) : null
-        Map priceError = checkLivePriceGuard(productId, livePrice)
+        Map priceError = checkLivePriceGuard(productId, livePrice, parameters.priceExceptionId?.toString())
         if (priceError != null) return priceError
 
         GenericValue existing = EntityQuery.use(delegator).from('CarpaiLiveProduct')
@@ -755,7 +755,7 @@ Map carpaiLiveUpdateProduct() {
 
         if (parameters.livePrice != null) {
             BigDecimal livePrice = new BigDecimal(parameters.livePrice.toString())
-            Map priceError = checkLivePriceGuard(item.getString('productId'), livePrice)
+            Map priceError = checkLivePriceGuard(item.getString('productId'), livePrice, parameters.priceExceptionId?.toString())
             if (priceError != null) return priceError
             item.set('livePrice', livePrice)
         }
@@ -944,15 +944,41 @@ private Map checkQualificationGuard(GenericValue room) {
     return fail(422, 42214, "受限类目直播间未通过资质审核（qualificationStatusId=${qualificationStatusId}），禁止开播/挂车；请在直播间设置登记资质并完成审核")
 }
 
-/** 直播价合规：必须 >= 0，且不得高于 ProductPrice 原价（禁止虚构原价） */
-private Map checkLivePriceGuard(String productId, BigDecimal livePrice) {
+/**
+ * 直播价合规：必须 >= 0、不得高于 ProductPrice 原价（禁止虚构原价），
+ * 且不得低于/等于进货价（F3 价格守卫；促销/清仓需携带已审批的 priceExceptionId）。
+ */
+private Map checkLivePriceGuard(String productId, BigDecimal livePrice, String priceExceptionId = null) {
     if (livePrice == null) return null
     if (livePrice < BigDecimal.ZERO) return fail(400, 40002, "livePrice 不能为负数")
     BigDecimal originalPrice = defaultPriceOf(productId)
     if (originalPrice != null && livePrice > originalPrice) {
         return fail(400, 40002, "直播价 ${livePrice.toPlainString()} 不得高于原价 ${originalPrice.toPlainString()}（禁止虚构原价）")
     }
-    return null
+    Map guard
+    try {
+        guard = dispatcher.runSync('carpaiEvaluatePrice', [
+                productId  : productId,
+                unitPrice  : livePrice,
+                channelType: 'LIVE',
+                exceptionId: priceExceptionId,
+                userLogin  : parameters.userLogin
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "直播价成本校验失败: ${e.message}")
+    }
+    int code = guard.code instanceof Number ? ((Number) guard.code).intValue() : 0
+    if (code == 0) {
+        return null
+    }
+    if (code == 40413) {
+        // 商品尚未建立产品价基线，无法核算进货价；不阻断挂车，但留痕便于补齐成本模型。
+        Debug.logWarning("直播价缺少进货价基线，跳过成本守卫: ${productId}", 'CarpaiLiveServices')
+        return null
+    }
+    int httpStatus = guard.httpResponseStatus instanceof Number ? ((Number) guard.httpResponseStatus).intValue() : 422
+    return fail(httpStatus, code, guard.message?.toString() ?: '直播价低于进货价且无有效例外审批')
 }
 
 /** 商品当前有效 DEFAULT_PRICE（CNY），用于直播价依据追溯；无价格记录返回 null */

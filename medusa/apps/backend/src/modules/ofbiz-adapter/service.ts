@@ -7,8 +7,15 @@ import type {
   ErpInventoryTransferResult,
   ErpOrderCreateRequest,
   ErpOrderCreateResponse,
+  ErpPriceException,
+  ErpPriceExceptionRequest,
+  ErpPriceGuardRequest,
+  ErpPriceGuardResult,
   ErpPriceQuote,
   ErpProduct,
+  ErpProductCost,
+  ErpReturnReceiptRequest,
+  ErpReturnReceiptResult,
 } from "./types"
 import type {
   LiveCheckoutValidateRequest,
@@ -68,6 +75,29 @@ class OfbizAdapterModuleService extends MedusaService({
     payload: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
     return this.client.updateAfterSaleStatus(channelAfterSaleId, payload)
+  }
+
+  receiveReturn(channelAfterSaleId: string, payload: ErpReturnReceiptRequest): Promise<ErpReturnReceiptResult> {
+    return this.client.receiveReturn(channelAfterSaleId, payload)
+  }
+
+  getProductCost(productId: string, currencyUomId?: string): Promise<ErpProductCost> {
+    return this.client.getProductCost(productId, currencyUomId)
+  }
+
+  evaluatePrice(payload: ErpPriceGuardRequest): Promise<ErpPriceGuardResult> {
+    return this.client.evaluatePrice(payload)
+  }
+
+  requestPriceException(payload: ErpPriceExceptionRequest): Promise<ErpPriceException> {
+    return this.client.requestPriceException(payload)
+  }
+
+  approvePriceException(
+    exceptionId: string,
+    payload: { decision: "APPROVED" | "REJECTED"; validFrom?: string; validTo?: string; note?: string }
+  ): Promise<ErpPriceException> {
+    return this.client.approvePriceException(exceptionId, payload)
   }
 
   getDailyReconciliation(params: {

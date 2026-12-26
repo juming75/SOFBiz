@@ -57,3 +57,100 @@ export const ERP_ORDER_STATUSES: readonly ErpOrderStatus[] = [
   'ORDER_COMPLETED',
   'ORDER_CANCELLED',
 ]
+
+export interface ErpReturnReceiptItemInput {
+  returnItemSeqId?: string
+  productId?: string
+  quantity: number
+}
+
+export interface ErpReturnReceiptRequest {
+  requestId: string
+  items: ErpReturnReceiptItemInput[]
+  fromFacilityId?: string
+  toFacilityId?: string
+  note?: string
+}
+
+export interface ErpReturnReceiptResult {
+  receiptId: string
+  requestId: string
+  channelAfterSaleId: string
+  returnId: string
+  fromFacilityId: string
+  toFacilityId: string
+  totalQuantity: number
+  statusId: string
+  createdDate?: string
+  idempotentReplay: boolean
+  items: Array<{
+    returnItemSeqId: string
+    productId: string
+    quantity: number
+    receivedQuantity?: number
+    returnQuantity?: number
+  }>
+}
+
+export interface ErpProductCost {
+  productId: string
+  currencyUomId: string
+  basePrice: number
+  logisticsCost: number
+  capitalCost: number
+  laborCost: number
+  otherCost: number
+  landedCost: number
+  costModelConfigured: boolean
+  effectiveDate?: string | null
+  updatedByUserLogin?: string | null
+  lastUpdated?: string | null
+}
+
+export interface ErpPriceGuardRequest {
+  productId: string
+  unitPrice: number
+  channelType?: "LIVE" | "ONLINE" | "ALL"
+  exceptionId?: string
+  currencyUomId?: string
+}
+
+export type ErpPriceGuardDecision = "PASS" | "ALLOWED_BY_EXCEPTION"
+
+export interface ErpPriceGuardResult {
+  decision: ErpPriceGuardDecision
+  productId: string
+  unitPrice: number
+  landedCost: number
+  margin: number
+  channelType: string
+  exceptionId?: string
+}
+
+export interface ErpPriceExceptionRequest {
+  productId: string
+  floorPrice: number
+  reasonTypeId: "PROMOTION" | "CLEARANCE" | "OTHER"
+  validTo: string
+  channelType?: "LIVE" | "ONLINE" | "ALL"
+  validFrom?: string
+  note?: string
+  currencyUomId?: string
+}
+
+export interface ErpPriceException {
+  exceptionId: string
+  productId: string
+  channelType: string
+  floorPrice: number
+  landedCost: number
+  reasonTypeId: string
+  statusId: "REQUESTED" | "APPROVED" | "REJECTED"
+  requestedByUserLogin: string
+  requestedDate: string
+  approvedByUserLogin?: string | null
+  approvedDate?: string | null
+  validFrom: string
+  validTo: string
+  note?: string | null
+}

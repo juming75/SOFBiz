@@ -72,4 +72,22 @@
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
+    <service name="carpaiReceiveReturn" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiAfterSaleServices.groovy"
+            invoke="carpaiReceiveReturn">
+        <description>售后退货收货：商品仓 -N、售后仓 +N，幂等回写 ReturnItem.receivedQuantity。</description>
+        <attribute name="idempotencyKey" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="requestId" type="String" mode="IN" optional="true"/>
+        <attribute name="channelAfterSaleId" type="String" mode="IN" optional="true"/>
+        <attribute name="items" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="fromFacilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="toFacilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
 </services>

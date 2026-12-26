@@ -100,6 +100,7 @@
     <Facility facilityId="CARPAI_FAC_STL_AS" facilityTypeId="CARPAI_WH_AS" ownerPartyId="_NA_" facilityName="钢材售后仓"/>
     <Facility facilityId="CARPAI_FAC_STL_GW" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="钢材商品仓"/>
     <Facility facilityId="CARPAI_FAC_GOODS" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="默认渠道商品仓"/>
+    <Facility facilityId="CARPAI_FAC_GOODS_AS" facilityTypeId="CARPAI_WH_AS" ownerPartyId="_NA_" facilityName="默认渠道售后仓"/>
     <Product productId="CTN-001" productTypeId="FINISHED_GOOD" productName="纸箱 400x300x250 RSC B楞" internalName="纸箱 400x300x250 RSC B楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="250" widthUomId="LEN_mm" productWidth="300" depthUomId="LEN_mm" productDepth="400"/>
     <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-001" fromDate="2026-01-01 00:00:00.0"/>
     <ProductPrice productId="CTN-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="3.5"/>
@@ -542,7 +543,9 @@
     <SecurityGroup groupId="CARPAI_FACTORY" groupName="SOFBiz Factory" description="工厂/企业（ERP）用户"/>
     <SecurityGroup groupId="CARPAI_MERCHANT" groupName="SOFBiz Merchant" description="商户销售"/>
     <SecurityGroup groupId="CARPAI_BUYER" groupName="SOFBiz Buyer" description="采购商/消费者"/>
+    <SecurityGroup groupId="CARPAI_PRC_APPROVER" groupName="SOFBiz Approver" description="价格例外审批人（低于进货价的人工确认）"/>
     <UserLoginSecurityGroup userLoginId="admin" groupId="CARPAI_FACTORY" fromDate="2026-01-01 00:00:00.0"/>
+    <UserLoginSecurityGroup userLoginId="admin" groupId="CARPAI_PRC_APPROVER" fromDate="2026-01-01 00:00:00.0"/>
 
     <Party partyId="DemoCustCompany" partyTypeId="PARTY_GROUP" statusId="PARTY_ENABLED"/>
     <PartyGroup partyId="DemoCustCompany" groupName="示例采购部"/>

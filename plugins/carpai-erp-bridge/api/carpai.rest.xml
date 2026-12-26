@@ -80,6 +80,41 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 售后退货收货回补：商品仓 -N、售后仓 +N；requestId 幂等，回写 ReturnItem.receivedQuantity -->
+    <resource name="after-sale-receive" path="/after-sales/{channelAfterSaleId}/receive">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiReceiveReturn"/>
+        </operation>
+    </resource>
+
+    <!-- ========== F3 进货价成本模型与低价守卫 ========== -->
+    <resource name="product-cost" path="/costs/{productId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetProductCost"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiUpdateProductCost"/>
+        </operation>
+    </resource>
+
+    <resource name="price-guard" path="/prices/guard">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiEvaluatePrice"/>
+        </operation>
+    </resource>
+
+    <resource name="price-exceptions" path="/prices/exceptions">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiRequestPriceException"/>
+        </operation>
+    </resource>
+
+    <resource name="price-exception-approve" path="/prices/exceptions/{exceptionId}/approve">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiApprovePriceException"/>
+        </operation>
+    </resource>
+
     <resource name="reconciliation-daily" path="/reconciliation/daily">
         <operation verb="get" produces="application/json">
             <service name="carpaiGetDailyReconciliationSnapshot"/>
