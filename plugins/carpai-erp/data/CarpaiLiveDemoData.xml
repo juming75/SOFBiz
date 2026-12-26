@@ -11,7 +11,7 @@
     <CarpaiLiveRobotConfig robotConfigId="LIVE-ROBOT-9000" storeId="9000" configName="小C · 工业品导购主播"
                            agentId="CARPAI_MCP_LIVE_GD" agentEndpoint="mcp://carpai-mcp/live-guide"
                            modelName="carpai-live-agent" localeId="zh-CN"
-                           voiceId="zh-CN-XiaoxiaoNeural" avatarUrl="/live2d/hiyori/Hiyori.model3.json"
+                           voiceId="zh-CN-XiaoxiaoNeural"
                            promptTemplate="你是 CarpAI 工业品直播厅的虚拟主播小C，负责讲解纸箱、线缆、传感器与钢材商品。回答必须基于商品知识库与实时查询的价格库存，不得编造参数与优惠；话术遵守广告法，不使用极限词；成交与售后引导用户通过小黄车下单。"
                            knowledgeScope='{"categoryIds":["CARPAI_CAT_CARTON","CARPAI_CAT_CABLE","CARPAI_CAT_STEEL"],"productIds":["CTN-001","CBL-001","STL-001","SEN-001"],"contentTypes":["PROFILE_ABOUT","NEWS"]}'
                            moderationWords="最先进,最好,第一,国家级,顶级,绝无仅有,100%"

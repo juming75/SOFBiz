@@ -24,7 +24,7 @@ function emptyRobotDraft(): RobotDraft {
     agentEndpoint: "",
     modelName: "",
     voiceId: "",
-    avatarUrl: "/live2d/hiyori/Hiyori.model3.json",
+    avatarUrl: "",
     aiLabelText: "本直播间由 AI 虚拟主播提供讲解",
     moderationWords: "",
     knowledgeScope: "",
@@ -171,7 +171,7 @@ const RobotConfigsSection = ({
               />
             </label>
             <label className="flex flex-col gap-y-1 text-xs text-ui-fg-subtle">
-              数字人模型 avatarUrl（.model3.json）
+              数字人形象 avatarUrl（图片 URL；留空使用自研 Canvas 数字人）
               <input
                 className={inputClass}
                 value={draft.avatarUrl}
