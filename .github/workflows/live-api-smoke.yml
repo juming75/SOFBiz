@@ -124,6 +124,10 @@ jobs:
             -x npmInstall -x nodeSetup -x prepareDocAssets
           ./gradlew --no-daemon loadAdminUserLogin -PuserLoginId=admin -x npmInstall -x nodeSetup -x prepareDocAssets
 
+      - name: Grant REST-API security group to admin
+        run: |
+          psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "INSERT INTO user_login_security_group (user_login_id, group_id, from_date) VALUES ('admin', 'REST-API', now()) ON CONFLICT DO NOTHING;"
+
       - name: Start OFBiz
         run: |
           nohup ./gradlew --no-daemon ofbiz \
