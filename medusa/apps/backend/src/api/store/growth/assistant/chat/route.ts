@@ -63,7 +63,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const context = validateAssistantContext(body.context)
   const conversationIdInput = queryString(body.conversation_id)
 
-  const limit = assistantRateLimiter.check(`${clientIp(req)}|${visitorId}`)
+  const limit = await assistantRateLimiter.check(`${clientIp(req)}|${visitorId}`)
   if (!limit.allowed) {
     res.setHeader("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)))
     sendGrowthError(res, 429, 42902, "助手请求过于频繁，请稍后再试")

@@ -7,7 +7,8 @@
 import "server-only"
 
 import { LIVE_MOCK_MODE } from "./config"
-import { OFBIZ_REST_BASE, OFBIZ_SERVICE_TOKEN } from "./server-config"
+import { OFBIZ_REST_BASE } from "./server-config"
+import { canAutoRenewOfbizToken, getOfbizServiceToken, invalidateOfbizToken } from "./ofbiz-token"
 import {
   mockClickProduct,
   mockGetState,
@@ -34,14 +35,16 @@ export class LiveApiError extends Error {
   }
 }
 
-async function liveFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function liveFetch<T>(path: string, init?: RequestInit, authRetried = false): Promise<T> {
   const headers = new Headers(init?.headers)
   headers.set("Accept", "application/json")
   if (init?.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
   }
-  if (OFBIZ_SERVICE_TOKEN) {
-    headers.set("Authorization", `Bearer ${OFBIZ_SERVICE_TOKEN}`)
+  // 令牌自动续期：服务账号换取短期 JWT，到期前主动刷新；静态 OFBIZ_SERVICE_TOKEN 仍兼容
+  const token = await getOfbizServiceToken()
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`)
   }
 
   const res = await fetch(`${OFBIZ_REST_BASE}${path}`, {
@@ -49,6 +52,12 @@ async function liveFetch<T>(path: string, init?: RequestInit): Promise<T> {
     headers,
     cache: "no-store",
   })
+
+  // 令牌被提前吊销/时钟偏差导致 401：清缓存重取一次令牌后重试（仅自动续期模式）
+  if (res.status === 401 && !authRetried && canAutoRenewOfbizToken()) {
+    invalidateOfbizToken()
+    return liveFetch<T>(path, init, true)
+  }
 
   let payload: LiveApiEnvelope<T> | null = null
   try {

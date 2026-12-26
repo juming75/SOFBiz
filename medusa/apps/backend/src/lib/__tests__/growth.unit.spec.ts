@@ -12,7 +12,12 @@ import {
   validateRfqInput,
   validateVisitorId,
 } from "../growth/validation"
-import { createRateLimiter } from "../growth/rate-limit"
+import {
+  createRateLimiter,
+  createRedisRateLimiter,
+  redisRateLimitKey,
+  SLIDING_WINDOW_LUA,
+} from "../growth/rate-limit"
 import {
   ASSISTANT_AI_LABEL,
   createGrowthAssistantProvider,
@@ -231,6 +236,62 @@ describe("growth rate limiter", () => {
     expect(blocked.retryAfterMs).toBeGreaterThan(0)
     expect(limiter.check("b", t0 + 200).allowed).toBe(true)
     expect(limiter.check("a", t0 + 1100).allowed).toBe(true)
+  })
+})
+
+describe("growth rate limiter: Redis sliding window", () => {
+  it("hashes limit keys so raw IP/visitorId is not stored in Redis", () => {
+    const key = redisRateLimitKey("growth:rl:rfq", "203.0.113.9|visitor_123")
+    expect(key.startsWith("growth:rl:rfq:")).toBe(true)
+    expect(key).not.toContain("203.0.113.9")
+    expect(key).not.toContain("visitor_123")
+    expect(key.split(":")[3]).toHaveLength(24)
+    expect(key).toBe(redisRateLimitKey("growth:rl:rfq", "203.0.113.9|visitor_123"))
+  })
+
+  it("uses atomic Lua eval result from Redis", async () => {
+    const evalMock = jest.fn().mockResolvedValue([1, 4, 0])
+    const limiter = createRedisRateLimiter(
+      { windowMs: 60_000, max: 5 },
+      { name: "rfq", client: { eval: evalMock, del: jest.fn(), keys: jest.fn() } }
+    )
+    const result = await limiter.check("1.2.3.4|v1", 1_000_000)
+    expect(result).toEqual({ allowed: true, remaining: 4, retryAfterMs: 0 })
+    expect(evalMock).toHaveBeenCalledTimes(1)
+    const [script, numKeys, redisKey, now, window, max, member] = evalMock.mock.calls[0]
+    expect(script).toBe(SLIDING_WINDOW_LUA)
+    expect(numKeys).toBe(1)
+    expect(redisKey).toBe(redisRateLimitKey("growth:rl:rfq", "1.2.3.4|v1"))
+    expect([now, window, max]).toEqual([1_000_000, 60_000, 5])
+    expect(String(member).startsWith("1000000-")).toBe(true)
+  })
+
+  it("returns retryAfter from Redis when over limit", async () => {
+    const limiter = createRedisRateLimiter(
+      { windowMs: 60_000, max: 10 },
+      { name: "rfq", client: { eval: jest.fn().mockResolvedValue([0, 0, 12_345]), del: jest.fn(), keys: jest.fn() } }
+    )
+    const result = await limiter.check("k", 2_000_000)
+    expect(result).toEqual({ allowed: false, remaining: 0, retryAfterMs: 12_345 })
+  })
+
+  it("falls back to in-memory limiter when Redis is unavailable", async () => {
+    const limiter = createRedisRateLimiter(
+      { windowMs: 1000, max: 2 },
+      { name: "events", client: { eval: jest.fn().mockRejectedValue(new Error("ECONNREFUSED")), del: jest.fn(), keys: jest.fn() } }
+    )
+    expect((await limiter.check("a", 1_000_000)).allowed).toBe(true)
+    expect((await limiter.check("a", 1_000_100)).allowed).toBe(true)
+    const blocked = await limiter.check("a", 1_000_200)
+    expect(blocked.allowed).toBe(false)
+    expect(blocked.retryAfterMs).toBeGreaterThan(0)
+    expect((await limiter.check("a", 1_001_300)).allowed).toBe(true)
+  })
+
+  it("uses in-memory limiter when no Redis client is configured", async () => {
+    const limiter = createRedisRateLimiter({ windowMs: 1000, max: 1 }, { name: "assistant", client: null })
+    expect((await limiter.check("v", 1_000_000)).allowed).toBe(true)
+    expect((await limiter.check("v", 1_000_010)).allowed).toBe(false)
   })
 })
 

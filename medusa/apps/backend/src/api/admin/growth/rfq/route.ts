@@ -6,11 +6,23 @@ import {
   sendGrowthError,
   sendGrowthUnexpected,
 } from "../../../../lib/growth/http"
-import { RFQ_SOURCES, RFQ_STATUSES, maskEmail, maskPhone } from "../../../../lib/growth/validation"
+import {
+  RFQ_SOURCES,
+  RFQ_STATUSES,
+  maskEmail,
+  maskPhone,
+  maskSensitiveText,
+} from "../../../../lib/growth/validation"
 import type { GrowthRfqRecord, GrowthServiceLike } from "../../../../lib/growth/types"
 
-/** 列表最小化展示：联系方式脱敏，详情才返回完整字段 */
+/** 列表最小化展示：联系方式与自由文本中的手机号/邮箱/身份证均脱敏，详情才返回完整字段 */
 function serializeRfqListItem(record: GrowthRfqRecord) {
+  const items = Array.isArray(record.items)
+    ? record.items.map((item) => ({
+        ...item,
+        note: typeof item.note === "string" && item.note ? maskSensitiveText(item.note) : item.note,
+      }))
+    : record.items
   return {
     id: record.id,
     reference: record.reference,
@@ -18,8 +30,8 @@ function serializeRfqListItem(record: GrowthRfqRecord) {
     phone: record.phone ? maskPhone(record.phone) : null,
     email: record.email ? maskEmail(record.email) : null,
     company: record.company,
-    message: record.message,
-    items: record.items,
+    message: maskSensitiveText(record.message),
+    items,
     delivery_date: record.delivery_date,
     source: record.source,
     source_ref: record.source_ref,

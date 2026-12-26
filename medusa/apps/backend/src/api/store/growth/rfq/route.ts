@@ -19,7 +19,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const input = validation.value
 
   const limitKey = `${clientIp(req)}|${input.visitor_id ?? ""}`
-  const limit = rfqRateLimiter.check(limitKey)
+  const limit = await rfqRateLimiter.check(limitKey)
   if (!limit.allowed) {
     res.setHeader("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)))
     sendGrowthError(res, 429, 42902, "询价提交过于频繁，请稍后再试")

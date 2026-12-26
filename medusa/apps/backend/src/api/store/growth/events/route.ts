@@ -24,7 +24,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     return
   }
 
-  const limit = eventsRateLimiter.check(clientIp(req))
+  const limit = await eventsRateLimiter.check(clientIp(req))
   if (!limit.allowed) {
     res.setHeader("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)))
     sendGrowthError(res, 429, 42902, "事件上报过于频繁，请稍后再试")
