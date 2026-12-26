@@ -147,6 +147,12 @@ jobs:
           npx medusa user -e "$MEDUSA_ADMIN_EMAIL" -p "$MEDUSA_ADMIN_PASSWORD"
           npx medusa build
 
+      - name: Seed Medusa initial data
+        working-directory: medusa/apps/backend
+        run: |
+          npx medusa exec ./src/scripts/seed-regions-cny.ts
+          npx medusa exec ./src/scripts/seed-fulfillment.ts
+
       - name: Start Medusa backend
         working-directory: medusa/apps/backend/.medusa/server
         run: |
@@ -162,7 +168,15 @@ jobs:
 
       - name: Run live API smoke
         run: |
-          NODE_PATH="$GITHUB_WORKSPACE/medusa/node_modules" node plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs
+          set +e
+          NODE_PATH="$GITHUB_WORKSPACE/medusa/node_modules" node plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs 2>&1 | tee "$RUNNER_TEMP/live-api-smoke.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "===== live API smoke failures ====="
+            grep -E '^(FAIL|=====)' "$RUNNER_TEMP/live-api-smoke.log" | tail -n 60 || true
+            echo "::error::$(grep -E '^FAIL' "$RUNNER_TEMP/live-api-smoke.log" | tail -n 6 | tr '\n' '|' | cut -c1-1200)"
+            exit "$status"
+          fi
 
       - name: Dump service logs on failure
         if: failure()
