@@ -310,12 +310,22 @@ async function main() {
       if (SMOKE_SESSION_ID) {
         const page = await request(`${STOREFRONT_URL}/live/${encodeURIComponent(SMOKE_SESSION_ID)}/clips/${clipId}`)
         assert("切片公开页 200", page.status === 200, `HTTP ${page.status}`)
+        const html = String(page.body ?? "")
+        assert("切片页含 VideoObject JSON-LD", html.includes('"VideoObject"'), "script[type=application/ld+json]")
+        assert("切片页含 og:title", html.includes('property="og:title"'), "OG 元数据")
+        const replay = await request(`${STOREFRONT_URL}/live/${encodeURIComponent(SMOKE_SESSION_ID)}/replay`)
+        assert("回放页 200", replay.status === 200, `HTTP ${replay.status}`)
+        const replayHtml = String(replay.body ?? "")
+        assert("回放页含 VideoObject JSON-LD", replayHtml.includes('"VideoObject"'), "录制存在时输出")
+        assert("回放页含 canonical", replayHtml.includes('rel="canonical"'), "canonical")
       } else {
         record("切片公开页 200", true, "skip: 未提供 SMOKE_LIVE_SESSION_ID（公开页要求场次真实存在）")
       }
       await adminRequest(token, `/admin/growth/clips/${clipId}/unpublish`, { method: "POST" })
       const afterUnpublish = await storeRequest(`/store/growth/clips/${clipId}`)
       assert("下架后 404/40414", afterUnpublish.status === 404, `HTTP ${afterUnpublish.status}`)
+      const removedClip = await adminRequest(token, `/admin/growth/clips/${clipId}`, { method: "DELETE" })
+      assert("切片删除清理", [200, 204].includes(removedClip.status), `HTTP ${removedClip.status}`)
     }
   }
 

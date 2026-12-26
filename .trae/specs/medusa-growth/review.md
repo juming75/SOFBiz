@@ -28,10 +28,12 @@
   - `/guides`：6 条内容；详情标题与「提交询价」可见；`/quote` 联系人/需求描述/提交询价字段可见；控制台无 error。
   - `/assistant`：提问后返回回复，provider=本地知识库、AI 标识、转询价入口可见；控制台无 error。
 - 走查中发现并修复：前端调用路径拼接错误导致 `/api/growth/store/growth/...` 404（修正为 `/api/growth/assistant/chat` 等）与 Medusa `STORE_CORS` 拦截（改用同源代理）。
+- Task 4 回归：`platform-m3-multi-store-smoke.cjs` 18/18 PASS；`platform-m4-smoke.cjs` 33 PASS / 0 FAIL / 1 BLOCKED（未知订单行 fail-closed 使差异注入被设计性阻断）。购物车、结账、多店拆单、售后与对账均未回归。
+- Task 8 真实场次：`SMOKE_LIVE_SESSION_ID=LIVE-SES-9001` 重跑 `growth-smoke.cjs` **53/53 passed**，切片公开页与回放页均输出 VideoObject/OG/canonical；切片删除清理成功；场次状态与录制地址未变化，Admin 无残留 smoke 数据。
 
 ## 三、残余风险与未闭环项
 
-1. 本机无真实直播场次，切片公开页 `/live/[sessionId]/clips/[clipId]` 的 200/HTML 断言未执行（smoke 显式 skip，需提供 `SMOKE_LIVE_SESSION_ID` 后补测）；回放页同理。
+1. 直播切片/回放页依赖 storefront 运行时的有效 `OFBIZ_SERVICE_TOKEN`（约 30 分钟）；令牌过期时页面降级为 200“回放不可用”且不输出 VideoObject。生产需服务凭证自动续期或改用服务账号换票。
 2. 限流为进程内滑动窗口，仅单实例有效；多实例需迁移 Redis。
-3. M3/M4 多店拆单/售后的关键冒烟未在本轮执行，Task 4 因此保持 `in_progress`。
+3. M3/M4 回归已完成（见上）；后续若改动拆单/售后逻辑仍需重跑这两支冒烟。
 4. RFQ 状态/备注原子性（R-3）与切片 sitemap 全量分页（R-5）为后续项，未在本期扩大范围。

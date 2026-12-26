@@ -1,6 +1,6 @@
 # 独立站收口基线与自动获客 P0 实施计划
 
-> 本计划对应 [spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/medusa-growth/spec.md)。范围 = 独立站收口基线 + 获客 P0 三条渠道（SEO 内容/自然流量 > AI 导购/客服+询价 > 直播切片/社媒分发）。Task 0/1 已批准并冻结；Task 2、3、5、6、7、9、10 已完成并附实机/评审证据；Task 4（M3/M4 回归未跑）与 Task 8（无真实直播场次，切片公开页断言未执行）保持 `in_progress`。
+> 本计划对应 [spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/medusa-growth/spec.md)。范围 = 独立站收口基线 + 获客 P0 三条渠道（SEO 内容/自然流量 > AI 导购/客服+询价 > 直播切片/社媒分发）。Task 0–10 均已完成并附实机/回归/评审证据（Task 4 M3 18/18、M4 33 PASS/1 设计性 BLOCKED；Task 8 真实场次 smoke 53/53）。
 
 ## Task 0: 规格审批与实施基线冻结
 
@@ -90,7 +90,7 @@
 
 ## Task 4: 商品发现与详情转化增强
 
-- **Status**: `in_progress`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 3
 - **Description**:
@@ -106,7 +106,8 @@
   - [products.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/data/products.ts) 新增集合/排序/批量 handle/相关推荐/按 ID 取商品；[catalog.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/growth/catalog.ts) 纯函数参数校验与排序。
   - [products/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/products/page.tsx) 支持 `q/page/sort/collection`（非法值回退，不 500）；新增 [collections/[handle]/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/collections/[handle]/page.tsx)。
   - [products/[handle]/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/products/[handle]/page.tsx) 增加 Product/Breadcrumb JSON-LD、面包屑、MOQ/交期/认证/产地（仅 metadata 存在时展示）、相关推荐、内容/直播入口与询价 CTA。
-  - 机器证据：`next build` 通过；单元测试覆盖价格/名称排序与非法参数回退（6 passed）。浏览器回归项在 Task 10 记录为 blocked（本机运行中的 Medusa 构建早于 growth 模块，未重启服务以避免干扰并发会话）。
+  - 机器证据：`next build` 通过；单元测试覆盖价格/名称排序与非法参数回退（6 passed）。
+  - 回归证据（2026-12-26）：`platform-m3-multi-store-smoke.cjs` **18/18 PASS**（四店混购、一次支付、四条拆单、OFBiz 同步、跨店售后 400、同店售后同步、对账快照、retry 幂等）；`platform-m4-smoke.cjs` **33 PASS / 0 FAIL / 1 BLOCKED**（访客结账、order-sync、退货/退款/换货/质量异议、Webhook HMAC、窄窗口对账、Admin retry 与审计；BLOCKED 为“未知订单行 fail-closed 无法注入差异”的设计性阻断，非失败）。浏览器走查商品列表/详情 PASS，控制台无 error。TR-4.3 满足。
 
 ## Task 5: SEO 内容中心（指南/案例/FAQ）
 
@@ -172,7 +173,7 @@
 
 ## Task 8: 直播切片与社媒分发 P0
 
-- **Status**: `in_progress`
+- **Status**: `completed`
 - **Priority**: `medium`
 - **Depends On**: Task 2, Task 3
 - **Description**:
@@ -190,6 +191,7 @@
   - 社媒导出包 [clip-export.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/components/growth/clip-export.tsx)（复制/下载，不自动发帖）；回放页新增已发布切片入口（[replay/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/app/live/[sessionId]/replay/page.tsx#L162-L194)）。
   - Admin 切片创建/编辑/发布/下架/删除：增长运营台「直播切片」页签；区间与 URL 校验在 [validation.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/growth/validation.ts#L394-L485)。
   - 机器证据：后端单测覆盖区间/URL/平台校验；`growth-smoke.cjs` 覆盖 end<=start 400、草稿 40414、发布后公开可见、下架后 404。补充（2026-12-26 补缺）：直播间已增加已发布切片入口；切片公开页校验所属场次存在（400/404 → notFound，OFBiz 不可达时保持可用）。
+  - 真实场次证据（2026-12-26）：以 OFBiz 真实场次 `LIVE-SES-9001`（`LS_LIVE`，录制 `/carpai/live/records/LIVE-SES-9001.mp4`）执行 smoke，**53/53 passed**：切片公开页 200 且含 VideoObject JSON-LD 与 og:title；回放页 200 且含 VideoObject 与 canonical；切片删除清理 200。验证后场次 `statusId/recordingUrl/actualStartDate` 未变化，Admin 切片列表无残留 smoke 数据，TR-8.3 满足。注意：storefront 真实模式需有效 `OFBIZ_SERVICE_TOKEN`，令牌过期会降级为 200 不可用页（无 JSON-LD），已记入 review.md 残余风险。
 
 ## Task 9: 第一方埋点、归因与增长看板
 
