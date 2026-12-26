@@ -120,6 +120,8 @@ under the License.
         <attribute name="likeCount" type="Long" mode="IN" optional="true"/>
         <attribute name="recordingUrl" type="String" mode="IN" optional="true"/>
         <attribute name="replayContentId" type="String" mode="IN" optional="true"/>
+        <attribute name="recordingStatusId" type="String" mode="IN" optional="true"/>
+        <attribute name="recordingHash" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -139,6 +141,29 @@ under the License.
     <service name="carpaiLiveEndSession" engine="groovy" auth="true" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
             invoke="carpaiLiveEndSession">
+        <attribute name="liveSessionId" type="String" mode="IN" optional="false"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveAttachReplay" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveAttachReplay">
+        <attribute name="liveSessionId" type="String" mode="IN" optional="false"/>
+        <attribute name="recordingUrl" type="String" mode="IN" optional="true"/>
+        <attribute name="replayContentId" type="String" mode="IN" optional="true"/>
+        <attribute name="recordingHash" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveStreamHealth" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveStreamHealth">
         <attribute name="liveSessionId" type="String" mode="IN" optional="false"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
@@ -323,6 +348,10 @@ under the License.
         <attribute name="productId" type="String" mode="IN" optional="true"/>
         <attribute name="auditStatusId" type="String" mode="IN" optional="true"/>
         <attribute name="filteredFlag" type="String" mode="IN" optional="true"/>
+        <attribute name="aiGeneratedFlag" type="String" mode="IN" optional="true"/>
+        <attribute name="aiProvider" type="String" mode="IN" optional="true"/>
+        <attribute name="aiModel" type="String" mode="IN" optional="true"/>
+        <attribute name="aiLatencyMs" type="Long" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>

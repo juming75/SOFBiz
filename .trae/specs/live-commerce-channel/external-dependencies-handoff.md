@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | T10 真实 MCP 联调 | 凭证 | `CARPAI_MCP_ENDPOINT`、`CARPAI_MCP_API_KEY`（可选 `CARPAI_MCP_TOOL`） | 编排服务、mock MCP 协议联调、本地降级、26 条 cases | 26 cases 对 MCP provider 复跑 + 记录 provider/latency |
 | TR-10.3 人工评分 | 人力 | ≥5 名评审对 26 条问答按 1-5 分打分 | `live-agent-cases.json` 维度、评分表模板（本文 §1.3） | 平均分 ≥4 且评分表归档 |
-| R-04 AI 隐式标识 | 平台字段方案 | `CarpaiLiveMessage` 新增隐式标识字段评审与迁移窗口 | 显式标识 + 日志留痕已上线 | 字段落库 + 查询/导出可见 + 回归通过 |
+| R-04 AI 隐式标识 | 已完成（T45，2026-12-26） | 不再阻塞；仅保留外部模型元数据映射（MCP provider/model 名称随真实接入回填） | `CarpaiLiveMessage.aiGeneratedFlag/aiProvider/aiModel/aiLatencyMs` 已落库并返回 | Groovy 8/8 + 合规冒烟 12/12 已通过 |
 | T23 小程序一期 | 仓库/主体 | T09 小程序仓库路径、主体 AppID、登录态方案 | 契约与 BFF 映射（本文 §2.1）、SSE/轮询降级 | TR-23.1/23.2 开发者工具/体验版录屏 |
 | T24 小程序三期 | 资质/资源 | 微信类目资质（live-player/live-pusher）、RTC 云资源 | 本文 §2.2 接入清单与降级方案 | TR-24.1/24.2 真机与审核记录 |
 | T25 TR-25.2 / MOS | 人力 | 用户/架构评审、≥5 名真人盲听（20 条样本） | 选型报告、`mos-ab.html`、`aggregate_mos.py` | 评审 ≥4 分、MOS ≥3.5（或记录不达标结论） |
@@ -31,7 +31,7 @@
 2. 重启 OFBiz（注意 `framework/security/config/security.properties` 启动前临时放置、启动后 `git checkout --` 还原）。
 3. 复跑 26 条 cases（`live-agent-cases.json` 的 runner 位于 `plugins/carpai-erp-bridge` 相关测试/脚本；命令沿用 T10 证据中的本地 Provider runner，将 provider 切为 `mcp`）：
    - 预期：`provider=mcp`、`degraded=false`、延迟在超时阈值内；MCP 失败时仍自动降级 `local` 且回复带 `aiLabelText`。
-   - 回归：`live-api-smoke.cjs`（32 项）+ `live-security-smoke.cjs`（46 项）+ Groovy 单测 `carpailivesvc`（5 项）+ `live-sse-catchup.cjs`（3 项）+ CSV 单测 `csv.unit.spec.ts`（1 项）。
+   - 回归：`live-api-smoke.cjs`（32 项）+ `live-compliance-smoke.cjs`（12 项）+ `live-security-smoke.cjs`（46 项）+ Groovy 单测 `carpailivesvc`（8 项）+ `live-sse-catchup.cjs`（3 项）+ CSV 单测 `csv.unit.spec.ts`（1 项）。
 4. 证据回填：`tasks.md` T10 Progress Evidence（cases 汇总、provider/latency、脱敏配置项名称，不含 Key）。
 
 ### 1.2 TR-10.3 评分表模板（人工）
@@ -104,24 +104,24 @@
 - 接入设计：
   1. 推流侧：数字人渲染服务（TTS 音频 + 口型/形象）编码为 RTMP/WebRTC 推流；场次开播时创建房间/流并写回 `CarpaiLiveSession.recordingUrl`（字段已存在）。
   2. 播放侧：Web（storefront `/live/{sessionId}`）嵌入播放器；小程序（T24）`live-player`；弱网降级到 HLS 或 2D 数字人 + SSE。
-  3. 回放与合规 R-05：录制文件入对象存储（版本化/加密），保留策略与直播审计数据一致（≥3 年或按平台要求），访问需鉴权/签名 URL；删除需审批留痕；回放页标注 AI 生成标识。
+  3. 回放与合规 R-05（代码侧 T45 已就绪）：录制完成后调用 `POST /rest/carpai/live/sessions/{liveSessionId}/replay` 回写 `recordingUrl/replayContentId/recordingHash`（仅已结束场次，URL 仅 `http(s)://` 或站内路径，哈希 64 位 SHA-256）；录制文件入对象存储（版本化/加密），保留策略与直播审计数据一致（≥3 年或按平台要求），访问需鉴权/签名 URL；删除需审批留痕；回放页 `/live/{sessionId}/replay` 标注 AI 生成标识；用 `GET /live/sessions/{liveSessionId}/stream-health` 检查状态一致性/回放完整性/降级标记。RTC 推流与云端录制本身仍需外部资源接入后回填证据。
   4. 监控：首帧、卡顿率、推流成功率、并发峰值；按分钟成本纳入 TR-29.2 成本表。
 - 验收：TR-29.1 端到端推流→观看→录制→回放（Web/小程序）；TR-29.2 压测并发/首帧/延迟与成本表在报告模型内。
 - 降级：资源未就绪期间保持「2D 数字人 + TTS + SSE 实时弹幕」上线形态。
 
 ---
 
-## 6. R-04 AI 隐式标识字段（T10 待办）
+## 6. R-04 AI 隐式标识字段（T45 已完成，2026-12-26）
 
-- 现状：显式标识已落地（回复文本追加 `aiLabelText`、气泡标注 AI 生成、`roleTypeId=ROBOT + filteredFlag=Y`、服务端日志含 `robotConfigId/agentId/modelName`）。
-- 建议方案：`CarpaiLiveMessage` 新增 `aiGeneratedFlag`（Y/N）、`aiModelName`、`aiLabelVersion`（或独立 `CarpaiAiContentLabel` 表关联 `liveMessageId`）；`carpaiLivePostMessage` 非观众角色写入时默认 `aiGeneratedFlag=Y`；`messageMap`/导出 CSV/SSE 事件透出字段；`error-codes`/OpenAPI 同步；迁移脚本与回归（smoke 增加断言）。
-- 需平台/合规确认字段命名与留存口径后实施，实施前不阻塞显式标识上线。
+- 已落地：`CarpaiLiveMessage` 新增 `aiGeneratedFlag`（Y/N）、`aiProvider`、`aiModel`、`aiLatencyMs`；机器人回复 `carpaiLiveRobotReply` 写入 `provider/modelName/latencyMs`，cue 主动讲解写 `aiProvider=cue`，`POST /messages` 非观众角色可显式传 provider/model/latency、ROBOT 默认 `aiGeneratedFlag=Y`；`messageMap` 返回字段；OpenAPI/实体/数据库迁移已同步；Groovy 8/8 与合规冒烟 12/12 通过。
+- 外部接入真实 MCP 时：将 `robotConfig.modelName` 与 MCP 返回的模型标识对齐（如 provider 返回模型版本），并按需补充模型/标签版本字段；外部接入不改变现有字段契约。
+- 合规口径：显式标识（`aiLabelText`）+ 隐式标识（消息表字段与 provider/model/耗时）+ 服务端日志共同满足可追溯要求；真实 MCP 接入后按本文 §1.1 复跑并回填 `provider=mcp` 证据。
 
 ---
 
 ## 7. 解除阻塞后的统一操作清单
 
 1. 按对应小节注入资源/完成人工评分，产出证据文件（CSV/录屏/日志/截图，脱敏）。
-2. 回归：`python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py`、`live-api-smoke.cjs`、`live-security-smoke.cjs`（含 `SMOKE_STOREFRONT_BASE` / `SMOKE_MEDUSA_BASE` 可选段）。
+2. 回归：`python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py`、`live-api-smoke.cjs`、`live-compliance-smoke.cjs`、`live-security-smoke.cjs`（含 `SMOKE_STOREFRONT_BASE` / `SMOKE_MEDUSA_BASE` 可选段）、Groovy `carpailivesvc` 8 项。
 3. 更新 `tasks.md` 对应任务：`Status` 改 `completed`（或记录评审结论）、回填 Completion Evidence、更新附录 A 映射。
 4. 更新 [compliance-checklist.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/compliance-checklist.md) 中 R-04/R-05 状态与 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/review.md) 遗留项。

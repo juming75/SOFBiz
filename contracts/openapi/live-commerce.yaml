@@ -313,6 +313,72 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
+  /carpai/live/sessions/{liveSessionId}/replay:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    post:
+      tags: [live-sessions]
+      operationId: carpaiLiveAttachReplay
+      summary: 回写直播回放/录制元数据（R-05）
+      description: |
+        仅已结束场次（LS_ENDED）可回写；`recordingUrl` 仅支持 `http(s)://` 或站内绝对路径，
+        `recordingHash` 如提供须为 64 位 SHA-256 十六进制。回写后 `recordingStatusId=REC_READY`、
+        更新 `recordingUpdatedDate`，供前台回放页与留存审计使用。需店铺写权限。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveReplayAttachRequest"
+      responses:
+        "200":
+          description: 回写后的场次
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSessionEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "403":
+          description: 非店铺运营账号（40301）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/sessions/{liveSessionId}/stream-health:
+    parameters:
+      - $ref: "#/components/parameters/LiveSessionId"
+    get:
+      tags: [live-sessions]
+      operationId: carpaiLiveStreamHealth
+      summary: 直播流健康监控（R-05）
+      description: |
+        运维/店铺运营权限（需店铺写权限）。返回场次/房间状态一致性、最近消息时间与消息数、
+        录制回放元数据完整性、降级标记（ROOM_SESSION_STATUS_MISMATCH / NO_RECENT_ACTIVITY /
+        RECORDING_MISSING）与 healthStatusId（HEALTH_OK / HEALTH_DEGRADED / HEALTH_IDLE）。
+      responses:
+        "200":
+          description: 流健康快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStreamHealthEnvelope"
+        "403":
+          description: 非店铺运营账号（40301）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
   # ── 3. 讲解 cue ────────────────────────────────────────────────────────
   /carpai/live/sessions/{liveSessionId}/cues:
     parameters:
@@ -919,6 +985,7 @@ paths:
           同一订单归属到其它场次返回 `409/40901`。
         - `orderId` 与 `channelOrderId` 二选一：`channelOrderId` 按 `OrderHeader.externalId` 解析出 OFBiz 订单号。
         - 商品不在本场小黄车时不阻断归因，记入 `warnings` 并跳过该商品计数。
+        - 小黄车配额在行锁内原子扣减；配额不足时整单回滚并返回 `422/42213`。
       requestBody:
         required: true
         content:
@@ -964,6 +1031,17 @@ paths:
                 code: 40901
                 message: "订单 10020 已归属直播场次 LIVE-SES-9001，不能重复归属到 LIVE-SES-9002"
                 httpResponseStatus: 409
+                data: null
+        "422":
+          description: 场次未直播（42211）/ 商品不在小黄车或已下架（42212）/ 配额不足（42213）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+              example:
+                code: 42213
+                message: "直播库存配额不足: CTN-001"
+                httpResponseStatus: 422
                 data: null
         "500":
           $ref: "#/components/responses/ServerError"
@@ -1076,8 +1154,9 @@ paths:
         薄编排层：取房间机器人配置 → 装配本场商品/价格/库存/cue/券事实（`toolCalls` 快照）→
         当 `robotConfig.agentEndpoint` 或 `CARPAI_MCP_ENDPOINT` 为 http(s) 时按 MCP Streamable HTTP
         （initialize → notifications/initialized → tools/call）调用导购工具 → 未配置/失败自动降级本地确定性应答
-        （`fallback=true` 并带 `fallbackReason`）→ 敏感词/极限词过滤（替换为等长星号）→ 追加 AI 标识 →
-        以 `roleTypeId=ROBOT, filteredFlag=Y, auditStatusId=MSG_VISIBLE` 落 `CarpaiLiveMessage`。
+        （`fallback=true` 并带 `fallbackReason`）→ 敏感词/极限词过滤（替换为等长星号）→ 个人敏感信息掩码 → 追加 AI 标识 →
+        以 `roleTypeId=ROBOT, filteredFlag=Y, auditStatusId=MSG_VISIBLE` 落 `CarpaiLiveMessage`，
+        同时写入 AI 隐式标识 `aiGeneratedFlag=Y/aiProvider/aiModel/aiLatencyMs`（R-04）。
       requestBody:
         required: true
         content:
@@ -1421,6 +1500,13 @@ components:
         likeCount: { type: [integer, "null"], example: 356 }
         recordingUrl: { type: [string, "null"] }
         replayContentId: { type: [string, "null"] }
+        recordingStatusId:
+          type: [string, "null"]
+          enum: [REC_NONE, REC_RECORDING, REC_READY, REC_FAILED]
+          description: 回放录制状态（R-05）
+          example: REC_READY
+        recordingHash: { type: [string, "null"], description: 录制文件 SHA-256（留存完整性/隐式标识） }
+        recordingUpdatedDate: { type: [string, "null"], format: date-time }
         createdDate: { type: [string, "null"], format: date-time }
 
     LiveCue:
@@ -1525,7 +1611,7 @@ components:
           type: string
           enum: [TEXT, PRODUCT_CARD, ENTER, COUPON, ORDER]
           example: TEXT
-        content: { type: string, example: "您好，CTN-001 直播间价 2.35 元/个。（本回复由 AI 虚拟主播生成）" }
+        content: { type: string, description: 手机号/身份证等个人敏感信息已由服务端掩码（R-07）, example: "您好，CTN-001 直播间价 2.35 元/个。（本回复由 AI 虚拟主播生成）" }
         productId: { type: [string, "null"], example: CTN-001 }
         auditStatusId:
           type: string
@@ -1536,6 +1622,14 @@ components:
           enum: ["Y", "N"]
           description: Y 表示经过审核词/合规过滤或为机器人产生
           example: "Y"
+        aiGeneratedFlag:
+          type: string
+          enum: ["Y", "N"]
+          description: AI 生成内容隐式标识（R-04）；ROBOT 消息为 Y
+          example: "Y"
+        aiProvider: { type: [string, "null"], description: AI 生成提供方（mcp/local/cue/robot-message 等）, example: local }
+        aiModel: { type: [string, "null"], description: AI 模型标识, example: carpai-local-rag }
+        aiLatencyMs: { type: [integer, "null"], description: AI 生成耗时（毫秒）, example: 12 }
         auditedByUserLogin: { type: [string, "null"], description: 人工审核人 UserLoginId }
         auditedDate: { type: [string, "null"], format: date-time, description: 人工审核时间 }
         createdDate: { type: [string, "null"], format: date-time }
@@ -1940,6 +2034,12 @@ components:
         - type: object
           properties:
             data: { $ref: "#/components/schemas/LiveSessionState" }
+    LiveStreamHealthEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveStreamHealth" }
     LiveCueEnvelope:
       allOf:
         - $ref: "#/components/schemas/LiveEnvelope"
@@ -2107,6 +2207,40 @@ components:
         likeCount: { type: integer }
         recordingUrl: { type: string }
         replayContentId: { type: string }
+        recordingStatusId: { type: string, enum: [REC_NONE, REC_RECORDING, REC_READY, REC_FAILED] }
+        recordingHash: { type: string, description: 64 位 SHA-256 十六进制 }
+
+    LiveReplayAttachRequest:
+      type: object
+      properties:
+        recordingUrl: { type: string, description: 仅支持 http(s):// 或站内绝对路径 }
+        replayContentId: { type: string, description: 回放内容 Content.contentId }
+        recordingHash: { type: string, description: 可选，64 位 SHA-256 十六进制 }
+      description: recordingUrl 与 replayContentId 至少提供一个；仅 LS_ENDED 场次可回写
+
+    LiveStreamHealth:
+      type: object
+      required: [liveSessionId, sessionStatusId, live, healthStatusId, degradedFlags, checkedAt]
+      properties:
+        liveSessionId: { type: string, example: LIVE-SES-9001 }
+        storeId: { type: [string, "null"], example: "9000" }
+        sessionStatusId: { type: string, enum: [LS_SCHEDULED, LS_LIVE, LS_ENDED, LS_CANCELLED] }
+        roomStatusId: { type: [string, "null"], enum: [LR_SETUP, LR_READY, LR_LIVE, LR_DISABLED] }
+        live: { type: boolean }
+        healthStatusId: { type: string, enum: [HEALTH_OK, HEALTH_DEGRADED, HEALTH_IDLE] }
+        degradedFlags:
+          type: array
+          items: { type: string, enum: [ROOM_SESSION_STATUS_MISMATCH, NO_RECENT_ACTIVITY, RECORDING_MISSING] }
+        lastMessageId: { type: [string, "null"] }
+        lastMessageAt: { type: [string, "null"], format: date-time }
+        lastMessageAgeSec: { type: [integer, "null"] }
+        messageCount: { type: integer }
+        recordingStatusId: { type: [string, "null"], enum: [REC_NONE, REC_RECORDING, REC_READY, REC_FAILED] }
+        recordingUrlPresent: { type: boolean }
+        replayContentIdPresent: { type: boolean }
+        recordingHashPresent: { type: boolean }
+        recordingUpdatedDate: { type: [string, "null"], format: date-time }
+        checkedAt: { type: string, format: date-time }
 
     LiveCueCreateRequest:
       type: object

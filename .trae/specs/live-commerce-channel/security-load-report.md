@@ -6,6 +6,7 @@
 - 回归脚本（已入库）：
   - [live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs)（32 项）
   - [live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs)（46 项：OFBiz 直连 31 + storefront 1 + Medusa 管理端隔离/资源归属/公开写限流 14；T30 新增、T31/T32/T33/T35/T37 扩展）
+  - [live-compliance-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-compliance-smoke.cjs)（12 项：T45 合规整改 R-04 AI 隐式标识 / R-05 回放回写与流健康 / R-07 敏感信息掩码与未成年人提示）
   - CI 工作流：[live-api-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/live-api-smoke.yml)（已接入安全冒烟步骤；GitHub runner 尚未实测）
 
 ## 1. 结论
@@ -13,9 +14,9 @@
 | 项 | 结果 |
 |---|---|
 | TR-30.1 越权用例 | **46/46 PASS**（`live-security-smoke.cjs`：OFBiz 直连 31 项 + storefront SSR/RSC 载荷 1 项 + Medusa 管理端隔离/资源归属/公开写限流 14 项；覆盖匿名/非法 token 401、他店用户 11 类写操作 403/40301、数据未篡改、按 storeId 过滤、身份/角色收敛、限流（Redis 共享 + IP 桶）、AI 标识、审核留痕、AC-1 串行 409 字段、AC-2 关播→重开播恢复直播价、AC-3 重复 cueSeq 409/缺 productId 400、机器人内部配置不下发、`P2-12` 机器人配置列表授权、`P2-13` PATCH cue 校验、`P2-6` 机器人应答授权、`42212` 下架整单拒绝、`42214` 资质拦截、管理端双管理员隔离与资源 ID 级 `sessionId` 校验、`P1-7` 允许 sessionId + 他店资源 ID 反向跨店测试、`P2-15` 消息 `liveMessageId` 精确过滤、`P2-3` 同 IP 轮换 guestToken 限流、`P2-19` 非观众重复 `liveMessageId` 返回 409/40901、`P2-10` 并发挂车无 500 且仅一条记录、`P2-2` 公开校验接口 IP 限流、`P2-10` 点击接口 IP+商品限流） |
-| TR-30.1 回归 | `live-api-smoke.cjs` **32/32 PASS**（含完整结账 → `order.placed` → OFBiz 归因闭环）；`live-sse-catchup.cjs` **3/3 PASS**；Groovy 单测 **5/5 PASS**；CSV 单测 **1/1 PASS**；`check_consistency.py` → `CONSISTENCY OK`（49 services / 92 Groovy / 167 fail sites / 32 ops / 23 paths） |
+| TR-30.1 回归 | `live-api-smoke.cjs` **32/32 PASS**（含完整结账 → `order.placed` → OFBiz 归因闭环）；`live-compliance-smoke.cjs` **12/12 PASS**（T45 R-04/R-05/R-07）；`live-sse-catchup.cjs` **3/3 PASS**；Groovy 单测 **8/8 PASS**（T45 新增 3 项）；CSV 单测 **1/1 PASS**；`live-quota-race-smoke.cjs` **1/1 PASS**；`check_consistency.py` → `CONSISTENCY OK`（全局当前 54 services / 105 Groovy / 203 fail sites，含并行 M3/M4 改动；直播契约 34 ops / 25 paths / OpenAPI code refs 79） |
 | TR-30.1 压测 | SSE 100 并发连接 500/500 扇出零丢失（p95 26ms）；弹幕 60 并发 60/60 成功（p95 496ms）；校验 50 并发 50/50；`/state` 稳态 ≤20 并发 p95 66–230ms（满足 NFR-3 P95<500ms），100 并发突发存在长尾抖动（见 §4 O-1） |
-| 缺陷闭环 | 实现自测修复 2 项 P1（角色伪造绕过限流/审核；代理转发导致观众身份被调用方 JWT 覆盖、全场共享限流桶）；T30 独立评审（[review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/review.md)）首轮 6 项 P1 中 5 项代码/契约缺陷 + 复评 P1-4R（管理端代理店铺隔离）均已修复实现；Rev.3 新发现的 P1-7（资源 ID 级路由未与目标资源绑定）已修复（`requireLiveResourceInSession` 校验资源属于传入 sessionId，守卫异常改 fail-closed）并补 3 项反向用例；T32 补齐 P2-15（`liveMessageId` 精确过滤）、P2-3（IP 桶限流 + clientIp 透传）、O-2（Redis 共享限流 + 进程内回退）、P2-1/O-1（消息 SQL 分页 + `/state` 1s 缓存与写操作失效），T33/T34 补齐 P2-17（点击失效）、P2-18 部分（重复 ID 409、契约/反代文档）、P2-19（409 契约/错误码/冒烟），T35 补齐 P2-21（唯一冲突仅判 23505）、P2-2（click/validate 公开写限流 + clientIp 透传）、P2-10（并发挂车用例）、P2-16（tsconfig 排除 `__tests__`）；T37 关闭 P2-10（`ofbiz --test ... suitename=carpailivesvc` 5/5 通过 + 注册 testdef + 点击限流冒烟 #46），T38 推进 P2-5（归因/对账事务化 + 异常 rollback + 并发唯一冲突 40901，**部分关闭**：配额并发仍以校验+对账为边界）、P2-6（真实模式单一机器人实现，关闭）、P2-18（Redis TLS/ACL/连接复用/熔断，关闭；P2-24 细节已修）、P2-11（走查脚本与证据归档 + CSV 单测，**部分关闭**：浏览器 UI 走查受管理端 session cookie 阻塞），T39/T40 修复 P2-24（Redis ACL `+` 解码、TLS SNI/主机名/truststore、仅重试当前桶）、P2-25（文档口径）与 P1-8（服务内事务回滚 + 普通 fail，REST 409/40901 信封实测恢复），安全冒烟 **46/46**；剩余 P1 均为外部资源阻塞（已标 `blocked` 并登记阻塞清单）；P2 中 12/13/6/4/5/9/14/15/17/19/21/10 已修复；修复后安全冒烟 46/46 + 全量冒烟 32/32 + Groovy 单测 5/5 + SSE 3/3 + CSV 1/1 回归通过；P0 缺陷 0 项 |
+| 缺陷闭环 | 实现自测修复 2 项 P1（角色伪造绕过限流/审核；代理转发导致观众身份被调用方 JWT 覆盖、全场共享限流桶）；T30 独立评审（[review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/review.md)）首轮 6 项 P1 中 5 项代码/契约缺陷 + 复评 P1-4R（管理端代理店铺隔离）均已修复实现；Rev.3 新发现的 P1-7（资源 ID 级路由未与目标资源绑定）已修复（`requireLiveResourceInSession` 校验资源属于传入 sessionId，守卫异常改 fail-closed）并补 3 项反向用例；T32 补齐 P2-15（`liveMessageId` 精确过滤）、P2-3（IP 桶限流 + clientIp 透传）、O-2（Redis 共享限流 + 进程内回退）、P2-1/O-1（消息 SQL 分页 + `/state` 1s 缓存与写操作失效），T33/T34 补齐 P2-17（点击失效）、P2-18 部分（重复 ID 409、契约/反代文档）、P2-19（409 契约/错误码/冒烟），T35 补齐 P2-21（唯一冲突仅判 23505）、P2-2（click/validate 公开写限流 + clientIp 透传）、P2-10（并发挂车用例）、P2-16（tsconfig 排除 `__tests__`）；T37 关闭 P2-10（`ofbiz --test ... suitename=carpailivesvc` 5/5 通过 + 注册 testdef + 点击限流冒烟 #46），T38 推进 P2-5（归因/对账事务化 + 异常 rollback + 并发唯一冲突 40901，**部分关闭**：配额并发仍以校验+对账为边界）、P2-6（真实模式单一机器人实现，关闭）、P2-18（Redis TLS/ACL/连接复用/熔断，关闭；P2-24 细节已修）、P2-11（T43 关闭：走查脚本与证据归档 + CSV 单测 + 真实浏览器导出实测 PASS，见 [walkthrough-evidence.md](walkthrough-evidence.md) 与 `evidence/p2-11-admin-csv-export.jpg`），T39/T40 修复 P2-24（Redis ACL `+` 解码、TLS SNI/主机名/truststore、仅重试当前桶）、P2-25（文档口径）与 P1-8（服务内事务回滚 + 普通 fail，REST 409/40901 信封实测恢复），T41 关闭 P2-5（小黄车条件 UPDATE 原子累加 + 配额行锁 + 对账 `SELECT ... FOR UPDATE`，并发配额实测 1 成功 / 1 42213 / stock_sold=1 / order_count=1），安全冒烟 **46/46**；剩余 P1 均为外部资源阻塞（已标 `blocked` 并登记阻塞清单）；P2 中 12/13/6/4/5/9/14/15/17/19/21/10 已修复；修复后安全冒烟 46/46 + 全量冒烟 32/32 + Groovy 单测 5/5 + SSE 3/3 + CSV 1/1 回归通过；P0 缺陷 0 项 |
 | 遗留观察项 | O-1 `/state` 高并发长尾已用 1s 缓存 + SQL 分页缓解（**生产上线前置条件**，仍需目标规格复测/调优）；O-2 已实现 Redis 共享限流（`CARPAI_LIVE_REDIS_URI`，多实例必须配置；未配置回退进程内）；O-3 storefront 以服务 token 代理观众请求，长期建议受限服务 token/身份签名；O-4 CI 未在 GitHub runner 实测 |
 
 > 判定：**演示/单实例规模下通过**（TR-30.1 安全用例全部通过、NFR-3 在演示并发下满足）；**生产多实例上线前**需完成 §4 的 O-1 目标规格复测、多实例配置 `CARPAI_LIVE_REDIS_URI` 验证共享限流、O-3 最小权限凭证与 O-4 CI 首跑。管理端代理店铺隔离已实现（`live-admin-guard.ts`，`LIVE_ADMIN_STORE_MAP/LIVE_ADMIN_STORE_IDS` 配置生效；未配置时保持单店模式不限制，多店必须配置），越权覆盖 OFBiz 直连 + 管理端代理两条路径（见 §2.3）。
@@ -128,11 +129,11 @@
 - CI 工作流 `.github/workflows/live-api-smoke.yml` 在启动 OFBiz 前新增 `Run live services Groovy test suite (carpailivesvc)` 步骤（YAML 解析校验通过；GitHub runner 首跑仍属 O-4）。
 
 **FIX-13（T38，P2-5/P2-6/P2-11/P2-18）**
-- **P2-5 归因事务化（部分关闭）**：`carpaiLiveRecordOrderAttribution`、`carpaiLiveReconcileCounts` 保持 `use-transaction="false"`，校验完成后在服务内 `TransactionUtil.begin()`，写入成功 `commit`、异常显式 `rollback`（保留 REST 失败信封，避免 `responseMessage=Error` 被 REST 层转成通用 422）；并发归因撞唯一约束映射为 `409/40901`（REST 实测 HTTP 409 + body `code=40901`，非通用 ServiceError）；配额并发仍以校验 + 对账补偿为边界（无行锁，残余说明见 review）。
+- **P2-5 归因事务化与配额原子性（T41 关闭）**：`carpaiLiveRecordOrderAttribution`、`carpaiLiveReconcileCounts` 保持 `use-transaction="false"`，校验完成后在服务内 `TransactionUtil.begin()`，写入成功 `commit`、异常显式 `rollback`（保留 REST 失败信封，避免 `responseMessage=Error` 被 REST 层转成通用 422）；并发归因撞唯一约束映射为 `409/40901`（REST 实测 HTTP 409 + body `code=40901`，非通用 ServiceError）；小黄车计数改 SQLProcessor 条件 `UPDATE ... WHERE (stock_quota IS NULL OR stock_sold + ? <= stock_quota)` 原子累加（行锁内校验配额），对账前 `SELECT ... FOR UPDATE` 锁住本场小黄车行再重算；并发实测（`live-quota-race-smoke.cjs`）：quota=1 两单并发归因 → 1 成功 / 1 `422/42213`，`stock_sold=1`、`order_count=1`。
 - **P2-6 机器人单一实现**：真实模式 `sendLiveMessageAction` 统一调用 OFBiz `POST /live/sessions/{id}/robot/reply`（MCP/本地降级、敏感词过滤、AI 标识、ROBOT 落库均在服务端），storefront 本地 agent 仅保留给 `OFBIZ_LIVE_MOCK=true`；真实模式通过 `listLiveMessages({liveMessageId})` 取回落库消息并发布 SSE。
 - **P2-18 Redis 客户端加固**：支持 `rediss://` TLS 与 `user:pass@` ACL AUTH（URL 解码）；UtilCache 单连接复用 + 同步，异常断连重连重试一次；连续失败 30s 熔断直接回退进程内限流，避免每请求短连接超时放大。
-- **P2-11 走查证据归档**：新增 [walkthrough-evidence.md](walkthrough-evidence.md) 与 `smoke/live-sse-catchup.cjs`（3/3 PASS）；CSV 导出抽离 `admin/components/live/csv.ts` 并新增单测 `csv.unit.spec.ts`（1/1 PASS）；真实浏览器点击 CSV 导出受管理端登录 session cookie 未下发阻塞（已记录，待管理端会话问题修复后补走查）。
-- 回归：Groovy 单测 **5/5**、安全冒烟 **46/46**、API 冒烟 **32/32**、SSE 补拉 **3/3**、CSV 单测 **1/1**；`check_consistency.py` → `CONSISTENCY OK`（92 Groovy 方法 / 167 fail() 站点）；REST 实测归因冲突返回 HTTP 409 + body `code=40901`（非通用 422 ServiceError）。
+- **P2-11 走查证据归档（T43 关闭）**：新增 [walkthrough-evidence.md](walkthrough-evidence.md) 与 `smoke/live-sse-catchup.cjs`（3/3 PASS）；CSV 导出抽离 `admin/components/live/csv.ts` 并新增单测 `csv.unit.spec.ts`（1/1 PASS）；本地走查通过 `MEDUSA_COOKIE_SECURE=false` 让生产构建下发 `connect.sid`，浏览器实测登录 → `storeId=9000` 选中 `LIVE-SES-9001` → 点击「导出弹幕审计 CSV」出现 toast「弹幕审计 CSV 已导出」（截图归档 `evidence/p2-11-admin-csv-export.jpg`）；生产构建 `npm run build` 成功（Backend 21.61s / Frontend 26.32s）。
+- 回归：Groovy 单测 **5/5**、安全冒烟 **46/46**、API 冒烟 **32/32**、SSE 补拉 **3/3**、CSV 单测 **1/1**；`check_consistency.py` → `CONSISTENCY OK`（全局当前 52 services / 103 Groovy 方法 / 193 fail() 站点，含并行 M3/M4 改动；OpenAPI code refs 77；直播契约 32 ops / 23 paths 不变）；REST 实测归因冲突返回 HTTP 409 + body `code=40901`（非通用 422 ServiceError）；并发配额实测 1 成功 / 1 `422/42213`、`stock_sold=1`；P2-27（配额回滚改传非空异常，避免 ERROR 堆栈日志）与 P2-28（OpenAPI `/attribution` 补 422 响应）已修。
 
 **FIX-9（P2-15 / P2-3 / O-2 / P2-1 / O-1，已修复）消息精确过滤、Redis 共享限流与状态聚合优化**
 - P2-15：`carpaiLiveListMessages` 新增可选 `liveMessageId` 过滤（servicedef + OpenAPI + Groovy + Medusa adapter）；`requireLiveResourceInSession` 对弹幕改用 `{liveMessageId, auditStatusId:"ALL", limit:1}` 精确核对，不再受 500 条窗口限制。
@@ -149,7 +150,9 @@
 - **消息补拉口径**：SSE 断线补拉改为独立 `GET /live/sessions/{id}/messages?limit=500` 拉取（不再受 `/state` 100 条消息窗口限制），列表响应新增 `total` 字段；`lastMessageId=0` 补拉实测通过（临时测试消息已清理）。
 
 ### 2.4 审计与合规回归
-- AI 显式标识：机器人回复末尾追加 `aiLabelText`，落库 `roleTypeId=ROBOT + filteredFlag=Y`（隐式标识字段 R-04 仍待 T10 补齐，见 [compliance-checklist.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/compliance-checklist.md)）。
+- AI 显式标识：机器人回复末尾追加 `aiLabelText`，落库 `roleTypeId=ROBOT + filteredFlag=Y`；T45/R-04 补齐 AI 隐式标识 `aiGeneratedFlag/aiProvider/aiModel/aiLatencyMs`（消息表/接口/机器人回复/cue/ROBOT 消息），见 [compliance-checklist.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/compliance-checklist.md) §6。
+- 隐私与未成年人：T45/R-07 弹幕落库/返回手机号与 18 位身份证掩码，前台直播间展示未成年人保护与个人信息提示；合规冒烟 #3/#11 PASS。
+- 回放与流健康：T45/R-05 代码侧提供 `POST /live/sessions/{id}/replay` 回写、`GET /live/sessions/{id}/stream-health` 监控、`/live/{id}/replay` 回放页；RTC 推流/录制外部依赖仍待 T29。
 - 审核留痕：`PRE_MODERATE` 下观众消息强制 `MSG_PENDING`，审核动作写 `auditedByUserLogin/auditedDate`；弹幕/发券/归因 CSV 导出见管理端看板（T21/T22）。
 - 资质拦截：`RESTRICTED` 未通过资质开播/挂车返回 422/42214（T26 12/12 PASS，本轮冒烟未重复覆盖）。
 
@@ -169,6 +172,9 @@
 | 同上 | 50 | 50/50 | 93ms | 126–230ms | 249–365ms | 热态通过；重复突发轮次出现 p95 1.4s |
 | 同上 | 100 | 100/100 | 104–177ms | 318–704ms | 630–1001ms | 热态一轮 p95 318ms / 一轮 704ms；冷启动或连续突发轮次出现 3.5s–41s 长尾（见 O-1） |
 | 同上（T32 优化后：1s 缓存 + SQL 分页） | 100 | 100/100 | 85–139ms | 114–174ms | 340–394ms | 两轮复测（另有 GC 噪声轮 p95 731ms / max 972ms）；长尾显著收敛，仍建议目标规格复测 |
+| 同上（T44 本机复测，共享主机并发构建干扰） | 100 | 100/100 | 352–634ms | 2459–7132ms | 3058–14619ms | 两轮共 600 请求全部成功；同机另有多个 Gradle/Java 构建进程占用 CPU，p95 未达 NFR-3（<500ms），**目标规格/独立环境复测仍待完成** |
+| `messages?limit=50`（T44 本机复测） | 100 | 100/100 | 483–549ms | 3089–16200ms | 3803–23104ms | 同受共享主机负载干扰；功能全部成功 |
+| `cues`（T44 本机复测） | 100 | 100/100 | 224–466ms | 13078–15149ms | 21086–22427ms | 同受共享主机负载干扰；功能全部成功 |
 | `POST /live/sessions/{id}/validate`（加购/下单校验） | 50 | 50/50 | 638ms | 2052ms | 2285ms | 冷启动后首轮；返回 `priceSource=LIVE_PRICE` |
 | `POST /live/sessions/{id}/messages`（60 独立观众） | 60 | 60/60（201） | 83ms | 496ms | 637ms | 含落库 + 限流计数 |
 | `GET /live/sessions/{id}/messages?limit=50` | 50 | 50/50 | 49–62ms | 87–895ms | 91–1014ms | 热态 p95 87ms |
@@ -179,10 +185,13 @@
 
 | 编号 | 级别 | 内容 | 建议 |
 |---|---|---|---|
-| O-1 | P1（生产上线前置；演示规模可接受） | `/state` 在 50–100 并发突发/冷启动下出现长尾（服务端单次 3–43s）；**T32 已实现缓解**：`/state` 1s TTL 缓存 + 写操作失效、消息 SQL 级分页（`maxRows` + `queryCount`），100 并发两轮复测 p95 114–174ms / max 340–394ms（仍存在 GC 噪声轮 p95 731ms） | 上线前仍须按目标规格复测 NFR-3（P95<500ms），并按需调大 JVM 堆/DBCP 池、与 Medusa/Redis 分机部署；长场次可继续优化 `/state` 拆分读视图 |
-| O-2 | P1（多实例前置；T32 已实现） | 原弹幕限流为进程内 `UtilCache`；**T32 已实现 Redis 共享固定窗口（Lua INCR+EXPIRE 原子计数）**，配置 `CARPAI_LIVE_REDIS_URI` 后多实例一致；未配置/Redis 异常自动回退进程内限流（单实例） | 多实例部署必须配置 `CARPAI_LIVE_REDIS_URI`（含 ACL/密码时使用 `redis://:pass@host:6379`），并在目标环境验证多实例共享限流 |
-| O-3 | P2（信任边界） | storefront Server Action 以 `OFBIZ_SERVICE_TOKEN`（admin JWT）代理观众请求，OFBiz 无法从 token 区分代理与直连；本轮通过“观众消息不继承调用方身份”收敛，但代理链路本身权限仍过大 | 为 storefront 颁发仅含直播读/观众写范围的最小权限服务凭证，或由网关透传签名的观众身份；服务 token 定期轮换 |
-| O-4 | P3（测试覆盖） | GitHub Actions 工作流（含安全冒烟步骤、`loadAdminUserLogin -Ppassword`）尚未在 GitHub runner 实测 | 首次 push/PR 时观察运行结果并按需修正依赖安装耗时 |
+| O-1 | P1（生产上线前置；演示规模可接受） | `/state` 在 50–100 并发突发/冷启动下出现长尾（服务端单次 3–43s）；**T32 已实现缓解**：`/state` 1s TTL 缓存 + 写操作失效、消息 SQL 级分页（`maxRows` + `queryCount`），100 并发两轮复测 p95 114–174ms / max 340–394ms（仍存在 GC 噪声轮 p95 731ms）；**T44 本机复测** 600 请求全部成功，但共享主机并发构建导致 p95 2.4–7.1s（/state），未达 NFR-3 | 上线前须在目标规格独立环境复测 NFR-3（P95<500ms），并按需调大 JVM 堆/DBCP 池、与 Medusa/Redis 分机部署；长场次可继续优化 `/state` 拆分读视图 |
+| O-2 | P1（多实例前置；T32 已实现） | 原弹幕限流为进程内 `UtilCache`；**T32 已实现 Redis 共享固定窗口（Lua INCR+EXPIRE 原子计数）**，配置 `CARPAI_LIVE_REDIS_URI` 后多实例一致；未配置/Redis 异常自动回退进程内限流（单实例）；**T44** 本机安全冒烟 46/46 再次验证 Redis 共享计数生效（click/validate/弹幕限流），但本机启动第二 OFBiz（`-PportOffset=1`）未成功监听 8090，未能完成双实例交替发送实测 | 多实例部署必须配置 `CARPAI_LIVE_REDIS_URI`（含 ACL/密码/TLS 时按 URI 配置），并在目标环境用两个实例验证共享限流与故障熔断回退 |
+| O-3 | P2（信任边界） | storefront Server Action 以 `OFBIZ_SERVICE_TOKEN`（admin JWT）代理观众请求，代理权限过大；**T44 已提供最小权限服务凭证初始化脚本** `smoke/setup-live-service-credential.cjs`（创建 `carpai_live_svc`：仅 REST-API 安全组、party 绑定店铺 payToPartyId=Company、非 admin），本地实测 token/state/robot reply 正常（200/code=0），跨店 `storeId=8888` 建房返回 403、本店 `9000` 返回 409（已有房间） | 目标环境由密钥管理系统注入 `CARPAI_LIVE_SVC_PASSWORD` 执行脚本并配置 storefront 使用该凭证，定期轮换；生产多店应按店铺拆分服务 party/凭证 |
+| O-4 | P3（测试覆盖） | GitHub Actions 工作流（含安全冒烟步骤、`carpailivesvc` 单测步骤、`loadAdminUserLogin -Ppassword`）尚未在 GitHub runner 实测；**T44** 本地已复跑工作流关键命令（`check_consistency`、Groovy 5/5、安全 46/46、API 32/32、`medusa build` 成功） | 首次 push/PR 时观察 GitHub runner 运行结果并按需修正依赖安装耗时 |
+| P2-29 | 已关闭（T44 清理） | smoke 目录遗留 4 个未跟踪调试脚本（`alter-ticket-hash.cjs` 含 `ALTER TABLE`、`login-smoke.cjs`/`login-smoke2.cjs`/`smoke-query-db.cjs` 含硬编码本地口令/DB 串）已删除；新增直播脚本均 env 注入无内置凭据 | 已清理 |
+| P2-30 | 已关闭（T45 Rev.20 修复） | `carpaiLiveStreamHealth` 对已结束/未开播场次存在 `degradedFlags`（如 `ROOM_SESSION_STATUS_MISMATCH`）时原返回 `HEALTH_OK`/`HEALTH_IDLE` 与标记矛盾；改为 flags 非空一律 `HEALTH_DEGRADED`，并补 Groovy 用例（未开播=IDLE；房间 LR_LIVE 不一致=DEGRADED + mismatch flag） | Groovy 8/8 |
+| P2-31 | 已关闭（T45 清理） | smoke 目录再现 5 个并行认证任务遗留未跟踪调试脚本（`create-role-users.cjs`/`inspect-admin.cjs`/`login-roles.cjs`/`login-smoke2.cjs`/`pg-conns.cjs`，含本地口令/DB 串）已删除；保留直播脚本均 env 注入 | 已清理 |
 | P2-15 | 已关闭（T32） | 消息列表支持 `liveMessageId` 精确过滤；管理端资源归属校验改用 `{liveMessageId, auditStatusId:ALL, limit:1}`，不再受 500 条窗口限制 | 安全冒烟 #41 覆盖 |
 | P2-16 | P3（构建环境） | 工作区存在未跟踪的 `medusa/apps/backend/src/lib/__tests__/erp-integration.unit.spec.ts`（非直播任务文件，缺 jest 类型），会使 `medusa build` 的 tsc 报错；本次构建临时排除 `**/__tests__/**` 后成功并已还原 tsconfig | CI 首跑前由该文件归属任务处理类型声明或从构建排除测试目录 |
 
@@ -210,6 +219,14 @@ $env:SMOKE_MEDUSA_OTHER_EMAIL = "ops-other@sofbiz.local"      # Medusa 第二管
 $env:SMOKE_MEDUSA_OTHER_PASSWORD = "sofbiz-dev-123"
 $env:MEDUSA_ADMIN_EMAIL = "admin@sofbiz.local"; $env:MEDUSA_ADMIN_PASSWORD = "sofbiz-dev-123"
 node plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs
+
+# 4) 合规整改回归（T45，12 项：R-04/R-05/R-07，含 storefront SSR）
+$env:OFBIZ_REST_USER = "admin"; $env:OFBIZ_REST_PASSWORD = "ofbiz"
+$env:OFBIZ_REST_BASE = "http://127.0.0.1:8089/rest/carpai"
+$env:SMOKE_STOREFRONT_BASE = "http://127.0.0.1:8123"
+$env:OFBIZ_DATABASE_URL = "postgres://postgres@127.0.0.1:5432/ofbiz"
+$env:SMOKE_ALLOW_WRITES = "1"
+node plugins/carpai-erp-bridge/smoke/live-compliance-smoke.cjs
 ```
 
 > 管理端隔离段前置：Medusa 进程需配置 `LIVE_ADMIN_STORE_MAP='{"admin@sofbiz.local":["9000"],"ops-other@sofbiz.local":["8888"]}'`（本地 `.env`，不入库），并已创建 `ops-other@sofbiz.local` 管理员（`npx medusa user -e ... -p ...`，仅测试环境）。

@@ -35,13 +35,14 @@
 
 1. 契约一致性：`python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py` → `CONSISTENCY OK`。
 2. 构建：Medusa backend `npm.cmd run build`；storefront `npm.cmd run build`；`tsc --noEmit` 0 错。
-3. 冒烟（一次性环境）：[live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs) 32/32、[live-sse-catchup.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-sse-catchup.cjs) 3/3、Groovy 服务单测 `gradlew "ofbiz --test component=carpai-erp-bridge --test suitename=carpailivesvc"` 5/5、CSV 单测 `csv.unit.spec.ts` 1/1、[live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) 46/46（仅 OFBiz 环境 31 项；设置 `SMOKE_STOREFRONT_BASE` 含 SSR/RSC 载荷 1 项，设置 `SMOKE_MEDUSA_BASE` + 双管理员 + `LIVE_ADMIN_STORE_MAP` 含管理端隔离/资源归属/公开写限流 14 项）；CI 工作流 [live-api-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/live-api-smoke.yml)。
-4. 环境变量齐全且无默认弱口令；`OFBIZ_SERVICE_TOKEN` 与 `CARPAI_API_KEY/SECRET` 已轮换为生产值。
-5. Redis 可达、反向代理已关闭 SSE 缓冲；`/live` 页面 `data-live-realtime="sse"` 与 `data-live-online` 正常。
-6. **管理端店铺隔离确认**：`/admin/live/*` 代理已内置店铺隔离守卫——**单店部署可不配置**（默认不限制，等同「单店单管理员」前提）；**多店/多管理员部署必须配置 `LIVE_ADMIN_STORE_MAP`（推荐）或 `LIVE_ADMIN_STORE_IDS`**，并用非授权管理员账号验证 `/admin/live/*` 返回 403/40301、资源 ID 级写接口（cue/product/message）带 `?sessionId=`（缺参 400/40001）。参考 [admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md) §5 与 [live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) 管理端隔离段。
-7. **性能与多实例前置**：NFR-3（`/state` P95<500ms）已在演示并发（≤20）验证；T32 已加 `/state` 1s TTL 缓存 + 消息 SQL 分页（100 并发 p95 114–174ms），生产上线前仍须在目标部署规格复测（见 [security-load-report.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/security-load-report.md) O-1）；多实例部署**必须**在 OFBiz 启动环境设置 `CARPAI_LIVE_REDIS_URI=redis://127.0.0.1:6379`（`carpai-bridge.properties` 的 `carpai.live.ratelimit.redis-uri=__ENV__CARPAI_LIVE_REDIS_URI`）以启用 Redis 共享限流（O-2）；未配置时自动回退进程内限流（仅单实例可用）。公开写接口限流：弹幕 actor 5/10s、session 100/10s、IP 20/10s；点击 IP+商品 30/10s；加购/校验 IP 60/10s（无 IP 时按场次）；均由可信反代覆写 XFF/X-Real-IP 后传入。
-8. 合规项：直播间 `categoryRiskLevel`、`qualificationStatusId/qualificationRef` 已审核；`moderationMode` 按类目选择（高风险类目建议 `PRE_MODERATE`）；机器人 `aiLabelText` 非空。
-9. 备份策略已生效（见 §9）。
+3. 管理端本地 HTTP 走查（可选）：生产构建 + 环境变量 `MEDUSA_COOKIE_SECURE=false` 启动 Medusa，浏览器访问 `http://localhost:9000/app/live/analytics`；**生产环境禁止设置该变量**（默认 Secure cookie）；不要用 `NODE_ENV=development` 走查管理端（dev 入口不含自定义 `/live` 路由）。
+4. 冒烟（一次性环境）：[live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs) 32/32、[live-compliance-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-compliance-smoke.cjs) 12/12（R-04/R-05/R-07）、[live-sse-catchup.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-sse-catchup.cjs) 3/3、[live-quota-race-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-quota-race-smoke.cjs) 1/1、Groovy 服务单测 `gradlew "ofbiz --test component=carpai-erp-bridge --test suitename=carpailivesvc"` 8/8、CSV 单测 `csv.unit.spec.ts` 1/1、[live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) 46/46（仅 OFBiz 环境 31 项；设置 `SMOKE_STOREFRONT_BASE` 含 SSR/RSC 载荷 1 项，设置 `SMOKE_MEDUSA_BASE` + 双管理员 + `LIVE_ADMIN_STORE_MAP` 含管理端隔离/资源归属/公开写限流 14 项）；CI 工作流 [live-api-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/live-api-smoke.yml)。
+5. 环境变量齐全且无默认弱口令；`OFBIZ_SERVICE_TOKEN` 与 `CARPAI_API_KEY/SECRET` 已轮换为生产值。
+6. Redis 可达、反向代理已关闭 SSE 缓冲；`/live` 页面 `data-live-realtime="sse"` 与 `data-live-online` 正常。
+7. **管理端店铺隔离确认**：`/admin/live/*` 代理已内置店铺隔离守卫——**单店部署可不配置**（默认不限制，等同「单店单管理员」前提）；**多店/多管理员部署必须配置 `LIVE_ADMIN_STORE_MAP`（推荐）或 `LIVE_ADMIN_STORE_IDS`**，并用非授权管理员账号验证 `/admin/live/*` 返回 403/40301、资源 ID 级写接口（cue/product/message）带 `?sessionId=`（缺参 400/40001）。参考 [admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md) §5 与 [live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) 管理端隔离段。
+8. **性能与多实例前置**：NFR-3（`/state` P95<500ms）已在演示并发（≤20）验证；T32 已加 `/state` 1s TTL 缓存 + 消息 SQL 分页（100 并发 p95 114–174ms），生产上线前仍须在目标部署规格复测（见 [security-load-report.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/security-load-report.md) O-1）；多实例部署**必须**在 OFBiz 启动环境设置 `CARPAI_LIVE_REDIS_URI=redis://127.0.0.1:6379`（`carpai-bridge.properties` 的 `carpai.live.ratelimit.redis-uri=__ENV__CARPAI_LIVE_REDIS_URI`）以启用 Redis 共享限流（O-2）；未配置时自动回退进程内限流（仅单实例可用）。公开写接口限流：弹幕 actor 5/10s、session 100/10s、IP 20/10s；点击 IP+商品 30/10s；加购/校验 IP 60/10s（无 IP 时按场次）；均由可信反代覆写 XFF/X-Real-IP 后传入。
+9. 合规项：直播间 `categoryRiskLevel`、`qualificationStatusId/qualificationRef` 已审核；`moderationMode` 按类目选择（高风险类目建议 `PRE_MODERATE`）；机器人 `aiLabelText` 非空。
+10. 备份策略已生效（见 §9）。
 
 ---
 
@@ -104,9 +105,19 @@ POST /rest/carpai/live/robot-configs
 
 1. 类目风险：`categoryRiskLevel=RESTRICTED` 的直播间，必须 `qualificationStatusId=QUAL_APPROVED` 且填写 `qualificationRef`，否则开播（`/start`）与挂车（`/products`）返回 `422/42214`。
 2. 内容审核：配置 `moderationWords` 极限词表；高风险类目将 `moderationMode` 设为 `PRE_MODERATE`，观众弹幕先入 `MSG_PENDING`，由管理端「弹幕审核」页签或 `POST /rest/carpai/live/messages/{id}/moderate`（`action=APPROVE|BLOCK`）处置，审核动作写入 `auditedByUserLogin/auditedDate`。
-3. AI 标识：机器人回复文本末尾必须含 `aiLabelText`；前台气泡标注「AI 生成」。隐式标识字段（R-04）待 T10 补齐，上线前以显式标识 + 日志留痕为准。
-4. 留存与导出：弹幕审计、发券记录、订单归因可在管理端 `/app/live/analytics` 导出 CSV；留存策略见 §8。
-5. 待办合规项（不阻塞演示上线，生产前确认）：R-04 AI 隐式标识字段、R-07 个人信息脱敏与未成年人提示、R-05 回放留存（依赖 T29 RTC）。
+3. AI 标识：机器人回复文本末尾必须含 `aiLabelText`；前台气泡标注「AI 生成」；隐式标识字段 `aiGeneratedFlag/aiProvider/aiModel/aiLatencyMs` 随机器人回复/cue/ROBOT 消息落库（T45/R-04）。
+4. 留存与导出：弹幕审计、发券记录、订单归因可在管理端 `/app/live/analytics` 导出 CSV；留存策略见 §8；弹幕落库/返回对手机号与 18 位身份证掩码，直播间展示未成年人保护与个人信息提示（T45/R-07）。
+5. 回放与流健康（T45/R-05 代码侧）：已结束场次由录制服务调用 `POST /rest/carpai/live/sessions/{liveSessionId}/replay` 回写 `recordingUrl/replayContentId/recordingHash`（仅已结束场次，URL 仅 `http(s)://` 或站内路径，哈希 64 位 SHA-256），前台 `/live/{sessionId}/replay` 提供回放页；运维用 `GET /rest/carpai/live/sessions/{liveSessionId}/stream-health` 检查状态一致性、最近互动、回放完整性与 `degradedFlags`（flags 非空一律 `HEALTH_DEGRADED`）。**存量库升级需先执行以下列迁移（新库由 entity XML 自动建列）：**
+   ```sql
+   ALTER TABLE carpai_live_session ADD COLUMN IF NOT EXISTS recording_status_id varchar(20);
+   ALTER TABLE carpai_live_session ADD COLUMN IF NOT EXISTS recording_hash varchar(255);
+   ALTER TABLE carpai_live_session ADD COLUMN IF NOT EXISTS recording_updated_date timestamp without time zone;
+   ALTER TABLE carpai_live_message ADD COLUMN IF NOT EXISTS ai_generated_flag varchar(1) DEFAULT 'N';
+   ALTER TABLE carpai_live_message ADD COLUMN IF NOT EXISTS ai_provider varchar(255);
+   ALTER TABLE carpai_live_message ADD COLUMN IF NOT EXISTS ai_model varchar(255);
+   ALTER TABLE carpai_live_message ADD COLUMN IF NOT EXISTS ai_latency_ms numeric;
+   ```
+   **RTC 推流/云端录制与对象存储 3 年生命周期仍待 T29 外部资源接入后按 external-dependencies-handoff 回填，不得表述为 RTC 录制已上线。**
 
 ---
 

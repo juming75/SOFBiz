@@ -160,4 +160,111 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         assert reconciled.data.items.any { it.productId == 'CTN-001' && (it.after.orderCount as Long) >= 1L }
     }
 
+    @Test
+    void robotReplyWritesAiImplicitMetadata() {
+        GenericValue userLogin = getUserLogin('admin')
+        Map reply = getDispatcher().runSync('carpaiLiveRobotReply', [
+                userLogin: userLogin,
+                liveSessionId: 'LIVE-SES-9001',
+                content: 'CTN-001 多少钱',
+                provider: 'local'])
+        assert reply.code == 0: ServiceUtil.getErrorMessage(reply)
+        String messageId = reply.data.replyMessageId
+        GenericValue message = from('CarpaiLiveMessage').where([liveMessageId: messageId]).queryOne()
+        assert message != null: '机器人回复应落库'
+        assert message.getString('aiGeneratedFlag') == 'Y': "AI 隐式标识应为 Y，实际 ${message.getString('aiGeneratedFlag')}"
+        assert message.getString('aiProvider') == 'local': "aiProvider 应为 local，实际 ${message.getString('aiProvider')}"
+        assert message.getString('aiModel') != null: 'aiModel 应记录机器人配置模型标识或本地兜底模型'
+        assert message.getLong('aiLatencyMs') != null && message.getLong('aiLatencyMs') >= 0L
+
+        Map listed = getDispatcher().runSync('carpaiLiveListMessages', [
+                userLogin: userLogin, liveSessionId: 'LIVE-SES-9001', liveMessageId: messageId, auditStatusId: 'ALL', limit: 1])
+        assert listed.code == 0: ServiceUtil.getErrorMessage(listed)
+        assert listed.data.items.size() == 1
+        Map item = listed.data.items[0]
+        assert item.aiGeneratedFlag == 'Y'
+        assert item.aiProvider == 'local'
+        assert item.aiModel == message.getString('aiModel')
+        assert item.aiLatencyMs != null
+    }
+
+    @Test
+    void messageContentMasksPersonalInfo() {
+        GenericValue userLogin = getUserLogin('admin')
+        String raw = '请联系 13812345678，身份证 110101199001011234'
+        Map posted = getDispatcher().runSync('carpaiLivePostMessage', [
+                userLogin: userLogin,
+                liveSessionId: 'LIVE-SES-9001',
+                roleTypeId: 'VIEWER',
+                guestToken: 'ut_mask_guest_' + System.nanoTime(),
+                content: raw])
+        assert posted.code == 0: ServiceUtil.getErrorMessage(posted)
+        String masked = posted.data.content
+        assert masked.contains('138****5678'): "手机号应掩码，实际 ${masked}"
+        assert masked.contains('1101**********1234'): "身份证应掩码，实际 ${masked}"
+        assert !masked.contains('13812345678')
+        assert !masked.contains('110101199001011234')
+        GenericValue stored = from('CarpaiLiveMessage').where([liveMessageId: posted.data.liveMessageId]).queryOne()
+        assert stored.getString('content') == masked: '落库内容应为掩码后的文本'
+    }
+
+    @Test
+    void attachReplayAndStreamHealth() {
+        GenericValue userLogin = getUserLogin('admin')
+        Map created = getDispatcher().runSync('carpaiLiveCreateSession', [
+                userLogin: userLogin, liveRoomId: 'LIVE-ROOM-9000'])
+        assert created.code == 0: ServiceUtil.getErrorMessage(created)
+        String sessionId = created.data.liveSessionId
+
+        Map notEnded = getDispatcher().runSync('carpaiLiveAttachReplay', [
+                userLogin: userLogin, liveSessionId: sessionId, recordingUrl: 'https://cdn.example.com/replay/test.mp4'])
+        assert notEnded.code == 40002: "未结束场次回写应拒绝 40002，实际 ${notEnded}"
+
+        Map ended = getDispatcher().runSync('carpaiLiveEndSession', [
+                userLogin: userLogin, liveSessionId: sessionId])
+        assert ended.code == 0: ServiceUtil.getErrorMessage(ended)
+
+        String hash = 'a' * 64
+        Map replay = getDispatcher().runSync('carpaiLiveAttachReplay', [
+                userLogin: userLogin,
+                liveSessionId: sessionId,
+                recordingUrl: 'https://cdn.example.com/replay/test.mp4',
+                replayContentId: 'CONTENT-UT-REPLAY',
+                recordingHash: hash])
+        assert replay.code == 0: ServiceUtil.getErrorMessage(replay)
+        assert replay.data.recordingUrl == 'https://cdn.example.com/replay/test.mp4'
+        assert replay.data.replayContentId == 'CONTENT-UT-REPLAY'
+        assert replay.data.recordingStatusId == 'REC_READY'
+        assert replay.data.recordingHash == hash
+        assert replay.data.recordingUpdatedDate != null
+
+        Map health = getDispatcher().runSync('carpaiLiveStreamHealth', [
+                userLogin: userLogin, liveSessionId: sessionId])
+        assert health.code == 0: ServiceUtil.getErrorMessage(health)
+        assert health.data.healthStatusId == 'HEALTH_OK': "实际 ${health.data}"
+        assert health.data.recordingStatusId == 'REC_READY'
+        assert health.data.recordingUrlPresent == true
+        assert health.data.replayContentIdPresent == true
+        assert health.data.recordingHashPresent == true
+        assert health.data.degradedFlags == []
+
+        // 未开播场次默认 HEALTH_IDLE；若房间状态不一致（LR_LIVE）则必须 DEGRADED 并带降级标记
+        Map scheduled = getDispatcher().runSync('carpaiLiveCreateSession', [
+                userLogin: userLogin, liveRoomId: 'LIVE-ROOM-9000'])
+        assert scheduled.code == 0: ServiceUtil.getErrorMessage(scheduled)
+        String scheduledId = scheduled.data.liveSessionId
+        Map idleHealth = getDispatcher().runSync('carpaiLiveStreamHealth', [
+                userLogin: userLogin, liveSessionId: scheduledId])
+        assert idleHealth.code == 0: ServiceUtil.getErrorMessage(idleHealth)
+        assert idleHealth.data.healthStatusId == 'HEALTH_IDLE': "实际 ${idleHealth.data}"
+        GenericValue room = from('CarpaiLiveRoom').where([liveRoomId: 'LIVE-ROOM-9000']).queryOne()
+        room.setString('statusId', 'LR_LIVE')
+        room.store()
+        Map mismatchHealth = getDispatcher().runSync('carpaiLiveStreamHealth', [
+                userLogin: userLogin, liveSessionId: scheduledId])
+        assert mismatchHealth.code == 0: ServiceUtil.getErrorMessage(mismatchHealth)
+        assert mismatchHealth.data.degradedFlags.contains('ROOM_SESSION_STATUS_MISMATCH')
+        assert mismatchHealth.data.healthStatusId == 'HEALTH_DEGRADED': "实际 ${mismatchHealth.data}"
+    }
+
 }

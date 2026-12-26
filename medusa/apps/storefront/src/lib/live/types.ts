@@ -54,6 +54,10 @@ export interface LiveSession {
   totalViewCount?: number | null
   likeCount?: number | null
   recordingUrl?: string | null
+  replayContentId?: string | null
+  recordingStatusId?: string | null
+  recordingHash?: string | null
+  recordingUpdatedDate?: string | null
 }
 
 export interface LiveCue {
@@ -101,6 +105,11 @@ export interface LiveMessage {
   productId?: string | null
   auditStatusId?: LiveAuditStatus | string
   filteredFlag?: string | null
+  /** R-04 AI 隐式标识字段 */
+  aiGeneratedFlag?: string | null
+  aiProvider?: string | null
+  aiModel?: string | null
+  aiLatencyMs?: number | null
   createdDate?: string | null
   /** 前端乐观消息标记 */
   clientTempId?: string

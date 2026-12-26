@@ -26,9 +26,15 @@
   - 运行：`cd medusa/apps/backend && TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules npx jest src/admin/components/live/__tests__/csv.unit.spec.ts`（Windows PowerShell 需先 `$env:TEST_TYPE="unit"`、`$env:NODE_OPTIONS="--experimental-vm-modules"`）
   - 导出数据源 `GET /admin/live/sessions/{id}/messages?auditStatusId=ALL&limit=500` 已由安全冒烟 #41（`liveMessageId` 精确过滤）与 API 冒烟覆盖；`exportMessages/exportCoupons/exportAttributions` 均调用同一 `downloadCsv`
 
-## 3. 管理端 UI 走查记录与已知阻塞
+## 3. 管理端 UI 走查记录（CSV 导出实测 PASS）
 
-- 尝试通过浏览器在 `http://localhost:9000/app` 登录 `admin@sofbiz.local` 并点击「导出弹幕审计 CSV」：
-  - `POST /auth/user/emailpass` 200、`POST /auth/session` 200，但响应未下发 session cookie（`connect.sid`），随后 `GET /admin/modules`、`GET /admin/users/me` 均 401，页面停留 `/app/login`。
-  - 该现象属管理端登录会话配置问题（与直播 CSV 导出代码无关）；已用 Bearer token 直连 `/admin/users/me` 200、`/admin/live/*` 正常验证接口层，并用 `csv.unit.spec.ts` 验证 CSV 生成逻辑。
-- 因此 P2-11 的「走查脚本入库 + SSE 实测 + CSV 生成逻辑单测」已闭环；「真实浏览器点击下载文件」待管理端会话 cookie 问题修复后补走查（不阻断直播演示与单实例上线）。
+- **根因与本地走查方式**：生产模式（`NODE_ENV=production`）下 Medusa session cookie 为 `Secure` + `proxy: true`，经本地 HTTP 访问时浏览器拿不到 `connect.sid`（`POST /auth/session` 200 但无 `Set-Cookie`），页面停留 `/app/login`。本地 HTTP 走查通过环境变量 `MEDUSA_COOKIE_SECURE=false` 覆盖为 `cookieOptions.secure=false`（仅本地联调/走查使用，生产环境禁止设置），其余配置不变。
+- **注意**：不要用 `NODE_ENV=development` 走查管理端——dev 模式 admin 入口仅加载内置插件，不含 `src/admin/routes/live/*` 自定义路由（会 404）；应使用生产构建 `.medusa/server` + `MEDUSA_COOKIE_SECURE=false`。
+- **实测步骤与结果（2026-12-26）**：
+  1. `npm run build`（medusa/apps/backend）成功：Backend 21.61s / Frontend 26.32s（M3/M4 模型阻塞已解除）；
+  2. 以 `MEDUSA_COOKIE_SECURE=false` 启动生产构建，`POST /auth/session` 返回 `Set-Cookie: connect.sid=...; Path=/; HttpOnly; SameSite=Lax`；
+  3. 浏览器访问 `http://localhost:9000/app/live/analytics`，以 `admin@sofbiz.local` 登录成功（左下角显示账号）；
+  4. 查询 `storeId=9000` 选中场次 `LIVE-SES-9001`（直播中），点击「导出弹幕审计 CSV」；
+  5. 页面底部出现 toast「弹幕审计 CSV 已导出」（快照确认），流程 **PASS**。
+- **截图证据**：[p2-11-admin-csv-export.jpg](evidence/p2-11-admin-csv-export.jpg)（归档自走查截图 `export_success.jpg`）。
+- 因此 P2-11 关闭：走查脚本/证据入库、SSE 3/3 实测、CSV 生成逻辑单测 1/1、真实浏览器点击导出实测 PASS。
