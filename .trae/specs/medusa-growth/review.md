@@ -33,7 +33,15 @@
 
 ## 三、残余风险与未闭环项
 
-1. 直播切片/回放页依赖 storefront 运行时的有效 `OFBIZ_SERVICE_TOKEN`（约 30 分钟）；令牌过期时页面降级为 200“回放不可用”且不输出 VideoObject。生产需服务凭证自动续期或改用服务账号换票。
-2. 限流为进程内滑动窗口，仅单实例有效；多实例需迁移 Redis。
+1. ~~直播切片/回放页依赖 storefront 运行时的有效 `OFBIZ_SERVICE_TOKEN`（约 30 分钟）~~ **已闭环（2026-12-26）**：storefront 改为 `OFBIZ_SERVICE_USER/PASSWORD` Basic 自动换 JWT，按 `expires_in` 提前 60s 刷新，遇 401 自动重取重试一次（[ofbiz-token.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/live/ofbiz-token.ts)、[client.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/lib/live/client.ts)）；静态 `OFBIZ_SERVICE_TOKEN` 仍兼容。
+2. ~~限流为进程内滑动窗口，仅单实例有效；多实例需迁移 Redis~~ **已闭环（2026-12-26）**：growth RFQ/events/assistant 限流迁移到 Redis ZSET 滑动窗口（Lua 原子脚本，key 为 `growth:rl:<scope>:<sha256 前 24 位>`，不落原始 IP/visitor），Redis 未配置或故障时降级进程内滑动窗口（[rate-limit.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/growth/rate-limit.ts)）。
 3. M3/M4 回归已完成（见上）；后续若改动拆单/售后逻辑仍需重跑这两支冒烟。
 4. RFQ 状态/备注原子性（R-3）与切片 sitemap 全量分页（R-5）为后续项，未在本期扩大范围。
+5. `storefront /sitemap.xml` 在本地并发 20 压测下 P95 约 2s（见安全压测报告观察项）；生产建议在 CDN/反代层缓存或按数据量做增量缓存。
+
+## 四、上线前门禁复测（2026-12-26 干净库全链路）
+
+- 干净库重建：DROP/CREATE `ofbiz` 与 `medusa_cn`，按 runbook 顺序加载 OFBiz `seed,seed-initial,ext` + `loadAdminUserLogin` + 授予 `REST-API`/`CARPAI_FACTORY`/`CARPAI_PRC_APPROVER` + `SmokeRaceStore`；Medusa `db:migrate` → 两管理员 → `build` → `seed-regions-cny` / `seed-fulfillment` / `seed-demo-products` / `seed-m3-stores` / `seed-growth-content`。
+- 干净库首跑暴露并修复两处种子缺陷：① OFBiz ext 种子在 admin 用户创建前插入 `UserLoginSecurityGroup`，空库 `--load-data` 报外键 `user_secgrp_user` 失败（已从 `CarpaiErpSeedData.xml` 移除并改为 workflow/runbook 显式授予）；② `seed-fulfillment.ts` 新建的中国/国际运费选项缺少 `enabled_in_store=true`/`is_return=false` 规则，且 Europe 服务区国家未随 `seed-regions-cny` 的欧元区更新，导致结账 `/store/shipping-options` 返回空（已补齐规则并幂等同步服务区国家，重复执行可跳过）。
+- 干净库全链路结果：`growth-smoke.cjs` **48/48 PASS**；`platform-m3-multi-store-smoke.cjs` **18/18 PASS**（含一次等待 60s 后的第二单，用于结算窗口）；`platform-m3-settlement-smoke.cjs` **26/26 PASS**（`SMOKE_CLEANUP=1`，`cleaned=true`）；`platform-m4-smoke.cjs` **33 PASS / 0 FAIL / 1 BLOCKED**（未知订单行 fail-closed 设计性阻断差异注入）；`live-api-smoke.cjs` **32/32 PASS**；`growth-security-load.cjs` **63/63 PASS**（越权/限流/PII/Redis key/压测/清理）。
+- 证据：[growth-security-load.json](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/medusa-growth/evidence/2026-12-26-growth-security-load.json)、[安全与压测报告](file:///d:/studying/Carpfamily/SOFBiz/docs/audit/2026-12-26-growth-security-load.md)。

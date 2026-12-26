@@ -1,0 +1,108 @@
+# 生产环境变量 / 密钥清单（上线门禁）
+
+> 适用版本：main 分支（2026-12-26 起，含 growth 增长模块、自研数字人/RTC、统一登录 Phase 1、M3/M4 集成结算）。
+> 口径：**真实密钥只存在于部署平台的 Secret/环境变量或运维侧 `.env`（已被 `.gitignore` 忽略）**；
+> 仓库内仅保留 `.env.template` 与 `__ENV__` 占位符。`python scripts/ci/secret_scan.py` 必须在每次发布前通过。
+> 状态列：`必填` = 缺失会阻断/降级上线；`推荐` = 影响安全/体验；`可选` = 有默认值或功能开关。
+
+## 1. OFBiz（ERP / carpai-erp-bridge）
+
+| 变量 / 配置项 | 状态 | 示例（占位） | 密钥 | 说明 |
+|---|---|---|---|---|
+| `DB_USER` / `DB_PASSWORD`（`entityengine.xml` 引用） | 必填 | `ofbiz` / `<strong-password>` | 是 | PostgreSQL 主库/OLAP/租户库连接；连接池 30/10/5 合计 45 < `max_connections` |
+| `security.token.key`（`framework/security/config/security.properties`） | 必填 | 96 位随机 hex | 是 | OFBiz REST JWT 签名密钥；首次启动自动生成，生产由密钥管理平台注入并纳入轮换 |
+| `login.secret_key_string`（同上） | 必填 | 随机 64 位 | 是 | 会话加密密钥；不得与测试环境共用 |
+| `CARPAI_API_KEY` / `CARPAI_API_SECRET` | 必填 | 32+ 位随机串 | 是 | `/rest/carpai/auth/token` 园区换票凭证；`carpai-bridge.properties` 用 `__ENV__` 引用 |
+| `CARPAI_PARK_BASE_URL` | 推荐 | `https://park.example.com` | 否 | 园区平台 base URL |
+| `CARPAI_PARK_WEBHOOK_SECRET` | 必填（启用园区 webhook） | 随机 32+ 位 | 是 | SOFBiz → 园区 HMAC-SHA256 共享密钥 |
+| `CARPAI_PARK_SSO_SECRET` | 必填（启用园区 SSO） | 随机 32+ 位 | 是 | 园区 HS256 JWT 验签密钥；未配置时 SSO 端点 fail-closed |
+| `OFBIZ_WEBHOOK_SECRET` | 必填（启用 M4 状态回写） | 随机 32+ 位 | 是 | 与 Medusa backend 同名变量一致；OFBiz 调 Medusa `/hooks/ofbiz/*` 的签名密钥 |
+| `CARPAI_LIVE_REDIS_URI` | 必填（多实例） | `redis://:pass@redis:6379/0` | 是 | 直播弹幕限流共享存储（O-2）；未配置时回落进程内限流，仅单实例有效 |
+| `carpai.debug.log-api-key` | 必填=false | `false` | 否 | 生产必须为 `false`（禁止日志打印 key 片段） |
+| `admin` 管理员口令 / `REST-API` 安全组 | 必填 | 由运维堡垒机初始化 | 是 | 首次部署通过 `loadAdminUserLogin -Ppassword=...` 设置；禁止沿用 `ofbiz` 默认口令 |
+| `OFBIZ_REST_USER` / `OFBIZ_REST_PASSWORD` | 必填 | 服务账号（最小权限） | 是 | 供 Medusa `ofbiz-adapter` 与 storefront 令牌自动续期换取短期 JWT；建议独立服务账号而非 admin |
+
+> 配置修改后必须同步到 `build/resources/main`（或重新构建）并重启 OFBiz；Groovy 服务不会热加载 `carpai-bridge.properties`。
+
+## 2. Medusa backend（`medusa/apps/backend/.env`）
+
+| 变量 | 状态 | 示例（占位） | 密钥 | 说明 |
+|---|---|---|---|---|
+| `DATABASE_URL` | 必填 | `postgres://user:pass@pg:5432/medusa_cn` | 是 | Medusa 业务库 |
+| `REDIS_URL` | 必填 | `redis://:pass@redis:6379/0` | 是 | Medusa 缓存/事件总线 + **growth 写接口限流滑动窗口**（`growth:rl:*`）；缺失时限流降级为进程内单实例 |
+| `JWT_SECRET` / `COOKIE_SECRET` | 必填 | 随机 32+ 位 | 是 | Medusa 会话签名；CI 使用运行期派生临时值 |
+| `STORE_CORS` / `ADMIN_CORS` / `AUTH_CORS` | 必填 | 生产域名列表 | 否 | 禁止 `*` 与 localhost |
+| `OFBIZ_REST_URL` | 必填 | `http://ofbiz:8089/rest` | 否 | OFBiz REST 基址（内网） |
+| `OFBIZ_REST_USER` / `OFBIZ_REST_PASSWORD` | 必填 | 服务账号 | 是 | `ofbiz-adapter` 换取 JWT（已内置 60s 提前刷新 + 401 重试） |
+| `OFBIZ_WEBHOOK_SECRET` | 必填 | 与 OFBiz 侧一致 | 是 | 校验 `/hooks/ofbiz/order-status`、`/hooks/ofbiz/after-sale-status` 的 HMAC |
+| `OFBIZ_DEFAULT_STORE_ID` | 推荐 | `9000` | 否 | 直播/M3 订单落 OFBiz 默认店铺 |
+| `OFBIZ_DEFAULT_CUSTOMER_PARTY_ID` / `OFBIZ_LIVE_CUSTOMER_PARTY_ID` | 推荐 | `DemoCustCompany` | 否 | 渠道默认客户 party |
+| `LIVE_ADMIN_STORE_MAP` / `LIVE_ADMIN_STORE_IDS` | 必填（多店） | `{"admin@sofbiz.local":["9000"]}` | 否 | 管理端直播代理店铺隔离（T30 P1-4R）；未配置时单店不限制 |
+| `ALIYUN_SMS_ACCESS_KEY_ID` / `ALIYUN_SMS_ACCESS_KEY_SECRET` | 推荐 | 阿里云 RAM 子账号 | 是 | 短信验证码登录；缺失时验证码仅打印后端日志（禁止生产裸跑） |
+| `ALIYUN_SMS_SIGN_NAME` / `ALIYUN_SMS_TEMPLATE_CODE` / `ALIYUN_SMS_TEMPLATE_PARAM_KEY` | 推荐 | 短信模板 | 否 | 同上 |
+| `WECHAT_APP_ID` / `WECHAT_APP_SECRET` / `WECHAT_CALLBACK_URL` | 可选 | 微信开放平台网站应用 | 是 | 三项齐全才启用微信扫码登录 |
+| `GROWTH_RFQ_NOTIFY_WEBHOOK` | 可选 | `https://hooks.example.com/rfq` | 是（URL 含 token 时） | RFQ 新线索通知 webhook；失败不阻塞落库 |
+| `GROWTH_CLEANUP_APPLY` / `GROWTH_EVENT_RETENTION_DAYS` / `GROWTH_ASSISTANT_RETENTION_DAYS` | 可选 | `0` / `180` / `90` | 否 | 增长域数据保留清理脚本开关与保留期（默认 dry-run） |
+| `MEDUSA_COOKIE_SECURE` | 禁止设置=false | 不设置 | 否 | 仅本地 HTTP 联调可设 `false`；生产必须保持 Secure Cookie |
+
+## 3. Storefront（`medusa/apps/storefront/.env`）
+
+| 变量 | 状态 | 示例（占位） | 密钥 | 说明 |
+|---|---|---|---|---|
+| `NEXT_PUBLIC_MEDUSA_BACKEND_URL` | 必填 | `https://api.example.com` | 否 | 浏览器访问 Medusa 基址（建议同源反代） |
+| `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY` | 必填 | `pk_...` | 否（公开） | Medusa publishable API key |
+| `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE` / `NEXT_PUBLIC_MEDUSA_REGION_ID` | 推荐 | `cn` / `reg_...` | 否 | 默认区域；留空自动选名为 China 的区域 |
+| `NEXT_PUBLIC_SITE_URL` | 必填 | `https://www.example.com` | 否 | SEO canonical / sitemap / OpenGraph 绝对地址 |
+| `SOFBIZ_SESSION_SECRET` | 必填 | 随机 32+ 位 | 是 | 统一登录会话 HMAC 签名；`NODE_ENV=production` 缺失时拒绝签发会话 |
+| `OFBIZ_REST_BASE` | 必填 | `http://ofbiz:8089/rest/carpai` | 否 | 服务端调用 OFBiz REST 基址（内网） |
+| `OFBIZ_SERVICE_USER` / `OFBIZ_SERVICE_PASSWORD` | 必填（推荐） | 服务账号 | 是 | **令牌自动续期**：HTTP Basic 调 `/rest/auth/carpai/token` 换 JWT，到期前 60s 刷新，401 自动重试一次；留空回落 `OFBIZ_REST_USER`/`OFBIZ_REST_PASSWORD` |
+| `OFBIZ_SERVICE_TOKEN` | 可选（不推荐） | 短期 JWT | 是 | 静态令牌兼容开关；优先级高于服务账号，**不会自动续期**，仅调试/应急 |
+| `OFBIZ_TOKEN_URL` | 可选 | `https://erp.example.com/rest/auth/carpai/token` | 否 | 显式令牌端点；默认由 `OFBIZ_REST_BASE` 推导同源 `/rest/auth/carpai/token` |
+| `OFBIZ_LIVE_MOCK` / `NEXT_PUBLIC_LIVE_MOCK` | 必填=false | `false` | 否 | 生产必须为 `false`（关闭 mock 数据） |
+| `LIVE_AGENT_PROVIDER` | 推荐 | `auto` / `mcp` / `local` | 否 | 机器人供应策略；`auto` 优先 MCP，失败降级本地 |
+| `CARPAI_MCP_ENDPOINT` / `CARPAI_MCP_API_KEY` / `CARPAI_MCP_TOOL` | 可选 | `http://mcp:8099/mcp` / `<key>` / `live_guide_reply` | `API_KEY` 是 | 真实 MCP 接入；仓库内自研 MCP Server 可零依赖启动（`plugins/carpai-erp-bridge/mcp/live-guide-mcp-server.cjs`） |
+| `LIVE_AGENT_TIMEOUT_MS` / `LIVE_ROBOT_AI_SUFFIX` | 推荐 | `8000` / `（本回复由 AI 虚拟主播生成）` | 否 | MCP 超时与 AI 生成标识（合规 AC-9，禁止置空） |
+| `LIVE_TTS_SERVICE_URL` | 可选 | `http://tts:8132` | 否 | 本地/内网 TTS；浏览器只走同源 `/api/live/tts` 代理 |
+| `REDIS_URL` / `LIVE_REDIS_URL` | 必填（多实例） | `redis://:pass@redis:6379/0` | 是 | 直播 SSE 弹幕/在线人数与 RTC 信令 pub/sub；`LIVE_REDIS_URL` 优先，回落 `REDIS_URL` |
+| `NEXT_PUBLIC_LIVE_RTC_ICE_SERVERS` | 推荐（跨网） | `[{"urls":"stun:stun.example.com:3478"}]` | 否 | 自研 WebRTC P2P 的 STUN/TURN；默认空 = 仅主机候选（同机/局域网） |
+| `NEXT_PUBLIC_LIVE_RTC_AUTOHOST` | 可选 | 不设置（默认 `0`） | 否 | 生产不建议全局开启；发布端使用 `/live/{id}?rtc=host` 显式推流 |
+| `NEXT_PUBLIC_LIVE_TRACK_ENDPOINT` | 可选 | 留空 | 否 | 埋点上报端点；留空使用同源 `/api/live/track` |
+| `MEDUSA_ADMIN_URL` / `OFBIZ_WEBTOOLS_URL` / `OFBIZ_WEB_URL` | 推荐 | 生产域名 | 否 | 统一登录角色跳转与 SSO 换票入口 |
+| `NEXT_PUBLIC_OFBIZ_REST_BASE` | 可选 | 同 `OFBIZ_REST_BASE` | 否 | 仅浏览器直连需求时配置；直播写操作均走 Server Action，生产建议留空 |
+
+## 4. 基础设施与平台（Redis / PostgreSQL / 反向代理 / CI）
+
+| 项 | 状态 | 要求 |
+|---|---|---|
+| PostgreSQL 17 | 必填 | 独立账号 + 强口令；仅内网监听；`ofbiz`/`medusa_cn` 分库；定期备份与恢复演练 |
+| Redis 8（或兼容 Redis 6+） | 必填 | 开启 ACL/口令或 TLS（`rediss://`）；`maxmemory-policy noeviction`（限流 key 不能被随机淘汰）；持久化按需开启 |
+| 反向代理 / TLS | 必填 | 全站 HTTPS；`/api/live/sessions/*/stream`、`/rtc/stream` 关闭缓冲（SSE）；正确传递 `X-Forwarded-For` 且仅信任本机/网关来源（限流按真实客户端 IP） |
+| 防火墙 / 安全组 | 必填 | 仅暴露 443（storefront）与必要管理入口；8089/9000/5432/6379 不直接公网可达 |
+| CI Secrets（GitHub Actions） | 必填（如启用发布流水线） | 不使用仓库明文密钥；CI 临时值由 `run_id` 派生；`secret_scan.py` 作为合并门禁 |
+| 日志与脱敏 | 必填 | 禁止打印 Authorization、JWT、口令、完整手机号/邮箱；限流 key 使用 sha256 摘要（`growth:rl:*`） |
+| 密钥轮换 | 必填 | `security.token.key`、`login.secret_key_string`、`SOFBIZ_SESSION_SECRET`、`JWT_SECRET`、`COOKIE_SECRET`、`CARPAI_API_SECRET`、`OFBIZ_WEBHOOK_SECRET` 至少每 90 天轮换；轮换后重启对应服务并复跑冒烟 |
+| 统一登录收敛 | 上线前置 | 生产环境关闭 Medusa/OFBiz 独立登录入口前，确认统一会话密钥已配置、SSO 换票链路可达 |
+
+## 5. 上线前验证命令
+
+```bash
+# 1) 密钥边界与契约一致性（CI 同口径）
+python scripts/ci/secret_scan.py
+python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py
+
+# 2) 类型与单测
+cd medusa/apps/backend && npx tsc --noEmit
+cd medusa/apps/storefront && npx tsc --noEmit
+cd medusa/apps/backend && TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules npx jest --runInBand --forceExit src/lib/__tests__/growth.unit.spec.ts
+
+# 3) 冒烟（写模式需显式 SMOKE_ALLOW_WRITES=1）
+NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/growth-smoke.cjs
+NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs
+NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs
+```
+
+## 6. 令牌自动续期与限流迁移验收口径（本次门禁）
+
+- **令牌自动续期**：storefront `src/lib/live/ofbiz-token.ts` 缓存 `access_token` 与 `expiresAt`，剩余寿命 ≤60s 时主动刷新；并发请求共享同一个刷新 Promise；`liveFetch` 遇到 401 时清缓存重取并重试一次；仅配置静态 `OFBIZ_SERVICE_TOKEN` 时保持旧行为（不续期）。
+- **Redis 限流**：`growth` 三个写接口（rfq/events/assistant）改用 Redis ZSET + Lua 原子滑动窗口，key 为 `growth:rl:{rule}:{sha256(limitKey)前24位}`，不落原始 IP/visitorId；`REDIS_URL` 缺失或 Redis 异常时降级进程内滑动窗口（多实例生产必须配置 `REDIS_URL`）。
+- **验证证据**：单元测试 55/55（含 Redis Lua 结果解析、key 摘要、故障降级）；本地 Redis 8 实测见 `docs/audit/2026-12-26-growth-security-load.md`。

@@ -14,7 +14,7 @@
 | Redis 8 | 6379 | SSE 扇出、在线人数、弹幕共享限流（跨实例必需） | storefront `LIVE_REDIS_URL`（或 `REDIS_URL`）；OFBiz `CARPAI_LIVE_REDIS_URI`（弹幕限流，未配置/不可用时回退进程内）；Redis 不可用时 SSE 自动降级本机广播 + 2s 状态轮询，不丢消息（消息以 OFBiz 落库为准） |
 | OFBiz | 8089 | 直播领域服务 `/rest/carpai/live/*` | 环境变量：`CARPAI_API_KEY`、`CARPAI_API_SECRET`（token 换取）、`CARPAI_PARK_WEBHOOK_SECRET`、`CARPAI_PARK_SSO_SECRET`、`CARPAI_PARK_BASE_URL`；可选 `CARPAI_MCP_ENDPOINT/API_KEY/TOOL`（未配置时机器人本地降级应答并仍追加 AI 标识）；`CARPAI_LIVE_REDIS_URI`（弹幕共享限流，多实例必须配置；支持 `redis://127.0.0.1:6379`、`redis://:pass@host:6379`、`redis://user:pass@host:6379` ACL、`rediss://host:6379` TLS；TLS 自签 CA 可用 `CARPAI_LIVE_REDIS_TRUSTSTORE` / `CARPAI_LIVE_REDIS_TRUSTSTORE_PASSWORD`；连续失败 30s 熔断回退进程内）；`framework/security/config/security.properties` 含 `security.token.key`（REST JWT 签名，禁止入库真实值） |
 | Medusa 后端 | 9000 | 商品/购物车/订单 + 直播管理代理 `/admin/live/*` + 归因桥接 | `medusa/apps/backend/.env`：`DATABASE_URL`、`REDIS_URL`、`JWT_SECRET`、`COOKIE_SECRET`、`OFBIZ_REST_URL`、`OFBIZ_REST_USER/PASSWORD`、`OFBIZ_WEBHOOK_SECRET`、可选 `OFBIZ_DEFAULT_STORE_ID=9000`、`OFBIZ_LIVE_CUSTOMER_PARTY_ID=DemoCustCompany`；管理端账号 `MEDUSA_ADMIN_EMAIL/PASSWORD`（由 `npx medusa user` 创建）；**多店隔离**：`LIVE_ADMIN_STORE_MAP='{"admin@example.com":["9000"],"ops@example.com":["9001"]}'`（按登录邮箱/ID 映射允许店铺）或 `LIVE_ADMIN_STORE_IDS=9000,9001`（未命中 MAP 时的兜底允许列表）；两者均未配置时保持单店模式不限制 |
-| Storefront | 8123（示例） | `/live` 直播广场与直播间（真实模式） | `OFBIZ_LIVE_MOCK=false`、`OFBIZ_REST_BASE=http://<ofbiz>:8089/rest/carpai`、`OFBIZ_SERVICE_TOKEN=<OFBiz REST JWT>`、`LIVE_REDIS_URL`、`NEXT_PUBLIC_MEDUSA_BACKEND_URL`、`NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY`、`NEXT_PUBLIC_SITE_URL`（canonical/OG）、可选 `NEXT_PUBLIC_LIVE2D_MODEL_URL`、`NEXT_PUBLIC_LIVE2D_CORE_URL`、`NEXT_PUBLIC_LIVE_TRACK_ENDPOINT` |
+| Storefront | 8123（示例） | `/live` 直播广场与直播间（真实模式） | `OFBIZ_LIVE_MOCK=false`、`OFBIZ_REST_BASE=http://<ofbiz>:8089/rest/carpai`、`OFBIZ_SERVICE_USER` + `OFBIZ_SERVICE_PASSWORD`（推荐，storefront 自动 Basic 换 JWT 并按 `expires_in` 提前 60s 续期，遇 401 失效重取一次；`OFBIZ_SERVICE_TOKEN` 仍兼容但为静态值，过期需人工更换）、`LIVE_REDIS_URL`、`NEXT_PUBLIC_MEDUSA_BACKEND_URL`、`NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY`、`NEXT_PUBLIC_SITE_URL`（canonical/OG）、可选 `NEXT_PUBLIC_LIVE_TRACK_ENDPOINT`、`NEXT_PUBLIC_LIVE_RTC_ICE_SERVERS` |
 
 **启动顺序**：PostgreSQL → Redis → OFBiz → Medusa → Storefront。
 
@@ -23,8 +23,21 @@
 **本地/首次启动（开发）**：
 ```powershell
 # OFBiz：先准备 security.properties（含真实 security.token.key），加载数据并创建 admin
-./gradlew.bat --init-script tools\aliyun-mirror.gradle "ofbiz --load-data readers=seed,seed-initial,ext" -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
-./gradlew.bat loadAdminUserLogin -PuserLoginId=admin
+./gradlew.bat --init-script D:\studying\Carpfamily\tools\aliyun-mirror.gradle "ofbiz --load-data readers=seed,seed-initial,ext" -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+./gradlew.bat --init-script D:\studying\Carpfamily\tools\aliyun-mirror.gradle loadAdminUserLogin -PuserLoginId=admin -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+# 空库下 ext 种子不再预置 admin 的安全组（admin 用户由 loadAdminUserLogin 创建），需手工授予 REST-API 与 SOFBiz 角色组：
+# INSERT INTO user_login_security_group (user_login_id, group_id, from_date)
+# VALUES ('admin','REST-API',now()),('admin','CARPAI_FACTORY',now()),('admin','CARPAI_PRC_APPROVER',now()) ON CONFLICT DO NOTHING;
+# Medusa：空库初始化顺序（db:migrate → user → build → 种子）
+cd medusa\apps\backend
+npx medusa db:migrate
+npx medusa user -e admin@sofbiz.local -p <password>
+npx medusa build
+npx medusa exec ./src/scripts/seed-regions-cny.ts
+npx medusa exec ./src/scripts/seed-fulfillment.ts   # 幂等：Europe/China/Global 服务区国家与运费选项规则自动补齐
+npx medusa exec ./src/scripts/seed-demo-products.ts
+npx medusa exec ./src/scripts/seed-m3-stores.ts
+npx medusa exec ./src/scripts/seed-growth-content.ts
 # 启动后确认 framework/security/config/security.properties 未被误提交（git status 应为空）
 ```
 > 演示数据：店铺 `9000`、直播间 `LIVE-ROOM-9000`、场次 `LIVE-SES-9001`、商品 `LIVE-LP-9001/9002/9003` 来自独立 ext reader [CarpaiLiveDemoData.xml](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp/data/CarpaiLiveDemoData.xml)，生产环境不要加载演示 reader。
@@ -37,7 +50,7 @@
 2. 构建：Medusa backend `npm.cmd run build`；storefront `npm.cmd run build`；`tsc --noEmit` 0 错。
 3. 管理端本地 HTTP 走查（可选）：生产构建 + 环境变量 `MEDUSA_COOKIE_SECURE=false` 启动 Medusa，浏览器访问 `http://localhost:9000/app/live/analytics`；**生产环境禁止设置该变量**（默认 Secure cookie）；不要用 `NODE_ENV=development` 走查管理端（dev 入口不含自定义 `/live` 路由）。
 4. 冒烟（一次性环境）：[live-api-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs) 32/32、[live-compliance-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-compliance-smoke.cjs) 12/12（R-04/R-05/R-07）、[live-sse-catchup.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-sse-catchup.cjs) 3/3、[live-quota-race-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-quota-race-smoke.cjs) 1/1、Groovy 服务单测 `gradlew "ofbiz --test component=carpai-erp-bridge --test suitename=carpailivesvc"` 8/8、CSV 单测 `csv.unit.spec.ts` 1/1、[live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) 46/46（仅 OFBiz 环境 31 项；设置 `SMOKE_STOREFRONT_BASE` 含 SSR/RSC 载荷 1 项，设置 `SMOKE_MEDUSA_BASE` + 双管理员 + `LIVE_ADMIN_STORE_MAP` 含管理端隔离/资源归属/公开写限流 14 项）；CI 工作流 [live-api-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/live-api-smoke.yml)。
-5. 环境变量齐全且无默认弱口令；`OFBIZ_SERVICE_TOKEN` 与 `CARPAI_API_KEY/SECRET` 已轮换为生产值。
+5. 环境变量齐全且无默认弱口令；Storefront 优先配置 `OFBIZ_SERVICE_USER/PASSWORD`（最小权限服务账号，自动续期），若使用静态 `OFBIZ_SERVICE_TOKEN` 需纳入过期轮换；`CARPAI_API_KEY/SECRET` 已轮换为生产值。完整清单见 [production-env-checklist.md](file:///d:/studying/Carpfamily/SOFBiz/docs/deployment/production-env-checklist.md)。
 6. Redis 可达、反向代理已关闭 SSE 缓冲；`/live` 页面 `data-live-realtime="sse"` 与 `data-live-online` 正常。
 7. **管理端店铺隔离确认**：`/admin/live/*` 代理已内置店铺隔离守卫——**单店部署可不配置**（默认不限制，等同「单店单管理员」前提）；**多店/多管理员部署必须配置 `LIVE_ADMIN_STORE_MAP`（推荐）或 `LIVE_ADMIN_STORE_IDS`**，并用非授权管理员账号验证 `/admin/live/*` 返回 403/40301、资源 ID 级写接口（cue/product/message）带 `?sessionId=`（缺参 400/40001）。参考 [admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md) §5 与 [live-security-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/live-security-smoke.cjs) 管理端隔离段。
 8. **性能与多实例前置**：NFR-3（`/state` P95<500ms）已在演示并发（≤20）验证；T32 已加 `/state` 1s TTL 缓存 + 消息 SQL 分页（100 并发 p95 114–174ms），生产上线前仍须在目标部署规格复测（见 [security-load-report.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/security-load-report.md) O-1）；多实例部署**必须**在 OFBiz 启动环境设置 `CARPAI_LIVE_REDIS_URI=redis://127.0.0.1:6379`（`carpai-bridge.properties` 的 `carpai.live.ratelimit.redis-uri=__ENV__CARPAI_LIVE_REDIS_URI`）以启用 Redis 共享限流（O-2）；未配置时自动回退进程内限流（仅单实例可用）。公开写接口限流：弹幕 actor 5/10s、session 100/10s、IP 20/10s；点击 IP+商品 30/10s；加购/校验 IP 60/10s（无 IP 时按场次）；均由可信反代覆写 XFF/X-Real-IP 后传入。
