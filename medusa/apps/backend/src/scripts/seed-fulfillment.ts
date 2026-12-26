@@ -5,20 +5,25 @@ import {
   createServiceZonesWorkflow,
   createShippingOptionsWorkflow,
 } from "@medusajs/medusa/core-flows"
-import { GLOBAL_COUNTRIES } from "./seed-regions-cny"
+import { EUROZONE, GLOBAL_COUNTRIES } from "./seed-regions-cny"
 
 /**
  * 初始化履约服务区与运费选项：
+ * - Europe：欧元区国家，标准 €10 / 加急 €10（与 initial-data-seed 同口径）
  * - China：中国大陆，标准 ¥20 / 加急 ¥40
  * - Global：非欧元区国家，标准 $20 / 加急 $40
- * 两个服务区都绑定现有库存地点，使用现有配送档案与 manual 履约提供商。
+ * 三个服务区都绑定现有库存地点，使用现有配送档案与 manual 履约提供商。
  *
- * 幂等：履约集 / 服务区 / 运费选项按名称复用，已存在则跳过。
+ * 幂等：履约集 / 服务区 / 运费选项按名称复用；服务区国家与运费选项规则会补齐到期望状态。
  * 运行：npx medusa exec ./src/scripts/seed-fulfillment.ts
  */
 
 const PROVIDER_ID = "manual_manual"
 const DEFAULT_SHIPPING_PROFILE_ID = "sp_01M8EMEFYJ74SA8KJ6G2951579"
+const DEFAULT_RULES = [
+  { attribute: "enabled_in_store", value: "true", operator: "eq" as const },
+  { attribute: "is_return", value: "false", operator: "eq" as const },
+]
 
 type Plan = {
   setName: string
@@ -35,6 +40,28 @@ type Plan = {
 }
 
 const PLANS: Plan[] = [
+  {
+    setName: "European Warehouse delivery",
+    zoneName: "Europe",
+    countries: EUROZONE,
+    currencyCode: "eur",
+    options: [
+      {
+        name: "Standard Shipping",
+        code: "standard",
+        label: "Standard",
+        description: "Ship in 2-3 days.",
+        amount: 10,
+      },
+      {
+        name: "Express Shipping",
+        code: "express",
+        label: "Express",
+        description: "Ship in 24 hours.",
+        amount: 10,
+      },
+    ],
+  },
   {
     setName: "China Warehouse delivery",
     zoneName: "China",
@@ -152,13 +179,43 @@ export default async function seedFulfillment({
       throw new Error(`服务区创建失败：${plan.zoneName}`)
     }
 
-    const existingOptions = await fulfillmentService.listShippingOptions({
-      service_zone: { id: serviceZone.id },
-    })
+    const [zoneWithGeo] = await fulfillmentService.listServiceZones(
+      { id: serviceZone.id },
+      { relations: ["geo_zones"] }
+    )
+    const currentCountries = ((zoneWithGeo?.geo_zones ?? []) as Array<{ country_code?: string | null }>)
+      .map((zone) => zone.country_code)
+      .filter(Boolean)
+      .sort()
+    const desiredCountries = [...plan.countries].sort()
+    if (JSON.stringify(currentCountries) !== JSON.stringify(desiredCountries)) {
+      await fulfillmentService.updateServiceZones(serviceZone.id, {
+        geo_zones: plan.countries.map((countryCode) => ({
+          type: "country" as const,
+          country_code: countryCode,
+        })),
+      })
+      logger.info(
+        `服务区国家已同步：${plan.zoneName}（${desiredCountries.length} 个国家）`
+      )
+    }
+
+    const existingOptions = await fulfillmentService.listShippingOptions(
+      { service_zone: { id: serviceZone.id } },
+      { relations: ["rules"] }
+    )
 
     for (const option of plan.options) {
-      if (existingOptions.some((item) => item.name === option.name)) {
-        logger.info(`运费选项已存在，跳过：${option.name}`)
+      const existing = existingOptions.find((item) => item.name === option.name)
+      if (existing) {
+        if (!existing.rules || existing.rules.length === 0) {
+          await fulfillmentService.updateShippingOptions(existing.id, {
+            rules: DEFAULT_RULES,
+          })
+          logger.info(`运费选项规则已补齐：${option.name}`)
+        } else {
+          logger.info(`运费选项已存在，跳过：${option.name}`)
+        }
         continue
       }
 
@@ -181,6 +238,7 @@ export default async function seedFulfillment({
                 currency_code: plan.currencyCode,
               },
             ],
+            rules: DEFAULT_RULES,
           },
         ],
       })

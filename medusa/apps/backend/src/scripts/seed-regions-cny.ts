@@ -19,7 +19,7 @@ import {
 const PAYMENT_PROVIDER = "pp_system_default"
 const CNY_RATE = 7.8
 
-const EUROZONE = ["at", "de", "es", "fi", "fr", "it"]
+export const EUROZONE = ["at", "de", "es", "fi", "fr", "it"]
 
 export const GLOBAL_COUNTRIES = [
   "ru",
