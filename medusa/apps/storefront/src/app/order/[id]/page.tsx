@@ -7,6 +7,8 @@ import {
   orderStatusLabel,
   paymentStatusLabel,
 } from "@/lib/format"
+import { MEDUSA_BACKEND_URL, MEDUSA_PUBLISHABLE_KEY } from "@/lib/config"
+import { groupOrderItemsBySplits, type OrderStoreSplitView } from "@/lib/store-groups"
 
 export const dynamic = "force-dynamic"
 
@@ -22,6 +24,27 @@ export default async function OrderPage({ params }: { params: Params }) {
   const currencyCode = order.currency_code ?? ""
   const address = order.shipping_address
   const ofbizOrderId = (order.metadata?.ofbiz_order_id as string | undefined) ?? null
+
+  let storeSplits: OrderStoreSplitView[] = []
+  try {
+    const splitUrl = new URL(`${MEDUSA_BACKEND_URL}/store/erp/order-splits`)
+    splitUrl.searchParams.set("order_id", order.id)
+    if (order.email) splitUrl.searchParams.set("customer_email", order.email)
+    const splitResponse = await fetch(splitUrl.toString(), {
+      cache: "no-store",
+      headers: {
+        accept: "application/json",
+        "x-publishable-api-key": MEDUSA_PUBLISHABLE_KEY,
+      },
+    })
+    if (splitResponse.ok) {
+      const payload = (await splitResponse.json()) as { items?: OrderStoreSplitView[] }
+      storeSplits = Array.isArray(payload.items) ? payload.items : []
+    }
+  } catch {
+    storeSplits = []
+  }
+  const itemGroups = groupOrderItemsBySplits(order.items, storeSplits)
 
   return (
     <div className="shell py-14">
@@ -47,35 +70,53 @@ export default async function OrderPage({ params }: { params: Params }) {
 
       <div className="mt-8 grid gap-12 lg:grid-cols-[1.4fr_0.6fr]">
         <div>
-          <div className="divide-y divide-line border-y border-line">
-            {order.items?.map((item) => (
-              <div key={item.id} className="flex gap-4 py-5 sm:gap-6">
-                <div className="h-20 w-20 shrink-0 overflow-hidden bg-mist">
-                  {item.thumbnail ? (
-                    <img
-                      src={item.thumbnail}
-                      alt={item.product_title ?? item.title}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : null}
-                </div>
-                <div className="flex flex-1 items-start justify-between gap-4">
+          <div className="space-y-6">
+            {itemGroups.map((group) => (
+              <section key={`${group.code}-${group.split?.id ?? "cart"}`} className="border border-line">
+                <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-mist/60 px-5 py-3">
                   <div>
-                    <p className="text-[15px] font-semibold">
-                      {item.product_title ?? item.title}
-                    </p>
-                    <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-slate">
-                      {item.variant_title ?? item.variant?.title ?? "默认规格"} · × {item.quantity}
-                    </p>
-                    <p className="mt-2 text-sm text-slate">
-                      单价 {formatPrice(item.unit_price, currencyCode)}
-                    </p>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate">Store Split</p>
+                    <h2 className="text-base font-bold">{group.name}</h2>
                   </div>
-                  <p className="shrink-0 text-base font-semibold">
-                    {formatPrice(item.total, currencyCode)}
-                  </p>
+                  {group.split ? (
+                    <div className="text-right text-xs text-slate">
+                      <p>应付 {formatPrice(Number(group.split.payable_amount ?? 0), group.split.currency_code ?? currencyCode)}</p>
+                      <p className="mt-1 font-mono">{group.split.ofbiz_order_id ?? group.split.fulfillment_status ?? "待同步"}</p>
+                    </div>
+                  ) : null}
+                </header>
+                <div className="divide-y divide-line">
+                  {group.items.map((item) => (
+                    <div key={item.id} className="flex gap-4 px-5 py-5 sm:gap-6">
+                      <div className="h-20 w-20 shrink-0 overflow-hidden bg-mist">
+                        {item.thumbnail ? (
+                          <img
+                            src={item.thumbnail}
+                            alt={item.product_title ?? item.title}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : null}
+                      </div>
+                      <div className="flex flex-1 items-start justify-between gap-4">
+                        <div>
+                          <p className="text-[15px] font-semibold">
+                            {item.product_title ?? item.title}
+                          </p>
+                          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-slate">
+                            {item.variant_title ?? item.variant?.title ?? "默认规格"} · × {item.quantity}
+                          </p>
+                          <p className="mt-2 text-sm text-slate">
+                            单价 {formatPrice(item.unit_price, currencyCode)}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-base font-semibold">
+                          {formatPrice(item.total, currencyCode)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
+              </section>
             ))}
           </div>
 

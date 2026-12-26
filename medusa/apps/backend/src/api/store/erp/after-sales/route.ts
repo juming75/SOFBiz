@@ -3,7 +3,8 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ERP_INTEGRATION_MODULE } from "../../../../modules/erp-integration"
 import { pushAfterSalesCase } from "../../../../lib/erp-after-sales-sync"
-import { toOfbizChannelOrderId } from "../../../../lib/erp-order-sync"
+import { resolveAfterSalesRouting } from "../../../../lib/order-store-splits"
+import { M3StoreResolutionError } from "../../../../lib/m3-multi-store"
 
 const TYPES = new Set(["return", "refund", "exchange", "quality_dispute"])
 
@@ -118,10 +119,27 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 24),
     ].join(":")
 
+  let routing: Awaited<ReturnType<typeof resolveAfterSalesRouting>>
+  try {
+    routing = await resolveAfterSalesRouting(
+      req.scope,
+      orderId,
+      items,
+      stringValue(body.store_code) ?? stringValue(body.storeCode)
+    )
+  } catch (error) {
+    if (error instanceof M3StoreResolutionError) {
+      const status = error.code === "cross_store_after_sales" ? 400 : 400
+      res.status(status).json({ code: 40002, error_code: error.code, message: error.message })
+      return
+    }
+    throw error
+  }
+
   const service = req.scope.resolve(ERP_INTEGRATION_MODULE) as unknown as IntegrationLike
   const { record, created } = await service.createAfterSalesCase({
     order_id: orderId,
-    channel_order_id: toOfbizChannelOrderId(orderId),
+    channel_order_id: routing.channelOrderId,
     type,
     reason_code: reasonCode,
     reason,
@@ -132,7 +150,11 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     customer_id: ownerMatches ? authCustomerId : (order.customer_id ?? authCustomerId ?? null),
     customer_email: bodyEmail ?? order.email ?? null,
     idempotency_key: idempotencyKey,
-    payload: { user_agent: req.headers["user-agent"] ?? null },
+    payload: {
+      user_agent: req.headers["user-agent"] ?? null,
+      store_code: routing.storeCode,
+      split_channel_order_id: routing.channelOrderId,
+    },
   })
 
   let syncError: string | null = null

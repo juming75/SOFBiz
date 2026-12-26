@@ -2,7 +2,9 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ERP_INTEGRATION_MODULE } from "../modules/erp-integration"
 import { OFBIZ_ADAPTER_MODULE } from "../modules/ofbiz-adapter"
+import { SETTLEMENT_MODULE } from "../modules/settlement"
 import { money, toOfbizChannelOrderId, toOfbizLineExternalId } from "./erp-order-sync"
+import type { OrderStoreSplitRecord } from "./order-store-splits"
 
 export interface ReconciliationWindow {
   date: string
@@ -18,6 +20,7 @@ interface Issue {
   medusaOrderId?: string
   channelOrderId?: string
   ofbizOrderId?: string
+  storeCode?: string
   afterSaleId?: string
   ofbizAfterSaleId?: string
   field?: string
@@ -72,6 +75,10 @@ interface IntegrationLike {
   upsertReconciliationReport(input: Record<string, unknown>): Promise<{ record: unknown; created: boolean }>
 }
 
+interface SettlementLike {
+  listOrderStoreSplits(filter?: Record<string, unknown>, config?: Record<string, unknown>): Promise<OrderStoreSplitRecord[]>
+}
+
 interface AdapterLike {
   getDailyReconciliation(params: Record<string, unknown>): Promise<Record<string, unknown>>
 }
@@ -103,6 +110,7 @@ export async function runReconciliation(
 ) {
   const window = resolveWindow(input)
   const integration = container.resolve(ERP_INTEGRATION_MODULE) as IntegrationLike
+  const settlement = container.resolve(SETTLEMENT_MODULE) as SettlementLike
   const adapter = container.resolve(OFBIZ_ADAPTER_MODULE) as AdapterLike
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
@@ -134,7 +142,7 @@ export async function runReconciliation(
   const orderIds = localOrders.map((order) => order.id)
 
   const localQueryLimit = 10000
-  const [syncRows, afterSaleRows] = await Promise.all([
+  const [syncRows, afterSaleRows, splitRows] = await Promise.all([
     integration.listErpOrderSyncs({}, { take: localQueryLimit }),
     integration.listErpAfterSalesCases(
       {
@@ -145,8 +153,15 @@ export async function runReconciliation(
       },
       { take: localQueryLimit }
     ),
+    settlement.listOrderStoreSplits({}, { take: localQueryLimit }),
   ])
   const syncByOrder = new Map(syncRows.map((row) => [row.order_id, row]))
+  const splitsByOrder = new Map<string, OrderStoreSplitRecord[]>()
+  for (const split of splitRows) {
+    const rows = splitsByOrder.get(split.order_id) ?? []
+    rows.push(split)
+    splitsByOrder.set(split.order_id, rows)
+  }
 
   const remote = await adapter.getDailyReconciliation({
     windowStart: window.start.toISOString(),
@@ -158,7 +173,9 @@ export async function runReconciliation(
     ? (remote.afterSales as Record<string, unknown>[])
     : []
   const remoteTruncated = remote.ordersTruncated === true || remote.afterSalesTruncated === true
-  const localTruncated = syncRows.length >= localQueryLimit || afterSaleRows.length >= localQueryLimit
+  const localTruncated = syncRows.length >= localQueryLimit
+    || afterSaleRows.length >= localQueryLimit
+    || splitRows.length >= localQueryLimit
   const remoteOrderByExternal = new Map<string, Record<string, unknown>>()
   const remoteOrderGroupsByChannel = new Map<string, Array<Record<string, unknown>>>()
   for (const order of remoteOrders) {
@@ -236,6 +253,208 @@ export async function runReconciliation(
   for (const order of localOrders) {
     const channelOrderId = syncByOrder.get(order.id)?.channel_order_id ?? toOfbizChannelOrderId(order.id)
     const sync = syncByOrder.get(order.id)
+    const orderSplits = splitsByOrder.get(order.id) ?? []
+
+    if (orderSplits.length > 1) {
+      let multiOrderHasDiff = false
+
+      for (const split of orderSplits) {
+        const splitChannelOrderId = split.channel_order_id || channelOrderId
+        const splitOfbizOrderId = split.ofbiz_order_id || undefined
+        const splitContext = {
+          medusaOrderId: order.id,
+          channelOrderId: splitChannelOrderId,
+          ofbizOrderId: splitOfbizOrderId,
+          storeCode: split.store_code,
+        }
+
+        if (split.sync_status !== "synced" || !splitOfbizOrderId) {
+          multiOrderHasDiff = true
+          issues.push({
+            type: "missing_order_sync",
+            severity: "error",
+            ...splitContext,
+            actual: split.sync_status,
+            message: "M3 店铺拆单未达到 OFBiz 同步成功状态",
+          })
+          if ((split.attempts ?? 0) >= 8) {
+            stuckSyncs += 1
+            issues.push({
+              type: "stuck_order_sync",
+              severity: "error",
+              ...splitContext,
+              expected: { maxAutomaticAttempts: 8 },
+              actual: { status: split.sync_status, attempts: split.attempts ?? 0 },
+              message: "店铺拆单同步补偿已达上限，需要人工重试或核对错误",
+            })
+          }
+          continue
+        }
+
+        const remoteOrder =
+          remoteOrderByExternal.get(splitChannelOrderId) ?? remoteOrderByExternal.get(splitOfbizOrderId)
+        if (!remoteOrder) {
+          multiOrderHasDiff = true
+          issues.push({
+            type: "missing_erp_order",
+            severity: "error",
+            ...splitContext,
+            message: "OFBiz 对账快照缺少对应店铺订单",
+          })
+          continue
+        }
+
+        let splitHasDiff = false
+        const expectedTotal = money(split.payable_amount ?? order.total)
+        const actualTotal = money(remoteOrder.grandTotal)
+        if (expectedTotal !== actualTotal) {
+          splitHasDiff = true
+          orderAmountMismatches += 1
+          issues.push({
+            type: "amount_mismatch",
+            severity: "error",
+            ...splitContext,
+            field: "grandTotal",
+            expected: expectedTotal,
+            actual: actualTotal,
+            message: "店铺订单应付总额不一致",
+          })
+        }
+
+        const expectedTax = money(split.tax_amount ?? 0)
+        const actualTax = money(remoteOrder.taxTotal ?? 0)
+        if (expectedTax !== actualTax) {
+          splitHasDiff = true
+          taxMismatches += 1
+          issues.push({
+            type: "tax_mismatch",
+            severity: "warning",
+            ...splitContext,
+            field: "taxTotal",
+            expected: expectedTax,
+            actual: actualTax,
+            message: "店铺订单税额不一致",
+          })
+        }
+
+        const expectedDiscount = money(Math.abs(Number(split.discount_amount ?? 0)))
+        const actualDiscount = money(Math.abs(Number(remoteOrder.discountTotal ?? 0)))
+        if (expectedDiscount !== actualDiscount) {
+          splitHasDiff = true
+          discountMismatches += 1
+          issues.push({
+            type: "discount_mismatch",
+            severity: "warning",
+            ...splitContext,
+            field: "discountTotal",
+            expected: expectedDiscount,
+            actual: actualDiscount,
+            message: "店铺订单折扣/促销调整不一致",
+          })
+        }
+
+        const allowedLineIds = new Set(split.item_ids ?? [])
+        const splitLines = (order.items ?? []).filter((line) => allowedLineIds.has(line.id))
+        const remoteItems = Array.isArray(remoteOrder.items) ? (remoteOrder.items as Record<string, unknown>[]) : []
+        const remoteLineByExternal = new Map<string, Record<string, unknown>>()
+        for (const item of remoteItems) {
+          if (typeof item.externalId === "string") remoteLineByExternal.set(item.externalId, item)
+        }
+        const matchedLineExternalIds = new Set<string>()
+
+        if (splitLines.length === 0) {
+          splitHasDiff = true
+          lineMismatches += 1
+          issues.push({
+            type: "line_mismatch",
+            severity: "error",
+            ...splitContext,
+            expected: { itemIds: split.item_ids ?? [] },
+            actual: null,
+            message: "店铺拆单缺少 Medusa 订单行映射",
+          })
+        }
+
+        for (const line of splitLines) {
+          const lineExternalId = toOfbizLineExternalId(line.id)
+          const remoteLine = remoteLineByExternal.get(lineExternalId)
+          if (!remoteLine) {
+            splitHasDiff = true
+            lineMismatches += 1
+            issues.push({
+              type: "line_mismatch",
+              severity: "error",
+              ...splitContext,
+              field: line.id,
+              expected: { externalId: lineExternalId, quantity: Number(line.quantity ?? 1) },
+              actual: null,
+              message: "OFBiz 店铺订单行缺失",
+            })
+            continue
+          }
+          matchedLineExternalIds.add(lineExternalId)
+
+          const expectedQty = Number(line.quantity ?? 1)
+          const actualQty = Number(remoteLine.quantity ?? 0)
+          if (expectedQty !== actualQty) {
+            splitHasDiff = true
+            lineMismatches += 1
+            issues.push({
+              type: "line_mismatch",
+              severity: "error",
+              ...splitContext,
+              field: line.id,
+              expected: expectedQty,
+              actual: actualQty,
+              message: "店铺订单行数量不一致",
+            })
+          }
+
+          const expectedUnitPrice = money(line.unit_price ?? 0)
+          const actualUnitPrice = money(remoteLine.unitPrice ?? 0)
+          if (expectedUnitPrice !== actualUnitPrice) {
+            splitHasDiff = true
+            lineMismatches += 1
+            issues.push({
+              type: "line_amount_mismatch",
+              severity: "error",
+              ...splitContext,
+              field: `${line.id}.unit_price`,
+              expected: expectedUnitPrice,
+              actual: actualUnitPrice,
+              message: "店铺订单行单价不一致",
+            })
+          }
+        }
+
+        for (const remoteLine of remoteItems) {
+          const lineExternalId = typeof remoteLine.externalId === "string" ? remoteLine.externalId : ""
+          if (!lineExternalId || matchedLineExternalIds.has(lineExternalId)) continue
+          splitHasDiff = true
+          lineMismatches += 1
+          extraRemoteLines += 1
+          issues.push({
+            type: "extra_remote_line",
+            severity: "error",
+            ...splitContext,
+            field: lineExternalId,
+            expected: null,
+            actual: {
+              quantity: Number(remoteLine.quantity ?? 0),
+              unitPrice: money(remoteLine.unitPrice ?? 0),
+              productId: remoteLine.productId ?? null,
+            },
+            message: "OFBiz 店铺订单存在拆单范围外的额外订单行",
+          })
+        }
+
+        if (splitHasDiff) multiOrderHasDiff = true
+      }
+
+      if (!multiOrderHasDiff) orderMatched += 1
+      continue
+    }
+
     if (!sync || sync.status !== "synced" || !sync.ofbiz_order_id) {
       issues.push({
         type: "missing_order_sync",

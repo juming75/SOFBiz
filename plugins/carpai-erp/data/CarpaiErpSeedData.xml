@@ -509,6 +509,17 @@
     <!-- M4 渠道契约验收数据：契约示例使用的店铺与客户，seed-only 安装即可创建销售订单 -->
     <ProductStore productStoreId="9000" storeName="CarpAI 渠道店铺" companyName="CarpAI" title="CarpAI Commerce"
                   defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
+
+    <!-- M3-A 四店混购：四个行业店铺分别归属既有成品仓，默认渠道店 9000 保持 M4 兼容 -->
+    <ProductStore productStoreId="M3_CTN" storeName="纸箱包装店" companyName="CarpAI" title="CarpAI Carton Store"
+                  defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
+    <ProductStore productStoreId="M3_CBL" storeName="工业线缆店" companyName="CarpAI" title="CarpAI Cable Store"
+                  defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
+    <ProductStore productStoreId="M3_SEN" storeName="传感器店" companyName="CarpAI" title="CarpAI Sensor Store"
+                  defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
+    <ProductStore productStoreId="M3_STL" storeName="钢材供应链店" companyName="CarpAI" title="CarpAI Steel Store"
+                  defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
+
     <Party partyId="DemoCustCompany" partyTypeId="PARTY_GROUP" statusId="PARTY_ENABLED"/>
     <PartyGroup partyId="DemoCustCompany" groupName="示例采购部"/>
     <PartyRole partyId="DemoCustCompany" roleTypeId="CUSTOMER"/>

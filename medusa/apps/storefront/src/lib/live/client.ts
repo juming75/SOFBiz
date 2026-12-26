@@ -97,16 +97,19 @@ export async function getLiveSessionState(sessionId: string): Promise<LiveSessio
  */
 export async function listLiveMessages(
   sessionId: string,
-  params: { limit?: number; auditStatusId?: string } = {}
+  params: { limit?: number; auditStatusId?: string; liveMessageId?: string } = {}
 ): Promise<{ items: LiveMessage[]; count: number; total?: number }> {
   if (LIVE_MOCK_MODE) {
     const state = mockGetState(sessionId)
-    const items = (state.messages ?? []).slice(-(params.limit ?? 500))
+    const items = params.liveMessageId
+      ? (state.messages ?? []).filter((m) => m.liveMessageId === params.liveMessageId)
+      : (state.messages ?? []).slice(-(params.limit ?? 500))
     return { items, count: items.length, total: state.messages?.length ?? items.length }
   }
   const search = new URLSearchParams()
   search.set("limit", String(params.limit ?? 500))
   if (params.auditStatusId) search.set("auditStatusId", params.auditStatusId)
+  if (params.liveMessageId) search.set("liveMessageId", params.liveMessageId)
   return liveFetch<{ items: LiveMessage[]; count: number; total?: number }>(
     `/live/sessions/${encodeURIComponent(sessionId)}/messages?${search.toString()}`
   )
@@ -158,4 +161,34 @@ export async function recordProductClick(liveProductId: string, clientIp?: strin
     { method: "POST", body: JSON.stringify({ clientIp: clientIp ?? undefined }) }
   )
   return data?.clickCount ?? 0
+}
+
+export interface RobotReplyResult {
+  liveSessionId: string
+  replyMessageId: string
+  reply: string
+  provider: string
+  fallback?: boolean
+  fallbackReason?: string | null
+  productId?: string | null
+}
+
+/**
+ * 真实模式统一机器人应答入口（P2-6）：调用 OFBiz carpaiLiveRobotReply，
+ * 由服务端单点完成 MCP/本地降级、敏感词过滤、AI 标识与 ROBOT 消息落库。
+ * mock 模式不调用此接口（由本地 mock agent 生成）。
+ */
+export async function robotReply(input: {
+  liveSessionId: string
+  content: string
+  provider?: "auto" | "local" | "mcp"
+}): Promise<RobotReplyResult> {
+  if (LIVE_MOCK_MODE) throw new Error("mock 模式由本地 agent 生成机器人回复")
+  return liveFetch<RobotReplyResult>(
+    `/live/sessions/${encodeURIComponent(input.liveSessionId)}/robot/reply`,
+    {
+      method: "POST",
+      body: JSON.stringify({ content: input.content, provider: input.provider ?? "auto" }),
+    }
+  )
 }

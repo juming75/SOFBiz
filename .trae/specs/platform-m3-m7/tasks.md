@@ -254,16 +254,24 @@
 
 ## B1: M3 B2B 交易与多店拆单独立规格
 
-- **Status**: `pending`
+- **Status**: `in_progress`（M3-A 已完成本地实现与条件验收；M3-B 及后续 B2B 能力未开始）
 - **Priority**: `medium`
 - **Depends On**: M4 订单/结算基础数据与契约稳定；Task 0 后另立 M3 spec
+- **Completion Evidence（M3-A 切片，不等于整个 B1/M3 完成）**:
+  - 独立规格与验收记录：[platform-m3-b2b/spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/spec.md)、[platform-m3-b2b/tasks.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/tasks.md)、[platform-m3-b2b/review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/review.md)，Review 结论为 `CONDITIONAL PASS`。
+  - M3-A 已交付四店注册表、商品/行/变体/店铺元数据归属解析、整数最小货币单位分摊、`order_store_split` 持久化、一次支付后按店生成 OFBiz 订单、按店售后路由、Store/Admin 查询与 Storefront 分组展示。
+  - 本地验证：M3 相关 Jest 2 suites / 18 tests 通过；M3 写型冒烟 run `MY41H637446E63` 为 18 PASS / 0 FAIL / 0 BLOCKED，四店 OFBiz 订单为 10360–10363，拆单合计 50.00 且每店 12.50；M4 回归 run `MY41I9F3773B61` 为 33 PASS / 0 FAIL / 1 BLOCKED，唯一 BLOCKED 为旧伪造行注入被 M3 店铺归属 Guard 正确拦截。
+  - 构建与契约：Backend `tsc --noEmit`、`medusa build`、Storefront 本地 TS 5.9.3 类型检查、`next build`、OFBiz 一致性检查和 smoke 脚本语法检查均通过。
+  - 未闭环项：Admin `/app/erp` 真实浏览器视觉走查、GitHub Actions 首跑、非零税/折扣真实 E2E 夹具仍需补齐；这些项不改变 M3-A 后端与 Storefront 主链路的本地验收结论。
 - **Description**:
-  - RFQ/报价单、审批流、客户账期/信用额度、批量加购/导入、四行业选型报价工具、多店混购一次支付、按店拆单和结算记录落地。
-  - 激活并完善现有 `store_profile`、`order_store_split`、`settlement_statement` 骨架，补齐 cart/checkout/order 工作流与 Storefront/Admin UI。
+  - 首个可执行切片已拆分为 [platform-m3-b2b/spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/spec.md) 与 [platform-m3-b2b/tasks.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/tasks.md)，范围为 M3-A：四店混购、一次支付、按店拆单、按店 OFBiz 同步和可见性；该切片已完成本地条件验收。
+  - M3-B 及后续切片继续覆盖 RFQ/报价单、审批流、客户账期/信用额度、批量加购/导入、四行业选型报价工具和周期结算记录；这些能力在本总规格中仍为 backlog，不得因 M3-A 完成而标记完成。
+  - 激活并完善现有 `store_profile`、`order_store_split`、`settlement_statement` 骨架，补齐 cart/checkout/order 工作流与 Storefront/Admin UI；M3-A 不提前宣称 RFQ、账期、审批、Excel 导入、行业报价器或周期结算完成。
 - **Acceptance Criteria Addressed**: AC-9
 - **Test Requirements**:
   - `rule` TR-B1.1: M3 独立规格必须定义 RFQ→审批→报价→下单、信用/账期校验、多店购物车→一次支付→拆单的可执行验收；未批准前不宣称 M3 完成。
   - `rule` TR-B1.2: 后续实现必须提供四店混购 E2E、拆单金额合计=支付总额、按店 OFBiz 归属和行业报价夹具测试证据。
+  - `rule` TR-B1.3: M3-A 的拆单金额、店铺归属、按店 OFBiz 订单、售后隔离和权限负例必须保留可重放冒烟证据；M3-B 立项时应复用该夹具而不是绕过 `order_store_split`。
 
 ## B2: M5 MRP/报工/质检/成本差异独立规格
 

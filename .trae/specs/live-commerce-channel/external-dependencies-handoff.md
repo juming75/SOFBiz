@@ -31,7 +31,7 @@
 2. 重启 OFBiz（注意 `framework/security/config/security.properties` 启动前临时放置、启动后 `git checkout --` 还原）。
 3. 复跑 26 条 cases（`live-agent-cases.json` 的 runner 位于 `plugins/carpai-erp-bridge` 相关测试/脚本；命令沿用 T10 证据中的本地 Provider runner，将 provider 切为 `mcp`）：
    - 预期：`provider=mcp`、`degraded=false`、延迟在超时阈值内；MCP 失败时仍自动降级 `local` 且回复带 `aiLabelText`。
-   - 回归：`live-api-smoke.cjs`（32 项）+ `live-security-smoke.cjs`（45 项）。
+   - 回归：`live-api-smoke.cjs`（32 项）+ `live-security-smoke.cjs`（46 项）+ Groovy 单测 `carpailivesvc`（5 项）+ `live-sse-catchup.cjs`（3 项）+ CSV 单测 `csv.unit.spec.ts`（1 项）。
 4. 证据回填：`tasks.md` T10 Progress Evidence（cases 汇总、provider/latency、脱敏配置项名称，不含 Key）。
 
 ### 1.2 TR-10.3 评分表模板（人工）

@@ -14,9 +14,10 @@ SOFBiz OFBiz 服务切片一致性收口校验（工作区技能 ofbiz-contract-
 用法：
   python check_consistency.py                 # 自动定位工作区根（脚本位于 <root>/.trae/skills/...）
   python check_consistency.py --root D:/studying/Carpfamily/SOFBiz
-  python check_consistency.py --json          # 额外输出机器可读 JSON
+  python check_consistency.py --json          # stdout 仅输出机器可读 JSON
 
-退出码：0 全部通过；1 存在不一致；2 路径/解析等执行错误。
+退出码：0 全部通过；1 存在不一致；2 路径/XML/IO 等执行错误。
+--json 模式成功/失败均只向 stdout 输出一个 JSON 对象；执行错误输出含 fatal 字段的 JSON。
 仅使用 Python 标准库。
 """
 import argparse
@@ -27,8 +28,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
+class ContractCheckFatalError(RuntimeError):
+    """输入路径、XML 或 IO 导致检查器无法执行；对应退出码 2。"""
+
+
 def parse_xml(path: Path):
-    return ET.parse(str(path)).getroot()
+    try:
+        return ET.parse(str(path)).getroot()
+    except (ET.ParseError, OSError) as exc:
+        raise ContractCheckFatalError(f"XML 读取/解析失败 {path}: {exc}") from exc
 
 
 def collect_servicedef_services(svc_dir: Path):
@@ -36,10 +44,7 @@ def collect_servicedef_services(svc_dir: Path):
     found = {}
     files = sorted(svc_dir.glob("*.xml"))
     for f in files:
-        try:
-            root = parse_xml(f)
-        except ET.ParseError as e:
-            raise RuntimeError(f"XML 解析失败 {f}: {e}") from e
+        root = parse_xml(f)
         for svc in root.iter("service"):
             name = svc.get("name")
             if name:
@@ -95,53 +100,106 @@ def collect_groovy_error_codes(groovy_dir: Path):
     return hits
 
 
+def _split_md_row(line: str):
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _iter_named_code_tables(error_md: Path):
+    """只遍历表头为 | HTTP | code | ... 的 Markdown 数据表。
+
+    错误码文档还包含旧码映射表（旧临时码/新注册码）和传输层表（HTTP/场景/...），
+    不能按“任意表格第二列”提取注册码，避免把其他码域误当成业务注册码。
+    """
+    lines = error_md.read_text(encoding="utf-8", errors="replace").splitlines()
+    separator_pat = re.compile(r"^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.strip().startswith("|") and i + 1 < len(lines) and separator_pat.match(lines[i + 1]):
+            header = _split_md_row(line)
+            j = i + 2
+            if len(header) >= 2 and header[0] == "HTTP" and header[1] == "code":
+                rows = []
+                while j < len(lines) and lines[j].strip().startswith("|"):
+                    rows.append(_split_md_row(lines[j]))
+                    j += 1
+                yield header, rows
+                i = j
+                continue
+        i += 1
+
+
 def collect_registered_codes(error_md: Path):
-    """从 markdown 注册表提取 code 列整数（仅 | HTTP | code | 数据表）。"""
-    text = error_md.read_text(encoding="utf-8")
+    """从表头为 | HTTP | code | 的注册表提取整数 code（含成功码 0）。"""
     codes = set()
-    for line in text.splitlines():
-        if not line.strip().startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 2:
-            continue
-        code_cell = cells[1]
-        m = re.fullmatch(r"`?(\d{1,5})`?", code_cell)
-        if m:
-            codes.add(int(m.group(1)))
+    for _header, rows in _iter_named_code_tables(error_md):
+        for cells in rows:
+            if len(cells) < 2:
+                continue
+            m = re.fullmatch(r"`?(\d{1,5})`?", cells[1])
+            if m:
+                codes.add(int(m.group(1)))
     return codes
 
 
 def collect_registered_string_codes(error_md: Path):
-    """从 markdown 注册表提取字符串错误码（如 LIVE_CART_ID_REQUIRED）。"""
-    text = error_md.read_text(encoding="utf-8")
+    """从同一注册表提取字符串错误码（如 LIVE_CART_ID_REQUIRED）。"""
     codes = set()
-    for line in text.splitlines():
-        if not line.strip().startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 2:
-            continue
-        m = re.fullmatch(r"`?([A-Z][A-Z0-9_]{2,})`?", cells[1])
-        if m:
-            codes.add(m.group(1))
+    for _header, rows in _iter_named_code_tables(error_md):
+        for cells in rows:
+            if len(cells) < 2:
+                continue
+            m = re.fullmatch(r"`?([A-Z][A-Z0-9_]{2,})`?", cells[1])
+            if m:
+                codes.add(m.group(1))
     return codes
 
 
+def _resolve_http_status(lines, zero_based_index, status_pat, dynamic_status_pat):
+    """把 code 行关联到同一响应中的 HTTP 状态。
+
+    返回 (http_status, source)：
+      same_line       —— status(400).json({ code }) 在同一物理行
+      preceding_line  —— res.status(400).json({ 与 code 分行书写，向上最多回看 8 行
+      dynamic         —— res.status(variable)，静态无法确定状态码
+      unresolved      —— 未找到可关联状态；调用方必须计入 skipped，不得静默跳过
+    """
+    line = lines[zero_based_index]
+    m = status_pat.search(line)
+    if m:
+        return int(m.group(1)), "same_line"
+    if dynamic_status_pat.search(line):
+        return None, "dynamic"
+    for j in range(zero_based_index - 1, max(-1, zero_based_index - 9), -1):
+        previous = lines[j]
+        m = status_pat.search(previous)
+        if m:
+            return int(m.group(1)), "preceding_line"
+        if dynamic_status_pat.search(previous):
+            return None, "dynamic"
+    return None, "unresolved"
+
+
 def collect_medusa_api_codes(api_dir: Path):
-    """扫描 Medusa API 路由中的数字/字符串错误码。返回 (numeric, strings)。"""
+    """扫描 Medusa API 路由中的数字/字符串错误码。
+
+    numeric 元组：(file, line, code, http_status, http_source)。
+    strings 元组：(file, line, code, http_status)。
+    """
     numeric, strings = [], []
     num_pat = re.compile(r"code\s*:\s*(\d{1,5})")
     str_pat = re.compile(r"code\s*:\s*[\"']([A-Z][A-Z0-9_]{2,})[\"']")
-    status_pat = re.compile(r"status\(\s*(\d{3})\s*\)")
+    status_pat = re.compile(r"\.status\(\s*(\d{3})\s*\)")
+    dynamic_status_pat = re.compile(r"\.status\(\s*[A-Za-z_$][\w$]*\s*\)")
     for f in sorted(api_dir.rglob("*.ts")):
-        for lineno, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            http_match = status_pat.search(line)
-            http = int(http_match.group(1)) if http_match else None
+        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        rel = str(f.relative_to(api_dir))
+        for lineno, line in enumerate(lines, 1):
+            http, http_source = _resolve_http_status(lines, lineno - 1, status_pat, dynamic_status_pat)
             for m in num_pat.finditer(line):
-                numeric.append((str(f.relative_to(api_dir)), lineno, int(m.group(1)), http))
+                numeric.append((rel, lineno, int(m.group(1)), http, http_source))
             for m in str_pat.finditer(line):
-                strings.append((str(f.relative_to(api_dir)), lineno, m.group(1), http))
+                strings.append((rel, lineno, m.group(1), http))
     return numeric, strings
 
 
@@ -191,10 +249,15 @@ def main():
     required = [rest_xml, svc_dir, groovy_dir, openapi_yaml, sof_openapi_yaml, medusa_api_dir, error_md]
     missing = [str(p) for p in required if not p.exists()]
     if missing:
-        print("[FATAL] 缺少必要路径:")
-        for p in missing:
-            print("  -", p)
-        print("可用 --root 指定正确的工作区根。")
+        message = "缺少必要路径；可用 --root 指定正确的工作区根。"
+        if args.json:
+            report.update({"ok": False, "fatal": "missing required paths", "missing_paths": missing})
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print("[FATAL] 缺少必要路径:", file=sys.stderr)
+            for p in missing:
+                print("  -", p, file=sys.stderr)
+            print(message, file=sys.stderr)
         sys.exit(2)
 
     # 1) servicedef
@@ -227,8 +290,17 @@ def main():
 
     # 6) Medusa API 路由错误码
     medusa_numeric, medusa_strings = collect_medusa_api_codes(medusa_api_dir)
-    report["checks"]["medusa_codes"] = {"numeric_sites": len(medusa_numeric),
-                                        "string_sites": len(medusa_strings)}
+    medusa_http_unverified = [
+        {"file": file, "line": line, "code": code, "reason": source}
+        for file, line, code, http, source in medusa_numeric
+        if code != 0 and http is None
+    ]
+    report["checks"]["medusa_codes"] = {
+        "numeric_sites": len(medusa_numeric),
+        "string_sites": len(medusa_strings),
+        "http_aligned_sites": sum(1 for item in medusa_numeric if item[3] is not None),
+        "http_alignment_unverified": medusa_http_unverified,
+    }
 
     # 7) sof-erp-commerce OpenAPI 核心 operation 与两份 OpenAPI 的码引用
     sof_op_ids = collect_openapi_operation_ids(sof_openapi_yaml)
@@ -289,7 +361,7 @@ def main():
 
     # ── 断言 F：Medusa API 数字码已登记 + 编码规则 ──
     medusa_bad_registry, medusa_bad_rule = [], []
-    for file, line, code, http in medusa_numeric:
+    for file, line, code, http, http_source in medusa_numeric:
         if code != 0 and code not in registered:
             medusa_bad_registry.append({"file": file, "line": line, "code": code})
         if code != 0 and (not (400 <= code // 100 <= 599) or not (1 <= code % 100 <= 99)):
@@ -297,7 +369,8 @@ def main():
                                     "hint": "业务码必须等于 HTTP*100 + 序号(1..99)"})
         if code != 0 and http is not None and code // 100 != http:
             medusa_bad_rule.append({"file": file, "line": line, "code": code, "http": http,
-                                    "hint": "code 前三位必须与 res.status(http) 一致"})
+                                    "http_source": http_source,
+                                    "hint": "code 前三位必须与 res.status(http) 一致（支持同行或向上 8 行内关联）"})
     if medusa_bad_registry:
         problems.append({"check": "medusa-error-code-registered", "sites": medusa_bad_registry,
                          "hint": "Medusa API 路由使用了未在 contracts/errors/error-codes.md 登记的数字码"})
@@ -329,14 +402,14 @@ def main():
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
+        sys.exit(1 if problems else 0)
 
     if problems:
-        if not args.json:
-            print("CONSISTENCY FAIL")
-            for p in problems:
-                print(f"  [FAIL] {p['check']}: {p.get('missing') or p.get('sites')}")
-                if p.get("hint"):
-                    print(f"         hint: {p['hint']}")
+        print("CONSISTENCY FAIL")
+        for p in problems:
+            print(f"  [FAIL] {p['check']}: {p.get('missing') or p.get('sites')}")
+            if p.get("hint"):
+                print(f"         hint: {p['hint']}")
         sys.exit(1)
 
     print("CONSISTENCY OK")
@@ -345,10 +418,25 @@ def main():
     print(f"  Groovy methods      : {len(groovy_methods)}")
     print(f"  live OpenAPI ops    : {len(live_rest_services & op_ids)} / paths {len(openapi_live_paths)}")
     print(f"  error codes         : {len(code_hits)} fail() sites, {len(registered)} numeric codes + {len(registered_strings)} string codes")
-    print(f"  Medusa API codes    : {len(medusa_numeric)} numeric sites, {len(medusa_strings)} string sites")
+    print(f"  Medusa API codes    : {len(medusa_numeric)} numeric sites, {len(medusa_strings)} string sites, "
+          f"{len(medusa_http_unverified)} HTTP alignment unresolved/dynamic")
     print(f"  sof-erp OpenAPI ops : {len(sof_op_ids)}, OpenAPI code refs {len(openapi_code_refs)}")
     print("  所有 REST 引用均有 servicedef + Groovy 实现；直播契约/路径一一对应；两侧错误码与 OpenAPI 引用全部合规登记。")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ContractCheckFatalError as exc:
+        if "--json" in sys.argv:
+            print(json.dumps({"ok": False, "fatal": str(exc), "problems": []}, ensure_ascii=False, indent=2))
+        else:
+            print(f"[FATAL] {exc}", file=sys.stderr)
+        sys.exit(2)
+    except (OSError, UnicodeError) as exc:
+        message = f"文件读取/IO 失败: {exc}"
+        if "--json" in sys.argv:
+            print(json.dumps({"ok": False, "fatal": message, "problems": []}, ensure_ascii=False, indent=2))
+        else:
+            print(f"[FATAL] {message}", file=sys.stderr)
+        sys.exit(2)

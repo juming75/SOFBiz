@@ -22,6 +22,7 @@ import java.sql.Timestamp
 import java.text.SimpleDateFormat
 
 import java.io.BufferedReader
+import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -32,8 +33,16 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.net.URL
+import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.security.KeyStore
 import java.security.MessageDigest
+
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLParameters
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManagerFactory
 
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -45,6 +54,7 @@ import org.apache.ofbiz.base.util.cache.UtilCache
 import org.apache.ofbiz.entity.GenericValue
 import org.apache.ofbiz.entity.condition.EntityCondition
 import org.apache.ofbiz.entity.condition.EntityOperator
+import org.apache.ofbiz.entity.transaction.TransactionUtil
 import org.apache.ofbiz.entity.util.EntityQuery
 
 /**
@@ -1141,6 +1151,7 @@ Map carpaiLiveCreateRobotConfig() {
  * 下单校验（T9）：场次非直播中（42211）、商品不在小黄车/已下架（42212）、配额不足（42213）整单拒绝。
  */
 Map carpaiLiveRecordOrderAttribution() {
+    boolean began = false
     try {
         String liveSessionId = parameters.liveSessionId
         if (!liveSessionId) return fail(400, 40001, '缺少 liveSessionId')
@@ -1217,6 +1228,8 @@ Map carpaiLiveRecordOrderAttribution() {
             if (check.error != null) return check.error
         }
 
+        // P2-5：所有校验通过后再开启服务内事务，写入与计数同成同败；失败显式回滚，返回正常 fail 信封
+        began = TransactionUtil.begin()
         writeOrderAttr(orderId, 'LIVE_SESSION_ID', liveSessionId, 'CarpAI live session attribution')
         writeOrderAttr(orderId, 'LIVE_ROOM_ID', liveRoomId, 'CarpAI live room attribution')
         writeOrderAttr(orderId, 'LIVE_ANCHOR_TYPE', anchorType, 'CarpAI live anchor type')
@@ -1250,6 +1263,8 @@ Map carpaiLiveRecordOrderAttribution() {
             ])
         }
 
+        TransactionUtil.commit(began)
+        began = false
         invalidateLiveStateCache(liveSessionId)
         return ok([
                 orderId        : orderId,
@@ -1262,6 +1277,12 @@ Map carpaiLiveRecordOrderAttribution() {
                 warnings       : warnings
         ])
     } catch (Exception e) {
+        if (began) {
+            try { TransactionUtil.rollback(true, 'carpaiLiveRecordOrderAttribution', e) } catch (Exception ignored) {}
+        }
+        if (isUniqueViolation(e, 'order_attribute')) {
+            return fail(409, 40901, "订单 ${parameters.orderId ?: parameters.channelOrderId} 正在/已被其他请求归因，请重试确认")
+        }
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "记录直播订单归因失败: ${e.message}")
     }
@@ -1275,6 +1296,7 @@ Map carpaiLiveRecordOrderAttribution() {
  *       stockSold  = 商品数量合计；gmvAmount = quantity × unitPrice 合计。
  */
 Map carpaiLiveReconcileCounts() {
+    boolean began = false
     try {
         String liveSessionId = parameters.liveSessionId
         if (!liveSessionId) return fail(400, 40001, '缺少 liveSessionId')
@@ -1313,6 +1335,8 @@ Map carpaiLiveReconcileCounts() {
             }
         }
 
+        // P2-5：重算完成后开启服务内事务批量写回，失败显式回滚，返回正常 fail 信封
+        began = TransactionUtil.begin()
         List<Map> resultItems = []
         List<GenericValue> liveProducts = EntityQuery.use(delegator).from('CarpaiLiveProduct')
                 .where('liveSessionId', liveSessionId).orderBy('displaySeq').queryList()
@@ -1338,6 +1362,8 @@ Map carpaiLiveReconcileCounts() {
                     after        : [orderCount: newOrderCount, stockSold: newStockSold, gmvAmount: newGmv]
             ])
         }
+        TransactionUtil.commit(began)
+        began = false
         invalidateLiveStateCache(liveSessionId)
         return ok([
                 liveSessionId   : liveSessionId,
@@ -1346,6 +1372,9 @@ Map carpaiLiveReconcileCounts() {
                 reconciledAt    : ts(UtilDateTime.nowTimestamp())
         ])
     } catch (Exception e) {
+        if (began) {
+            try { TransactionUtil.rollback(true, 'carpaiLiveReconcileCounts', e) } catch (Exception ignored) {}
+        }
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "直播计数校准失败: ${e.message}")
     }
@@ -2320,41 +2349,128 @@ private Map checkRedisMessageRateLimit(String liveSessionId, String actorKey, St
     return checkRedisRateLimitBuckets(buckets)
 }
 
-/** Redis 固定窗口计数（Lua INCR+EXPIRE 原子）；返回 [denied: map|null]；未配置/异常返回 null */
+/**
+ * Redis 固定窗口计数（Lua INCR+EXPIRE 原子）；返回 [denied: map|null]；未配置/异常返回 null。
+ * P2-18：支持 redis:// 与 rediss://（TLS）、user:pass@ ACL AUTH、连接复用（UtilCache 单连接 + 同步），
+ * 连续失败 30s 熔断直接回退进程内限流，避免每请求短连接超时放大延迟。
+ */
 private Map checkRedisRateLimitBuckets(List<Map> buckets) {
     String redisUri = liveReadConfig('carpai.live.ratelimit.redis-uri', '')
-    if (!redisUri || !redisUri.startsWith('redis://')) return null
-    Socket socket = null
+    if (!redisUri || !(redisUri.startsWith('redis://') || redisUri.startsWith('rediss://'))) return null
     try {
-        URI uri = new URI(redisUri)
-        String host = uri.host ?: '127.0.0.1'
-        int port = uri.port > 0 ? uri.port : 6379
-        socket = new Socket()
-        socket.connect(new InetSocketAddress(host, port), 500)
-        socket.setSoTimeout(1000)
+        def circuit = UtilCache.getOrCreateUtilCache('carpai.live.redis.circuit', 10, 10, 0L, false)
+        Object openUntil = circuit.get('openUntil')
+        long now = System.currentTimeMillis()
+        if (openUntil instanceof Number && now < ((Number) openUntil).longValue()) return null
+    } catch (Exception ignored) {
+    }
+    try {
+        String lua = "local c = redis.call('INCR', KEYS[1]); if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return c"
+        def connCache = UtilCache.getOrCreateUtilCache('carpai.live.redis.conn', 2, 2, 0L, false)
+        Map denied = null
+        synchronized (connCache) {
+            Map conn = redisEnsureConnection(connCache, redisUri)
+            for (Map bucket : buckets) {
+                String reply
+                try {
+                    reply = redisCommand(conn.writer as Writer, conn.reader as BufferedReader, ['EVAL', lua, '1', bucket.key.toString(), '10'])
+                } catch (Exception first) {
+                    // 复用连接可能被服务端空闲关闭：仅重试当前桶，避免已计数桶被整桶重放多计（P2-24）
+                    redisCloseConnection(connCache, conn)
+                    conn = redisEnsureConnection(connCache, redisUri)
+                    reply = redisCommand(conn.writer as Writer, conn.reader as BufferedReader, ['EVAL', lua, '1', bucket.key.toString(), '10'])
+                }
+                long count = Long.parseLong(reply)
+                if (count > (bucket.limit as long)) {
+                    denied = [denied: fail(429, 42901, bucket.msg.toString())]
+                    break
+                }
+            }
+        }
+        try {
+            UtilCache.getOrCreateUtilCache('carpai.live.redis.circuit', 10, 10, 0L, false).remove('openUntil')
+        } catch (Exception ignored) {
+        }
+        return denied != null ? denied : [denied: null]
+    } catch (Exception e) {
+        try {
+            UtilCache.getOrCreateUtilCache('carpai.live.redis.circuit', 10, 10, 0L, false)
+                    .put('openUntil', System.currentTimeMillis() + 30000L, 30000L)
+        } catch (Exception ignored) {
+        }
+        Debug.logWarning("Redis 限流不可用，熔断 30s 并回退进程内限流: ${e.message}", 'CarpaiLiveServices')
+        return null
+    }
+}
+
+/** 建立/复用 Redis 连接（支持 rediss:// TLS 与 user:pass@ ACL AUTH） */
+private Map redisEnsureConnection(def connCache, String redisUri) {
+    Map cached = connCache.get('main') as Map
+    if (cached != null && redisUri == cached.uri) return cached
+    if (cached != null) redisCloseConnection(connCache, cached)
+    URI uri = new URI(redisUri)
+    String host = uri.host ?: '127.0.0.1'
+    int port = uri.port > 0 ? uri.port : 6379
+    Socket raw = new Socket()
+    Socket socket = raw
+    try {
+        raw.connect(new InetSocketAddress(host, port), 500)
+        raw.setSoTimeout(1000)
+        if ('rediss'.equalsIgnoreCase(uri.scheme)) {
+            SSLSocketFactory factory = SSLSocketFactory.getDefault()
+            String truststorePath = liveReadConfig('carpai.live.ratelimit.redis-truststore', '')
+            if (truststorePath) {
+                KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType())
+                String truststorePass = liveReadConfig('carpai.live.ratelimit.redis-truststore-password', '')
+                FileInputStream fis = new FileInputStream(truststorePath)
+                try {
+                    ks.load(fis, truststorePass ? truststorePass.toCharArray() : null)
+                } finally {
+                    try { fis.close() } catch (Exception ignored) {}
+                }
+                TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+                tmf.init(ks)
+                SSLContext ctx = SSLContext.getInstance('TLS')
+                ctx.init(null, tmf.getTrustManagers(), null)
+                factory = ctx.getSocketFactory()
+            }
+            // 传 host/port 以发送 SNI；开启 HTTPS 主机名校验（P2-24）
+            SSLSocket ssl = (SSLSocket) factory.createSocket(raw, host, port, true)
+            SSLParameters params = ssl.getSSLParameters()
+            params.setEndpointIdentificationAlgorithm('HTTPS')
+            ssl.setSSLParameters(params)
+            ssl.startHandshake()
+            socket = ssl
+        }
         BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
         Writer writer = new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)
         String userInfo = uri.userInfo
         if (userInfo) {
-            String pass = userInfo.contains(':') ? userInfo.substring(userInfo.indexOf(':') + 1) : userInfo
-            if (pass) redisCommand(writer, reader, ['AUTH', pass])
-        }
-        String lua = "local c = redis.call('INCR', KEYS[1]); if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return c"
-        for (Map bucket : buckets) {
-            String reply = redisCommand(writer, reader, ['EVAL', lua, '1', bucket.key.toString(), '10'])
-            long count = Long.parseLong(reply)
-            if (count > (bucket.limit as long)) {
-                return [denied: fail(429, 42901, bucket.msg.toString())]
+            // RFC3986 userinfo 中 '+' 是字面量，先转义避免 URLDecoder 解成空格（P2-24）
+            String decoded = URLDecoder.decode(userInfo.replace('+', '%2B'), 'UTF-8')
+            if (decoded.contains(':')) {
+                String user = decoded.substring(0, decoded.indexOf(':'))
+                String pass = decoded.substring(decoded.indexOf(':') + 1)
+                if (user) redisCommand(writer, reader, ['AUTH', user, pass])
+                else if (pass) redisCommand(writer, reader, ['AUTH', pass])
+            } else if (decoded) {
+                redisCommand(writer, reader, ['AUTH', decoded])
             }
         }
-        return [denied: null]
+        Map conn = [uri: redisUri, socket: socket, reader: reader, writer: writer]
+        connCache.put('main', conn)
+        return conn
     } catch (Exception e) {
-        Debug.logWarning("Redis 限流不可用，回退进程内限流: ${e.message}", 'CarpaiLiveServices')
-        return null
-    } finally {
-        if (socket != null) {
-            try { socket.close() } catch (Exception ignored) {}
-        }
+        try { socket.close() } catch (Exception ignored) {}
+        try { raw.close() } catch (Exception ignored) {}
+        throw e
+    }
+}
+
+private void redisCloseConnection(def connCache, Map conn) {
+    try { connCache.remove('main') } catch (Exception ignored) {}
+    if (conn?.socket != null) {
+        try { conn.socket.close() } catch (Exception ignored) {}
     }
 }
 

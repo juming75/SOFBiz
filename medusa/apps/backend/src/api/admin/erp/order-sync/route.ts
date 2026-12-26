@@ -3,6 +3,8 @@ import { ERP_INTEGRATION_MODULE } from "../../../../modules/erp-integration"
 import { ensureOfbizOrderExists } from "../../../../lib/erp-order-sync"
 import { queryInt, queryString } from "../../../../lib/live-admin"
 import { recordErpAdminAudit } from "../../../../lib/erp-admin-audit"
+import { SETTLEMENT_MODULE } from "../../../../modules/settlement"
+import type { OrderStoreSplitRecord } from "../../../../lib/order-store-splits"
 
 interface OrderSyncRecord {
   id: string
@@ -13,6 +15,10 @@ interface OrderSyncRecord {
 interface OrderSyncServiceLike {
   listErpOrderSyncs(filter: Record<string, unknown>, config?: Record<string, unknown>): Promise<OrderSyncRecord[]>
   retrieveErpOrderSync(id: string): Promise<OrderSyncRecord>
+}
+
+interface SettlementServiceLike {
+  listOrderStoreSplits(filter: Record<string, unknown>, config?: Record<string, unknown>): Promise<OrderStoreSplitRecord[]>
 }
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
@@ -28,7 +34,17 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     order: { created_at: "DESC" },
     take: limit,
   })
-  res.json({ items, count: items.length })
+  const settlement = req.scope.resolve(SETTLEMENT_MODULE) as SettlementServiceLike
+  const itemsWithSplits = await Promise.all(
+    items.map(async (item) => {
+      const splits = await settlement.listOrderStoreSplits(
+        { order_id: item.order_id },
+        { order: { created_at: "ASC" }, take: 100 }
+      )
+      return { ...item, splits }
+    })
+  )
+  res.json({ items: itemsWithSplits, count: itemsWithSplits.length })
 }
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {

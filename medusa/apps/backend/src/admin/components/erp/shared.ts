@@ -4,6 +4,27 @@
  * 仅使用管理端会话 Cookie（credentials: include），不接触任何鉴权 Token / Webhook Secret。
  */
 
+export interface ErpOrderStoreSplit {
+  id: string
+  split_key?: string
+  order_id: string
+  store_code: string
+  currency_code?: string
+  item_ids?: string[] | null
+  items_amount?: string | number | null
+  shipping_amount?: string | number | null
+  tax_amount?: string | number | null
+  discount_amount?: string | number | null
+  payable_amount?: string | number | null
+  status?: string
+  sync_status?: "pending" | "synced" | "failed" | string
+  channel_order_id?: string | null
+  ofbiz_order_id?: string | null
+  sync_error?: string | null
+  attempts?: number | null
+  synced_at?: string | null
+}
+
 export interface ErpOrderSync {
   id: string
   order_id: string
@@ -14,6 +35,7 @@ export interface ErpOrderSync {
   idempotency_key?: string | null
   last_error?: string | null
   response?: Record<string, unknown> | null
+  splits?: ErpOrderStoreSplit[]
   synced_at?: string | null
   next_retry_at?: string | null
   created_at?: string | null

@@ -1,0 +1,89 @@
+name: Platform M3 Multi-store Smoke
+
+on:
+  pull_request:
+    paths:
+      - "medusa/apps/backend/src/lib/m3-multi-store.ts"
+      - "medusa/apps/backend/src/lib/order-store-splits.ts"
+      - "medusa/apps/backend/src/lib/erp-order-sync.ts"
+      - "medusa/apps/backend/src/lib/erp-after-sales-sync.ts"
+      - "medusa/apps/backend/src/lib/erp-reconciliation.ts"
+      - "medusa/apps/backend/src/api/store/erp/order-splits/**"
+      - "medusa/apps/backend/src/api/store/erp/after-sales/**"
+      - "medusa/apps/backend/src/api/admin/erp/order-sync/**"
+      - "medusa/apps/backend/src/modules/store-profile/**"
+      - "medusa/apps/backend/src/modules/settlement/**"
+      - "medusa/apps/backend/src/admin/components/erp/**"
+      - "medusa/apps/storefront/src/lib/store-groups.ts"
+      - "medusa/apps/storefront/src/app/cart/**"
+      - "medusa/apps/storefront/src/app/checkout/**"
+      - "medusa/apps/storefront/src/app/order/**"
+      - "plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs"
+      - "plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs"
+      - "contracts/mappings/core-objects.md"
+      - ".github/workflows/platform-m3-smoke.yml"
+  workflow_dispatch:
+    inputs:
+      run_write_smoke:
+        description: "Run write-enabled M3 smoke against configured environment"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  static-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+      - name: Install Medusa dependencies
+        working-directory: medusa
+        run: npm ci
+      - name: M3 unit tests
+        working-directory: medusa/apps/backend
+        env:
+          TEST_TYPE: unit
+          NODE_OPTIONS: --experimental-vm-modules
+        run: node ../../node_modules/jest/bin/jest.js --runInBand --forceExit src/lib/__tests__/m3-multi-store.unit.spec.ts src/lib/__tests__/erp-integration.unit.spec.ts
+      - name: Backend typecheck
+        working-directory: medusa/apps/backend
+        run: node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json
+      - name: Storefront typecheck
+        working-directory: medusa/apps/storefront
+        run: npm run typecheck
+      - name: Smoke script syntax
+        run: node --check plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: OFBiz contract consistency
+        run: python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py
+
+  write-smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_write_smoke }}
+    runs-on: ubuntu-latest
+    needs: static-contract
+    env:
+      SMOKE_ALLOW_WRITES: "1"
+      MEDUSA_BASE_URL: ${{ vars.M3_MEDUSA_BASE_URL || 'http://127.0.0.1:9000' }}
+      OFBIZ_BASE_URL: ${{ vars.M3_OFBIZ_BASE_URL || 'http://127.0.0.1:8089' }}
+      MEDUSA_ADMIN_EMAIL: ${{ secrets.MEDUSA_ADMIN_EMAIL }}
+      MEDUSA_ADMIN_PASSWORD: ${{ secrets.MEDUSA_ADMIN_PASSWORD }}
+      PUBLISHABLE_API_KEY: ${{ secrets.PUBLISHABLE_API_KEY }}
+      OFBIZ_REST_USER: ${{ secrets.OFBIZ_REST_USER }}
+      OFBIZ_REST_PASSWORD: ${{ secrets.OFBIZ_REST_PASSWORD }}
+      M3_OFBIZ_PRODUCT_IDS: ${{ vars.M3_OFBIZ_PRODUCT_IDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run M3 multi-store smoke
+        run: node plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs

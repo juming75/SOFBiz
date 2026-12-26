@@ -42,6 +42,11 @@ desktop.ini
 .*.swo
 *.patch
 node_modules/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+
 /.env
 /.env.local
 /docs/asciidoc/images/

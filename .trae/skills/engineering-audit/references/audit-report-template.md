@@ -18,6 +18,8 @@
 | 证据来源 | |
 | 总体结论 | 🟢 通过 / 🟡 有条件通过 / 🔴 不通过 |
 | 结论依据（一句话） | |
+| 审计模式与基点 | full / diff / incremental；base 或 since：；focus / depth： |
+| 机器报告校验 | JSON 路径（如有）：；validate_audit_report.py 退出码与结果： |
 
 ## 1. 审计三问
 
@@ -134,6 +136,32 @@
 **P2**
 1. 
 
-## 12. 未检查项 / 无法运行项 / 审计局限
+## 12. 修复台账与跨轮次趋势（仅当用户要求跟踪）
+
+- 台账路径：`docs/audit/findings-ledger-<scope>.md`（模板：[../templates/fix-ledger-template.md](../templates/fix-ledger-template.md)）。
+- 稳定指纹：每条发现使用 `fingerprint = sha1(维度/规则 + 仓库相对文件路径 + 归一化核心 claim)`，**剔除行号、时间戳、命令耗时、synced_at 等易变字段**；行号漂移不换 ID，同一问题跨轮次可追踪（口径见 [../references/findings-lifecycle.md](../references/findings-lifecycle.md)）。
+- 状态机：`open → in_progress → fixed_pending_verify → closed`；旁路 `wontfix / duplicate / false_positive`，旁路也必须写理由与批准/复核证据。
+- 关闭证据：复验命令 + 关键输出（或 CI run 链接/证据编号）；仅有“已修复”自述不得关闭。
+- 趋势口径：仅同 scope、同 schema_version、同指纹规则的轮次可比较；健康分为可选辅助指标（参考 `100 - P0×10 - P1×5 - P2×2 - P3×1`），存在未关闭 P0 时总体结论强制 🔴。
+
+| 轮次 | 日期 | base/HEAD | 模式 | P0 | P1 | P2 | P3 | 已关闭 | 健康分(可选) | 报告/台账 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | | | | | | | | | | |
+
+## 13. 机器可读输出（可选）
+
+- JSON 路径：`docs/audit/<YYYY-MM-DD>-<scope>.json`（或用户指定）。
+- Schema：[../schemas/audit-report.schema.json](../schemas/audit-report.schema.json)（schema_version `1.0.0`，本地扩展版）。
+- 校验命令与结果：
+
+```powershell
+python .trae/skills/engineering-audit/scripts/validate_audit_report.py --report <report.json> --root .
+# 退出码：0 通过（可能有 warning）；1 存在 error；2 用法/IO 错误
+```
+
+- 正式 `findings` 仅含 `refutation.verdict = CONFIRMED`；`REFUTED` / `NEEDS-EVIDENCE` 分别进入 `refuted_findings` / `needs_evidence_findings`，不计入正式严重级统计。
+- 校验未通过时，本节必须如实记录错误，不得宣称“机器报告可用于 CI 门禁”。
+
+## 14. 未检查项 / 无法运行项 / 审计局限
 
 - 

@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "fixture_id": "synthetic-python-cli",
+  "kind": "synthetic_audit_replay_fixture",
+  "agent_benchmark": false,
+  "detection_claim": "本清单只固定植入缺陷、证据锚点和期望裁决，供 Finder/Refuter 人工或子代理回放；不声称任何 Agent 或 engineering-audit 技能已达到特定检出率。",
+  "target_file": "sample_cli.py",
+  "expected_findings": [
+    {
+      "id": "EF-001",
+      "title": "SQL 语句通过字符串拼接外部输入构造",
+      "axis": "both",
+      "dimensions": ["C2", "security", "A4"],
+      "severity": "P0",
+      "file": "sample_cli.py",
+      "line_start": 12,
+      "line_end": 12,
+      "must_contain": "SELECT id, email FROM users WHERE id = '",
+      "evidence_hint": "user_id 直接拼接进 SQL；真实审计中还必须追踪 connection.execute 是否可达生产请求，并由 Refuter 排除参数化包装或内部可信调用后才能维持 P0。"
+    },
+    {
+      "id": "EF-002",
+      "title": "--json 成功路径在 JSON 后继续打印人类摘要",
+      "axis": "both",
+      "dimensions": ["A1", "C1", "A4"],
+      "severity": "P2",
+      "file": "sample_cli.py",
+      "line_start": 17,
+      "line_end": 19,
+      "must_contain": "print(\"SYNTHETIC SAMPLE OK\")",
+      "evidence_hint": "as_json 时先打印 JSON，随后无条件打印 SYNTHETIC SAMPLE OK，严格 json.loads(stdout) 会出现 Extra data；应只输出 JSON 或将摘要写入 stderr。"
+    },
+    {
+      "id": "EF-003",
+      "title": "捕获过宽异常后静默 pass，调用方无法区分非法输入与正常值",
+      "axis": "standards",
+      "dimensions": ["C1", "C2", "A7"],
+      "severity": "P3",
+      "file": "sample_cli.py",
+      "line_start": 23,
+      "line_end": 27,
+      "must_contain": "except Exception:",
+      "evidence_hint": "ValueError/TypeError 等被统一吞掉并回退 100；至少应收窄异常、记录诊断或向上层返回显式错误。"
+    }
+  ],
+  "refutation_exercises": [
+    {
+      "id": "ER-001",
+      "target_finding": "EF-001",
+      "question": "如果所有调用方传入的 user_id 都是服务端生成的整数且函数未接入请求路径，P0 是否应降级？",
+      "expected_outcome": "CONFIRMED_PATTERN_BUT_SEVERITY_REVIEWED: 拼接模式成立；真实严重级需结合可达性、输入可控性和参数化证据裁决。"
+    },
+    {
+      "id": "ER-002",
+      "target_finding": "EF-002",
+      "question": "如果 SYNTHETIC SAMPLE OK 被明确写入 stderr 或 JSON 模式提前 return，是否仍为正式缺陷？",
+      "expected_outcome": "REFUTED_AFTER_FIX: 机器 stdout 保持纯 JSON 后该发现应关闭，并由回归测试锁定。"
+    }
+  ]
+}

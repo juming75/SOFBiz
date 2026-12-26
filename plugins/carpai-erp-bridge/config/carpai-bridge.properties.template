@@ -55,9 +55,12 @@ carpai.debug.log-api-key=false
 # ────────────────────────────────────────
 # 4. 直播弹幕限流共享存储（O-2：多实例一致）
 # ────────────────────────────────────────
-# Redis URI（redis://127.0.0.1:6379 或 redis://:password@host:6379）
-#   环境变量: CARPAI_LIVE_REDIS_URI；未配置/连接失败时自动回退进程内限流（单实例）
+# Redis URI（redis://127.0.0.1:6379、redis://:password@host:6379、redis://user:pass@host:6379 ACL、rediss://host:6379 TLS）
+#   环境变量: CARPAI_LIVE_REDIS_URI；未配置/连接失败时自动回退进程内限流（单实例）；连续失败 30s 熔断避免每请求超时放大
 carpai.live.ratelimit.redis-uri=__ENV__CARPAI_LIVE_REDIS_URI
+# rediss:// 可选自签 CA truststore（JKS/PKCS12 路径与密码；留空使用 JVM 默认 truststore）
+carpai.live.ratelimit.redis-truststore=__ENV__CARPAI_LIVE_REDIS_TRUSTSTORE
+carpai.live.ratelimit.redis-truststore-password=__ENV__CARPAI_LIVE_REDIS_TRUSTSTORE_PASSWORD
 
 # =====================================================================
 # 密钥注入方式 (任选其一)

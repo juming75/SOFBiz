@@ -340,20 +340,4 @@ export function optionalText(value: string): string | undefined {
   return trimmed ? trimmed : undefined
 }
 
-/** 生成并下载 CSV（带 UTF-8 BOM，Excel 可直接打开中文） */
-export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | null | undefined>>) {
-  const escape = (cell: string | number | null | undefined) => {
-    const text = cell === null || cell === undefined ? "" : String(cell)
-    return `"${text.replace(/"/g, '""')}"`
-  }
-  const lines = [headers.map(escape).join(","), ...rows.map((row) => row.map(escape).join(","))]
-  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement("a")
-  anchor.href = url
-  anchor.download = filename
-  document.body.appendChild(anchor)
-  anchor.click()
-  document.body.removeChild(anchor)
-  URL.revokeObjectURL(url)
-}
+export { buildCsv, downloadCsv } from "./csv"

@@ -411,6 +411,8 @@ Map carpaiCreateOrder() {
             sequence++
         }
 
+        persistChannelOrderAdjustments(orderId, totals, placedAt, userLoginId)
+
         for (String roleTypeId : ['PLACING_CUSTOMER', 'BILL_TO_CUSTOMER']) {
             GenericValue partyRole = EntityQuery.use(delegator).from('PartyRole')
                     .where('partyId', partyId, 'roleTypeId', roleTypeId).queryOne()
@@ -470,6 +472,49 @@ Map carpaiCreateOrder() {
         }
         return fail(500, 50001, e.getMessage())
     }
+}
+
+/**
+ * Persist order-level totals as first-class OFBiz adjustments. The channel
+ * contract sends positive discount amounts, while OFBiz discount adjustments
+ * use negative amounts. Zero-value components are omitted to avoid noise.
+ */
+void persistChannelOrderAdjustments(String orderId, Map totals, Timestamp placedAt, String userLoginId) {
+    createChannelOrderAdjustment(orderId, 'SHIPPING_CHARGES', channelAmount(totals, 'shipping'),
+            'Channel shipping charge', placedAt, userLoginId)
+    createChannelOrderAdjustment(orderId, 'SALES_TAX', channelAmount(totals, 'tax'),
+            'Channel sales tax', placedAt, userLoginId)
+    createChannelOrderAdjustment(orderId, 'DISCOUNT_ADJUSTMENT', channelAmount(totals, 'discount').negate(),
+            'Channel discount', placedAt, userLoginId)
+}
+
+BigDecimal channelAmount(Map totals, String key) {
+    Object value = totals?.get(key)
+    if (value == null || value.toString().trim().isEmpty()) {
+        return BigDecimal.ZERO.setScale(2)
+    }
+    return new BigDecimal(value.toString()).setScale(2, RoundingMode.HALF_UP)
+}
+
+void createChannelOrderAdjustment(String orderId, String adjustmentTypeId, BigDecimal amount,
+                                  String description, Timestamp placedAt, String userLoginId) {
+    if (amount == null || amount.signum() == 0) {
+        return
+    }
+    delegator.makeValue('OrderAdjustment', [
+            orderAdjustmentId  : delegator.getNextSeqId('OrderAdjustment'),
+            orderAdjustmentTypeId: adjustmentTypeId,
+            orderId            : orderId,
+            orderItemSeqId     : '_NA_',
+            shipGroupSeqId     : '_NA_',
+            amount             : amount,
+            description        : description,
+            isManual           : 'Y',
+            createdDate        : placedAt,
+            createdByUserLogin : userLoginId,
+            lastModifiedDate   : placedAt,
+            lastModifiedByUserLogin: userLoginId
+    ]).create()
 }
 
 /**

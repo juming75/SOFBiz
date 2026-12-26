@@ -13,9 +13,12 @@ import { getCartId } from "@/lib/data/cart"
 import { getDefaultRegion } from "@/lib/data/regions"
 import {
   getLiveSessionState,
+  listLiveMessages,
   postLiveMessage,
   recordProductClick,
+  robotReply,
 } from "./client"
+import { LIVE_MOCK_MODE } from "./config"
 import { generateRobotReply } from "./agent"
 import { toPublicLiveState } from "./public-state"
 import { publishLiveMessage } from "./realtime-server"
@@ -74,44 +77,72 @@ export async function sendLiveMessageAction(input: {
   // 实时广播观众弹幕（T27：Redis pub/sub，跨实例 SSE 订阅者即时收到；失败不影响落库结果）
   await publishLiveMessage(input.liveSessionId, saved).catch(() => undefined)
 
-  // 2) 取聚合状态作为机器人 RAG 上下文（商品/讲解 cue/券/机器人配置）
-  const state = await getLiveSessionState(input.liveSessionId)
-
-  // 3) Agent 编排：CarpAI MCP（配置时）→ 失败自动降级本地确定性应答；
-  //    内部已做合规词过滤与 AI 标识追加，永不向 UI 抛错。
-  const reply = await generateRobotReply({
-    liveSessionId: input.liveSessionId,
-    question: content,
-    state,
-    robotConfig: state.robotConfig ?? null,
-    viewerMessage: saved,
-  })
-
-  // 4) 机器人回复以 roleTypeId=ROBOT + filteredFlag=Y 落库，前台轮询/刷新可见
+  // 2) 机器人应答（P2-6 单一实现）：
+  //    真实模式统一走 OFBiz carpaiLiveRobotReply（MCP/本地降级、敏感词过滤、AI 标识与 ROBOT 落库都在服务端）；
+  //    mock 模式才使用 storefront 本地 mock agent 生成并落内存态。
   let robotMessage: LiveMessage | null = null
-  try {
-    robotMessage = await postLiveMessage({
+  let agent: { provider: string; degraded: boolean; latencyMs: number }
+  if (LIVE_MOCK_MODE) {
+    const state = await getLiveSessionState(input.liveSessionId)
+    const reply = await generateRobotReply({
       liveSessionId: input.liveSessionId,
-      content: reply.text,
-      roleTypeId: "ROBOT",
-      productId: reply.productId ?? null,
-      auditStatusId: "MSG_VISIBLE",
-      filteredFlag: "Y",
+      question: content,
+      state,
+      robotConfig: state.robotConfig ?? null,
+      viewerMessage: saved,
     })
-    await publishLiveMessage(input.liveSessionId, robotMessage).catch(() => undefined)
-  } catch (e) {
-    // 回复落库失败不影响观众消息已发送的事实；下一次 state 轮询会与后端对齐
-    console.error(
-      `[live-action] persist robot reply failed | session=${input.liveSessionId} provider=${reply.provider}`,
-      e instanceof Error ? e.message : String(e)
-    )
+    agent = { provider: reply.provider, degraded: reply.degraded ?? false, latencyMs: reply.latencyMs }
+    try {
+      robotMessage = await postLiveMessage({
+        liveSessionId: input.liveSessionId,
+        content: reply.text,
+        roleTypeId: "ROBOT",
+        productId: reply.productId ?? null,
+        auditStatusId: "MSG_VISIBLE",
+        filteredFlag: "Y",
+      })
+      await publishLiveMessage(input.liveSessionId, robotMessage).catch(() => undefined)
+    } catch (e) {
+      console.error(
+        `[live-action] persist mock robot reply failed | session=${input.liveSessionId} provider=${reply.provider}`,
+        e instanceof Error ? e.message : String(e)
+      )
+    }
+  } else {
+    const started = Date.now()
+    try {
+      const r = await robotReply({ liveSessionId: input.liveSessionId, content, provider: "auto" })
+      agent = {
+        provider: r.provider ?? "local",
+        degraded: Boolean(r.fallback),
+        latencyMs: Date.now() - started,
+      }
+      if (r.replyMessageId) {
+        const found = await listLiveMessages(input.liveSessionId, {
+          liveMessageId: r.replyMessageId,
+          limit: 1,
+          auditStatusId: "MSG_VISIBLE",
+        })
+        robotMessage = found.items?.[0] ?? null
+        if (robotMessage) {
+          await publishLiveMessage(input.liveSessionId, robotMessage).catch(() => undefined)
+        }
+      }
+    } catch (e) {
+      // 机器人应答失败不影响观众消息已发送的事实；前台轮询仍可看到后续重试结果
+      agent = { provider: "local", degraded: true, latencyMs: Date.now() - started }
+      console.error(
+        `[live-action] OFBiz robot reply failed | session=${input.liveSessionId}`,
+        e instanceof Error ? e.message : String(e)
+      )
+    }
   }
 
   return {
     ok: true,
     message: saved,
     replies: robotMessage ? [robotMessage] : [],
-    agent: { provider: reply.provider, degraded: reply.degraded ?? false, latencyMs: reply.latencyMs },
+    agent,
   }
 }
 

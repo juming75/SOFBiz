@@ -35,6 +35,8 @@ test(".gitignore 保护本地密钥与运行期审计产物", () => {
     "/plugins/carpai-erp-bridge/config/carpai-bridge.properties",
     "/runtime/audit/",
     "/runtime/*.ps1",
+    "__pycache__/",
+    "*.py[cod]",
   ]) {
     assert.ok(ignore.includes(rule), `.gitignore 缺少规则: ${rule}`)
   }

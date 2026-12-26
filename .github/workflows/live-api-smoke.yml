@@ -136,6 +136,11 @@ jobs:
           psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "INSERT INTO user_login_security_group (user_login_id, group_id, from_date) VALUES ('admin', 'REST-API', now()) ON CONFLICT DO NOTHING;"
           psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "INSERT INTO product_store (product_store_id, store_name) VALUES ('SmokeRaceStore', 'Smoke race test store') ON CONFLICT DO NOTHING;"
 
+      - name: Run live services Groovy test suite (carpailivesvc)
+        run: |
+          ./gradlew --no-daemon "ofbiz --test component=carpai-erp-bridge --test suitename=carpailivesvc" \
+            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+
       - name: Start OFBiz
         run: |
           nohup ./gradlew --no-daemon ofbiz \

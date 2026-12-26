@@ -1134,11 +1134,21 @@ async function main() {
           headers: storeHeaders,
           body: JSON.stringify(injectPayload),
         })
-        ctx.injectCaseId = createRes.body?.case_id ?? createRes.body?.id ?? null
-        const injectionRecorded = [200, 201].includes(createRes.status) && Boolean(ctx.injectCaseId)
-        if (!injectionRecorded) {
-          blocked("差异注入：创建注入售后单", `HTTP ${createRes.status} ${clip(createRes.body, 220)}`)
+        if (createRes.status === 400 && createRes.body?.error_code === "after_sales_store_missing") {
+          pass(
+            "M3 售后店铺归属校验拦截伪造订单行",
+            `HTTP 400 error_code=after_sales_store_missing detail=${clip(createRes.body?.message, 160)}`
+          )
+          blocked(
+            "差异注入：旧伪造行落 failed 路径",
+            "M3-A 起未知订单行在写库前 fail-closed 拒绝；如需对账差异注入，应使用隔离合成单据或专用故障注入 fixture"
+          )
         } else {
+          ctx.injectCaseId = createRes.body?.case_id ?? createRes.body?.id ?? null
+          const injectionRecorded = [200, 201].includes(createRes.status) && Boolean(ctx.injectCaseId)
+          if (!injectionRecorded) {
+            blocked("差异注入：创建注入售后单", `HTTP ${createRes.status} ${clip(createRes.body, 220)}`)
+          } else {
           // Store 路由会同步尝试推送并捕获错误，响应通常已带 sync_status=failed；再轮询确认。
           const poll = await waitUntil(
             "inject-sync",
@@ -1179,6 +1189,7 @@ async function main() {
               )
             }
           }
+        }
         }
       } catch (error) {
         blocked("差异注入用例", error.message)

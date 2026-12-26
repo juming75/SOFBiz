@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { Fragment, useCallback, useEffect, useState } from "react"
 import { ArrowPath, ArrowUturnLeft, MagnifyingGlass } from "@medusajs/icons"
 import { Badge, Button, Text, toast } from "@medusajs/ui"
 import {
@@ -157,47 +157,80 @@ export default function OrderSyncSection() {
             <tbody className="divide-y divide-ui-border-base">
               {items.map((record) => {
                 const retryPending = busyId === record.id
+                const splits = record.splits ?? []
                 return (
-                  <tr key={record.id} className="align-top hover:bg-ui-bg-subtle">
-                    <td className="px-4 py-3 font-mono text-xs text-ui-fg-base">{record.order_id}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-ui-fg-subtle">
-                      {record.channel_order_id ?? "-"}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-ui-fg-subtle">
-                      {record.ofbiz_order_id ?? "-"}
-                    </td>
-                    <td className="px-4 py-3">{statusBadge(record.status)}</td>
-                    <td className="px-4 py-3 text-right text-ui-fg-subtle">{record.attempts ?? 0}</td>
-                    <td className="max-w-[260px] px-4 py-3">
-                      {record.last_error ? (
-                        <span
-                          className="block truncate text-xs text-ui-fg-error"
-                          title={record.last_error}
-                        >
-                          {record.last_error}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-ui-fg-subtle">-</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-ui-fg-subtle">{formatTime(record.updated_at)}</td>
-                    <td className="px-4 py-3 text-right">
-                      {record.status === "failed" ? (
-                        <Button
-                          size="small"
-                          variant="secondary"
-                          isLoading={retryPending}
-                          disabled={busyId !== null && !retryPending}
-                          onClick={() => void handleRetry(record)}
-                        >
-                          {!retryPending && <ArrowUturnLeft />}
-                          重试
-                        </Button>
-                      ) : (
-                        <Text size="small" className="text-ui-fg-subtle">-</Text>
-                      )}
-                    </td>
-                  </tr>
+                  <Fragment key={record.id}>
+                    <tr className="align-top hover:bg-ui-bg-subtle">
+                      <td className="px-4 py-3 font-mono text-xs text-ui-fg-base">{record.order_id}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-ui-fg-subtle">
+                        {record.channel_order_id ?? "-"}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-ui-fg-subtle">
+                        {record.ofbiz_order_id ?? "-"}
+                        {splits.length > 1 ? (
+                          <span className="ml-1 text-ui-fg-muted">（主记录 / {splits.length} 店）</span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3">{statusBadge(record.status)}</td>
+                      <td className="px-4 py-3 text-right text-ui-fg-subtle">{record.attempts ?? 0}</td>
+                      <td className="max-w-[260px] px-4 py-3">
+                        {record.last_error ? (
+                          <span
+                            className="block truncate text-xs text-ui-fg-error"
+                            title={record.last_error}
+                          >
+                            {record.last_error}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-ui-fg-subtle">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-ui-fg-subtle">{formatTime(record.updated_at)}</td>
+                      <td className="px-4 py-3 text-right">
+                        {record.status === "failed" ? (
+                          <Button
+                            size="small"
+                            variant="secondary"
+                            isLoading={retryPending}
+                            disabled={busyId !== null && !retryPending}
+                            onClick={() => void handleRetry(record)}
+                          >
+                            {!retryPending && <ArrowUturnLeft />}
+                            重试
+                          </Button>
+                        ) : (
+                          <Text size="small" className="text-ui-fg-subtle">-</Text>
+                        )}
+                      </td>
+                    </tr>
+                    {splits.map((split) => (
+                      <tr key={split.id} className="bg-ui-bg-subtle/40 align-top">
+                        <td className="px-4 py-2 pl-8 text-xs text-ui-fg-subtle">
+                          └ {split.store_code}
+                          <span className="ml-2 font-mono">{split.channel_order_id ?? "-"}</span>
+                        </td>
+                        <td className="px-4 py-2 font-mono text-xs text-ui-fg-subtle" colSpan={2}>
+                          OFBiz {split.ofbiz_order_id ?? "-"} · 应付 {split.currency_code ?? "CNY"} {String(split.payable_amount ?? "0.00")}
+                        </td>
+                        <td className="px-4 py-2">
+                          {split.sync_status === "synced"
+                            ? <Badge size="2xsmall" color="green">店铺单已同步</Badge>
+                            : split.sync_status === "failed"
+                              ? <Badge size="2xsmall" color="red">店铺单失败</Badge>
+                              : <Badge size="2xsmall" color="orange">店铺单待同步</Badge>}
+                        </td>
+                        <td className="px-4 py-2 text-right text-xs text-ui-fg-subtle">{split.attempts ?? 0}</td>
+                        <td className="max-w-[260px] px-4 py-2">
+                          {split.sync_error ? (
+                            <span className="block truncate text-xs text-ui-fg-error" title={split.sync_error}>
+                              {split.sync_error}
+                            </span>
+                          ) : <span className="text-xs text-ui-fg-subtle">{split.item_ids?.length ?? 0} 行</span>}
+                        </td>
+                        <td className="px-4 py-2 text-xs text-ui-fg-subtle" colSpan={2} />
+                      </tr>
+                    ))}
+                  </Fragment>
                 )
               })}
             </tbody>

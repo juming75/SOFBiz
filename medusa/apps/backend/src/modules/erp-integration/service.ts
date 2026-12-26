@@ -1,4 +1,4 @@
-import { MedusaService } from "@medusajs/framework/utils"
+import { MedusaError, MedusaService } from "@medusajs/framework/utils"
 import ErpOrderSync from "./models/erp-order-sync"
 import ErpAfterSalesCase from "./models/erp-after-sales-case"
 import ErpReconciliationReport from "./models/erp-reconciliation-report"
@@ -86,28 +86,45 @@ class ErpIntegrationModuleService extends MedusaService({
       { take: 1 }
     )
     if (existing) {
+      if (existing.order_id !== input.order_id) {
+        throw new MedusaError(MedusaError.Types.CONFLICT, "idempotency_key 已被其他订单的售后单使用")
+      }
       return { record: existing, created: false }
     }
 
-    const record = await (this as any).createErpAfterSalesCases({
-      order_id: input.order_id,
-      channel_order_id: input.channel_order_id,
-      type: input.type,
-      status: input.status ?? "submitted",
-      reason_code: input.reason_code ?? null,
-      reason: input.reason ?? null,
-      description: input.description ?? null,
-      items: input.items ?? [],
-      requested_amount: input.requested_amount ?? null,
-      currency_code: input.currency_code ?? "CNY",
-      customer_id: input.customer_id ?? null,
-      customer_email: input.customer_email ?? null,
-      idempotency_key: input.idempotency_key,
-      sync_status: input.sync_status ?? "pending",
-      attempts: 0,
-      payload: input.payload ?? null,
-    })
-    return { record, created: true }
+    try {
+      const record = await (this as any).createErpAfterSalesCases({
+        order_id: input.order_id,
+        channel_order_id: input.channel_order_id,
+        type: input.type,
+        status: input.status ?? "submitted",
+        reason_code: input.reason_code ?? null,
+        reason: input.reason ?? null,
+        description: input.description ?? null,
+        items: input.items ?? [],
+        requested_amount: input.requested_amount ?? null,
+        currency_code: input.currency_code ?? "CNY",
+        customer_id: input.customer_id ?? null,
+        customer_email: input.customer_email ?? null,
+        idempotency_key: input.idempotency_key,
+        sync_status: input.sync_status ?? "pending",
+        attempts: 0,
+        payload: input.payload ?? null,
+      })
+      return { record, created: true }
+    } catch (error) {
+      const [raced] = await this.listErpAfterSalesCases(
+        { idempotency_key: input.idempotency_key },
+        { take: 1 }
+      )
+      if (raced) {
+        if (raced.order_id !== input.order_id) {
+          throw new MedusaError(MedusaError.Types.CONFLICT, "idempotency_key 已被其他订单的售后单使用")
+        }
+        return { record: raced, created: false }
+      }
+      throw error
+    }
   }
 
   async upsertReconciliationReport(input: {

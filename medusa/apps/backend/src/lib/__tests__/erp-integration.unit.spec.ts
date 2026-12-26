@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ERP_INTEGRATION_MODULE } from "../../modules/erp-integration"
 import { OFBIZ_ADAPTER_MODULE } from "../../modules/ofbiz-adapter"
+import { SETTLEMENT_MODULE } from "../../modules/settlement"
 import {
   money,
   toOfbizChannelOrderId,
@@ -21,6 +22,7 @@ function makeContainer(options: {
   remoteAfterSales?: Record<string, unknown>[]
   syncRows?: Record<string, unknown>[]
   afterSaleRows?: Record<string, unknown>[]
+  splitRows?: Record<string, unknown>[]
 }) {
   const upsert = jest.fn(async (input: Record<string, unknown>) => ({
     record: { id: "rep_1", ...input },
@@ -30,6 +32,9 @@ function makeContainer(options: {
     listErpOrderSyncs: jest.fn(async () => options.syncRows ?? []),
     listErpAfterSalesCases: jest.fn(async () => options.afterSaleRows ?? []),
     upsertReconciliationReport: upsert,
+  }
+  const settlement = {
+    listOrderStoreSplits: jest.fn(async () => options.splitRows ?? []),
   }
   const adapter = {
     getDailyReconciliation: jest.fn(async () => ({
@@ -52,6 +57,7 @@ function makeContainer(options: {
   const container = {
     resolve: jest.fn((key: string) => {
       if (key === ERP_INTEGRATION_MODULE) return integration
+      if (key === SETTLEMENT_MODULE) return settlement
       if (key === OFBIZ_ADAPTER_MODULE) return adapter
       if (key === ContainerRegistrationKeys.QUERY) return query
       throw new Error(`Unexpected container key: ${key}`)
@@ -467,6 +473,87 @@ describe("M4 reconciliation engine", () => {
     expect(result.issues[0]).toMatchObject({ type: "reconciliation_incomplete", severity: "error" })
     expect(result.summary.reconciliationIncomplete).toBe(true)
     expect(result.totals.remoteTruncated).toBe(true)
+  })
+
+  it("reconciles M3 multi-store orders by split channel keys and scoped line sets", async () => {
+    const multiOrderId = "order_m3_recon_0001"
+    const cartonLineId = "lin_m3_carton_0001"
+    const cableLineId = "lin_m3_cable_0001"
+    const cartonChannel = "Scarton0000000000000001"
+    const cableChannel = "Scable00000000000000001"
+    const syncRows = [{
+      id: "sync_m3",
+      order_id: multiOrderId,
+      channel_order_id: "Maggregate0000000000001",
+      ofbiz_order_id: "10400",
+      status: "synced",
+    }]
+    const splitRows = [
+      {
+        id: "split_carton",
+        order_id: multiOrderId,
+        store_code: "carton",
+        item_ids: [cartonLineId],
+        payable_amount: "12.50",
+        tax_amount: "0.60",
+        discount_amount: "0.00",
+        sync_status: "synced",
+        channel_order_id: cartonChannel,
+        ofbiz_order_id: "10401",
+      },
+      {
+        id: "split_cable",
+        order_id: multiOrderId,
+        store_code: "cable",
+        item_ids: [cableLineId],
+        payable_amount: "37.50",
+        tax_amount: "1.80",
+        discount_amount: "1.00",
+        sync_status: "synced",
+        channel_order_id: cableChannel,
+        ofbiz_order_id: "10402",
+      },
+    ]
+    const remoteOrders = [
+      {
+        orderId: "10401",
+        externalId: cartonChannel,
+        grandTotal: 12.5,
+        taxTotal: 0.6,
+        discountTotal: 0,
+        items: [{ externalId: toOfbizLineExternalId(cartonLineId), quantity: 1, unitPrice: 12.5 }],
+      },
+      {
+        orderId: "10402",
+        externalId: cableChannel,
+        grandTotal: 37.5,
+        taxTotal: 1.8,
+        discountTotal: 1,
+        items: [{ externalId: toOfbizLineExternalId(cableLineId), quantity: 1, unitPrice: 38.5 }],
+      },
+    ]
+    const deps = makeContainer({ syncRows, splitRows, remoteOrders, remoteAfterSales: [] })
+    deps.query.graph.mockResolvedValue({
+      data: [{
+        id: multiOrderId,
+        total: 50,
+        currency_code: "CNY",
+        items: [
+          { id: cartonLineId, quantity: 1, unit_price: 12.5 },
+          { id: cableLineId, quantity: 1, unit_price: 38.5 },
+        ],
+      }],
+    })
+
+    const result = await runReconciliation(deps.container, {
+      windowStart: "2026-12-26T00:00:00.000Z",
+      windowEnd: "2026-12-27T00:00:00.000Z",
+      persist: false,
+    })
+
+    expect(result.status).toBe("zero_diff")
+    expect(result.issueCount).toBe(0)
+    expect(result.summary.ordersMatched).toBe(1)
   })
 
   it("does not persist when persist=false", async () => {

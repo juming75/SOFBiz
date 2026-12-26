@@ -324,13 +324,17 @@ Map carpaiGetDailyReconciliationSnapshot() {
             List<GenericValue> adjustments = EntityQuery.use(delegator).from('OrderAdjustment')
                     .where('orderId', orderId).queryList()
             BigDecimal taxTotal = BigDecimal.ZERO
+            BigDecimal shippingTotal = BigDecimal.ZERO
             BigDecimal discountTotal = BigDecimal.ZERO
             for (GenericValue adjustment : adjustments) {
                 BigDecimal amount = adjustment.getBigDecimal('amount') ?: BigDecimal.ZERO
-                if ('SALES_TAX' == adjustment.getString('orderAdjustmentTypeId')) {
+                String adjustmentTypeId = adjustment.getString('orderAdjustmentTypeId')
+                if ('SALES_TAX' == adjustmentTypeId) {
                     taxTotal = taxTotal.add(amount)
-                } else if (adjustment.getString('orderAdjustmentTypeId')?.contains('PROMOTION')
-                        || adjustment.getString('orderAdjustmentTypeId')?.contains('DISCOUNT')) {
+                } else if ('SHIPPING_CHARGES' == adjustmentTypeId) {
+                    shippingTotal = shippingTotal.add(amount)
+                } else if (adjustmentTypeId?.contains('PROMOTION')
+                        || adjustmentTypeId?.contains('DISCOUNT')) {
                     discountTotal = discountTotal.add(amount)
                 }
             }
@@ -353,6 +357,7 @@ Map carpaiGetDailyReconciliationSnapshot() {
                     productStoreId  : orderHeader.getString('productStoreId'),
                     grandTotal      : orderHeader.getBigDecimal('grandTotal'),
                     taxTotal        : taxTotal,
+                    shippingTotal   : shippingTotal,
                     discountTotal   : discountTotal,
                     items           : items,
                     paymentPreferences: payments

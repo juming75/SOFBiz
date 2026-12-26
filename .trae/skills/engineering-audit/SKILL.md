@@ -1,6 +1,6 @@
 ---
 name: engineering-audit
-description: 只读审计仓库或模块的工程质量与等保三级合规，含规格轴审查与独立反驳复核。Use when the user asks 审计这个项目, 代码审计, code-review, code-audit, 等保三级审查, or repo health check. Do not use for code edits.
+description: 只读审计仓库或模块的工程质量与等保三级合规，含规格轴审查与独立反驳复核。Use when the user asks 审计这个项目, 代码审计, code-review, code-audit, 等保三级审查, or repo health check. 也用于增量/diff 聚焦审计、机器可读审计 JSON、修复台账与跨轮次趋势分析。Do not use for code edits.
 ---
 
 # Engineering Audit（工程质量审计）
@@ -16,6 +16,11 @@ description: 只读审计仓库或模块的工程质量与等保三级合规，�
 5. 选输出形态：用户要文件，或仓库已有 `docs/audit/` → 写 `docs/audit/<YYYY-MM-DD>-<scope>.md`；否则在对话中按同一结构输出。骨架见 [references/audit-report-template.md](references/audit-report-template.md)。
 6. 仓库已带 `docs/audit/audit_checklist.md` 或根目录 `audit_checklist.md` 时，仍按本技能执行；把仓库副本视为同一 A/C 模板并在报告中引用其路径。
 7. 只给 diff/PR 时：标记为「diff 模式」，以双轴审查与验证门禁为主，A5/A6 结合 CI 状态判断，并声明未覆盖的整仓维度。
+8. 确认运行形态（用户未指定时按默认值执行，不反复追问）：
+   - 范围模式：整仓 `full`（默认）/ `diff`（用户给定 base、branch、tag 或 merge-base）/ `incremental`（`--since`、`HEAD~N` 或上一轮审计记录的 commit；无法确定基点时显式回退 full 并在报告中声明原因）。diff/incremental 可用 `--diff-base <ref>` 让采集脚本输出变更文件清单。
+   - `focus`：`all`（默认）或 quality / security / architecture / performance / dependencies / compliance 子集；focus 只缩小扫描面，不豁免与该范围相关的 A1–A8、C1–C6、双轴审查与对抗复核条目。
+   - `depth`：quick / standard / deep 只改变取证广度与子代理并发，不改变证据判定：任何深度下无证据不得评 🟢，P0/P1 必须经 Refuter 复核为 CONFIRMED。
+9. 输出与落盘边界：默认在对话中按 [references/audit-report-template.md](references/audit-report-template.md) 输出；仅当用户明确要求文件/JSON/台账/历史时才落盘——Markdown 报告默认 `docs/audit/<YYYY-MM-DD>-<scope>.md`，机器报告同名 `.json`，修复台账 `docs/audit/findings-ledger-<scope>.md`（或用户指定路径）。技能目录 `.trae/skills/engineering-audit/` 是只读资产，不得向其中写入 `.audit-history.yaml`、运行报告或台账。
 
 ## 2. Verdict and evidence rules
 
@@ -31,6 +36,8 @@ description: 只读审计仓库或模块的工程质量与等保三级合规，�
 - 严重级：**P0** 阻断（越权/租户泄漏/密钥入库/注入/数据丢失/等保硬伤），**P1** 高，**P2** 中，**P3** 低/建议。
 - 不得用「构建/lint/测试全绿」替代对错误路径、安全边界、后台任务的审计。
 - 推断类发现必须经过第 3.3 节独立反驳后才可升级为 P0/P1 正式发现。
+- 两个正交轴不得混用：**风险严重级**（P0–P3，回答“后果多严重、多快修”）与**达标判定**（🟢/🟡/🔴，回答“证据是否充分、是否可重放、是否纳门禁”）。对外机器报告可同时输出五档（critical/high/medium/low/info），映射见 [references/severity-mapping.md](references/severity-mapping.md)。
+- 健康分/趋势分（若用户要求输出）只是跨轮次统计视图，**不得覆盖证据判定**：存在未关闭 P0 或关键项（A4/A5/A6、C2/C3）🔴 时总体结论仍为 🔴，不允许用高分稀释。
 
 ## 3. Mandatory frameworks（四项都要做）
 
@@ -77,6 +84,17 @@ description: 只读审计仓库或模块的工程质量与等保三级合规，�
 
 核对：显式契约/错误码注册表与跨层一致；边界校验；幂等与向后兼容；配置/密钥 fail-fast；迁移幂等可回滚；优雅停机；健康检查/指标/结构化追踪；覆盖错误与边界路径的测试；真正在变更模块上运行的 CI 门禁；lockfile 入库；依赖漏洞门禁；可复现构建；ADR/文档状态与代码一致；提交/PR 粒度与人类批准留痕；证据脚本在仓库内而非临时目录。
 
+### 3.6 六维补充检查、机器报告与修复闭环（可选增强）
+
+在不替代 3.1–3.5 强制框架的前提下，按用户要求与仓库实际加载：
+
+- **通用质量 / 性能 / 依赖 / 许可线索**：[references/generic-quality-performance.md](references/generic-quality-performance.md) 补充复杂度与函数长度阈值、资源泄漏、N+1/内存/低效算法、依赖 CVE/废弃/未使用、LICENSE 与 API 版本化。所有数值阈值只是人工排查入口，不是自动违规判决；命中必须给出具体后果与 `path:line`，纯风格问题最多 P3。
+- **严重级与五档映射**：[references/severity-mapping.md](references/severity-mapping.md) 定义 critical/high/medium/low/info ↔ P0–P3、🟢🟡🔴 的关系，以及上下文升级/降级条件。
+- **机器可读报告**：[schemas/audit-report.schema.json](schemas/audit-report.schema.json) 是报告字段契约；生成 JSON 后必须运行 `python .trae/skills/engineering-audit/scripts/validate_audit_report.py --report <report.json> --root <repo>`（无 `python` 试 `py -3`）。校验未通过不得声称“机器报告符合 schema / 可用于 CI 阻断”。正式 `findings` 数组只放 Refuter 判定 CONFIRMED 的项；REFUTED / NEEDS-EVIDENCE 进入 `refuted_findings` / `needs_evidence_findings` 附录数组。
+- **修复台账与跨轮次趋势**：仅当用户要求跟踪修复时，按 [templates/fix-ledger-template.md](templates/fix-ledger-template.md) 在 `docs/audit/` 建立台账，规则与稳定指纹见 [references/findings-lifecycle.md](references/findings-lifecycle.md)。发现关闭必须附复验命令与输出证据，不接受“已修复”自述；趋势对比只在同 scope、同 schema 口径下进行。
+- **自定义规则**：目标仓库存在 `.auditrules.yaml` 且用户要求启用时，按 [references/custom-rules.md](references/custom-rules.md) 执行当前支持的规则子集；规则命中只是候选发现，仍须进入 3.3 对抗复核，不得绕过证据规则直接成为正式结论。
+- **合成回放 fixture（D3）**：[tests/fixtures/](tests/fixtures/) 保存“植入缺陷 → 期望发现/反驳演练”的最小合成样例，只用于人工或子代理回放，不代表 Agent 检出率基准，也不得被产品代码导入。修改技能后运行 `python .trae/skills/engineering-audit/scripts/check_skill_assets.py`，校验 Markdown 链接、fixture manifest 与证据锚点。
+
 ## 4. 检查维度（详细扫描与判定见 references/stack-checks.md）
 
 - **Rust**：`cargo clippy --all-targets -- -D warnings`、`cargo fmt --check`、`cargo test`、`cargo audit/deny`（可用时记录原始输出）；重点扫 unwrap/expect/panic、吞错（`let _ =`、`.ok()`、空 `Err` 分支）、配置静默默认（尤其 mock/debug 默认）、后台任务健壮性与 panic 隔离、SQL 拼接与索引/N+1/长事务、日志泄漏与 `println!`。
@@ -95,8 +113,8 @@ description: 只读审计仓库或模块的工程质量与等保三级合规，�
 5. SQL 与迁移安全（索引、分区、长事务；`EXPLAIN` 需授权）。
 6. 双轴审查（3.2）与对抗式复核（3.3）：Finder → Refuter → 收敛。
 7. 映射全部发现到 A1–A8、C1–C6、等保控制域、工程化要求，按 P0→P3 排序。
-8. 写报告：总体结论、三问、A/C 判定表、等保映射表、正式发现（含复核状态）、已反驳/待补证附录、TCB、证据包现状、抽检链路、未检查/无法运行项、红旗、优先修复清单。
-9. 只交报告；用户要求后再改代码。
+8. 写报告：总体结论、三问、A/C 判定表、等保映射表、正式发现（含复核状态）、已反驳/待补证附录、TCB、证据包现状、抽检链路、未检查/无法运行项、红旗、优先修复清单。若同时产出机器 JSON：按 3.6 通过 `validate_audit_report.py` 校验；若用户要求台账/历史：按 findings-lifecycle 用稳定指纹登记或更新，**不得自动创建或追加 `.audit-history.yaml`**。
+9. 审计全程只读：不改代码、不改配置、不执行部署/迁移/压测/破坏性命令；只交付报告与（用户明确要求的）审计产物。用户看完报告要求修复时，先完成报告，再只改用户点名的部分。
 
 ## 6. Guardrails
 
@@ -108,6 +126,10 @@ description: 只读审计仓库或模块的工程质量与等保三级合规，�
 - 优先少量高信号、有证据的发现，不堆风格细节；推断性结论注明置信度。
 - 性能或安全承诺依赖真实环境行为时，必须看实际运行/产物；单测不代表最终产物。
 - 不把「构建/lint 全绿」当审计通过；不把「规格与任务写得很详细」当执行到位。
+- 复杂度、函数长度、TODO 数量等阈值只是排查线索而非违规判决；没有具体后果与证据的风格命中最多 P3，不得堆砌为正式发现。
+- 不自动写 `.audit-history.yaml`、不自动建台账或报告文件；所有运行期产物落盘必须由用户明确要求，且只能进入 `docs/audit/` 或用户指定路径，绝不写入技能目录。
+- JSON 报告未通过 `validate_audit_report.py` 时，不得宣称其符合 schema 或可直接用于 CI 阻断；健康分/趋势分不得覆盖证据判定与 P0 否决。
+- incremental / focus / quick 等缩面模式必须在报告“审计范围与局限”写明未覆盖的整仓维度，不得把增量或快速结果表述为全量体检结论。
 
 ## 7. 资源索引
 
@@ -119,4 +141,13 @@ description: 只读审计仓库或模块的工程质量与等保三级合规，�
 | [references/mlps-level3.md](references/mlps-level3.md) | 等保三级控制域：代码可证项 vs 需运维证据项 |
 | [references/stack-checks.md](references/stack-checks.md) | Rust / Vue-TS / Java-Groovy 与横切检查细则 |
 | [references/audit-report-template.md](references/audit-report-template.md) | 审计报告骨架 |
-| [scripts/collect_evidence.py](scripts/collect_evidence.py) | 机械证据采集（git 基线、密钥与忽略、CI 触发、测试/契约/规格清单） |
+| [scripts/collect_evidence.py](scripts/collect_evidence.py) | 机械证据采集（git 基线、密钥与忽略、CI 触发、测试/契约/规格清单、可选 `--diff-base` 变更清单） |
+| [references/severity-mapping.md](references/severity-mapping.md) | 五档严重级 ↔ P0–P3 / 🟢🟡🔴 正交映射、上下文升降级 |
+| [references/generic-quality-performance.md](references/generic-quality-performance.md) | 质量/性能/依赖/许可/资源泄漏通用补充清单（阈值仅为线索） |
+| [references/findings-lifecycle.md](references/findings-lifecycle.md) | 发现稳定指纹、修复状态机、台账与跨轮次趋势口径 |
+| [references/custom-rules.md](references/custom-rules.md) | `.auditrules.yaml` 支持子集、解释执行边界与 Refuter 要求 |
+| [schemas/audit-report.schema.json](schemas/audit-report.schema.json) | 机器可读审计报告字段契约（本地扩展版，draft-07） |
+| [templates/fix-ledger-template.md](templates/fix-ledger-template.md) | 修复台账模板（状态流转 + 复验证据列） |
+| [scripts/validate_audit_report.py](scripts/validate_audit_report.py) | 报告 schema 与本地硬规则校验器（零第三方依赖，含 `--self-test`） |
+| [scripts/check_skill_assets.py](scripts/check_skill_assets.py) | 技能必需文件、Markdown 相对链接与 D3 合成 fixture 清单/证据锚点校验 |
+| [tests/fixtures/](tests/fixtures/) | D3 合成回放 fixture 与 `expected-findings.json`（非 Agent 检出率基准） |

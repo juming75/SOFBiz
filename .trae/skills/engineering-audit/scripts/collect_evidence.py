@@ -12,7 +12,7 @@ engineering-audit 机械证据采集（只读）。
   - 锁定文件与本地部署/Compose 等证据位置
 
 用法：
-  python collect_evidence.py [--root <repo>] [--json]
+  python collect_evidence.py [--root <repo>] [--json] [--diff-base <git-ref>]
 
 退出码：0 采集完成（不代表通过）；2 路径/环境错误。
 仅使用 Python 标准库。
@@ -87,7 +87,7 @@ def scan_keys(text):
     return keys
 
 
-def collect(root: Path):
+def collect(root: Path, diff_base=None):
     rep = {"root": str(root), "git": {}, "flags": []}
     flags = rep["flags"]
 
@@ -111,6 +111,32 @@ def collect(root: Path):
         # default branch detection
         _, rbranch, _ = run(["git", "symbolic-ref", "refs/remotes/origin/HEAD"], root)
         rep["git"]["default_branch_hint"] = rbranch.split("/")[-1] if rbranch else ""
+
+        # ---------- optional diff/incremental file list (append-only) ----------
+        if diff_base:
+            dc, tracked, derr = run(
+                ["git", "diff", "--name-only", f"{diff_base}...HEAD"], root
+            )
+            _, untracked_all, _ = run(
+                ["git", "ls-files", "--others", "--exclude-standard"], root
+            )
+            tracked_files = [p for p in tracked.splitlines() if p.strip()]
+            untracked_files = [p for p in untracked_all.splitlines() if p.strip()]
+            existing = sorted({
+                p for p in tracked_files + untracked_files if (root / p).exists()
+            })
+            rep["changed_files"] = {
+                "base": diff_base,
+                "tracked_diff": tracked_files,
+                "untracked": untracked_files,
+                "existing_in_worktree": existing,
+                "error": derr if dc != 0 else "",
+            }
+            if dc != 0:
+                flags.append(
+                    "A5/A6: --diff-base " + str(diff_base)
+                    + " 的 git diff 失败，应回退 full 模式并在报告声明：" + derr[:160]
+                )
 
     # ---------- commits ----------
     commits = []
@@ -286,12 +312,14 @@ def main():
     ap = argparse.ArgumentParser(description="engineering-audit 机械证据采集")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parents[4]), help="仓库根目录")
     ap.add_argument("--json", action="store_true", help="输出 JSON")
+    ap.add_argument("--diff-base", default=None,
+                    help="输出该 ref...HEAD 的已跟踪变更与未跟踪文件，供 diff/incremental 模式使用")
     args = ap.parse_args()
     root = Path(args.root).resolve()
     if not root.is_dir():
         print(f"[FATAL] 根目录不存在: {root}")
         sys.exit(2)
-    rep = collect(root)
+    rep = collect(root, args.diff_base)
     if args.json:
         print(json.dumps(rep, ensure_ascii=False, indent=2))
         return
@@ -315,6 +343,17 @@ def main():
     print("\n-- spec status lines --")
     for s in rep.get("spec_status_lines", []):
         print(f"  {s['file']}:{s['line']}  {s['text']}")
+    changed = rep.get("changed_files")
+    if changed:
+        print(f"\n-- changed files vs {changed.get('base')} --")
+        print(
+            f"tracked_diff={len(changed.get('tracked_diff', []))} "
+            f"untracked={len(changed.get('untracked', []))} "
+            f"existing={len(changed.get('existing_in_worktree', []))}"
+            + (f"  error={changed.get('error')}" if changed.get("error") else "")
+        )
+        for p in changed.get("existing_in_worktree", [])[:40]:
+            print(f"  {p}")
     print("\n说明：FLAGS 是待人工核对的线索，不是最终判定；判定必须以审计清单 A1–A8 / C1–C6 与证据为准。")
 
 

@@ -1,0 +1,19 @@
+﻿M3-A smoke runId=MY40GDQE425C6F medusa=http://127.0.0.1:9001 ofbiz=http://127.0.0.1:8089 writes=1
+PASS | Medusa /health | HTTP 200
+PASS | Medusa Admin 登录 | HTTP 200
+PASS | 四店商品 metadata 准备 | carton=prod_01MAPMEG3VH37PYE3DG00GB9ZT, cable=prod_01MAPMEG3VNVJV9CCGM1G758XE, sensor=prod_01MAPMEG3W3JGSYHBXWYN28NPN, steel=prod_01MAPMEG3W60M84CQ7KXFC7XE4
+PASS | 同一购物车加入四店商品 | cart=cart_01MAREZRYKVFCJ1ERKX5TV3FTE items=4
+PASS | 一次支付生成唯一 Medusa 订单 | order=order_01MAREZXPCXNFJMEJMJ4E5WP1S http=200
+PASS | Admin order-sync 返回四条店铺拆单 | status=synced splits=4 attempts=6 error=null
+PASS | 拆单店铺 code 完整 | cable,carton,sensor,steel
+PASS | 四店应付合计等于订单 total | order=50.00 splits=50.00
+PASS | 多店渠道短键稳定且 ≤20 字符 | cable:S9ca16d7d89aa6e0bfd7,carton:S936923a7fecdd87ce40,sensor:S9450cd8c69abe858782,steel:S4bb4c02b60ad33e80c8
+PASS | 四条拆单均已同步 OFBiz | cable=synced:10352,carton=synced:10353,sensor=synced:10354,steel=synced:10355
+PASS | Store API 邮箱归属可查询拆单 | HTTP 200 count=4
+PASS | Store API 错误邮箱被拒绝 | HTTP 403
+PASS | 跨店售后被 400 拒绝 | HTTP 400 code=cross_store_after_sales
+PASS | 同店售后创建并路由对应渠道键 | HTTP 201 case=01MARF03RAW1DHX7V69P04TR5H channel=S936923a7fecdd87ce40
+PASS | 同店售后同步终态 | status=synced returnId=10140 error=null
+PASS | OFBiz 对账快照包含四店渠道单 | HTTP 200 found=carton,cable,sensor,steel remoteOrders=6
+PASS | Admin retry 幂等重入 | HTTP 200 {"ok":true,"result":{"orderId":"10352","reused":true,"syncRecordId":"01MAREZY5E1RS0582WG3A3XK3W","splitCount":4,"ofbizOrderIds":["10352","10353","10354","10355"]}}
+M3_SMOKE_SUMMARY {"suite":"platform-m3-multi-store-smoke","runId":"MY40GDQE425C6F","mode":"write","counts":{"PASS":17,"FAIL":0,"BLOCKED":0,"SKIPPED":0},"orderId":"order_01MAREZXPCXNFJMEJMJ4E5WP1S","splitCount":4}

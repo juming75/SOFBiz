@@ -9,6 +9,7 @@ import { listPaymentProviders, listShippingOptions } from "@/lib/data/checkout"
 import { getDefaultRegion } from "@/lib/data/regions"
 import { formatPrice } from "@/lib/format"
 import { getShippingAmount } from "@/lib/pricing"
+import { groupLineItemsByStore } from "@/lib/store-groups"
 
 export const dynamic = "force-dynamic"
 
@@ -59,6 +60,7 @@ export default async function CheckoutPage({
   const countries =
     cart.region?.countries ?? (await getDefaultRegion()).countries ?? []
   const currencyCode = cart.currency_code ?? ""
+  const storeGroups = groupLineItemsByStore(cart.items)
   const address = selectedSavedAddress ?? cart.shipping_address
   const defaultCountry = (
     address?.country_code ??
@@ -270,17 +272,30 @@ export default async function CheckoutPage({
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate">
               订单汇总 / Summary
             </p>
-            <ul className="mt-5 space-y-3 border-b border-line pb-5 text-sm">
-              {cart.items.map((item) => (
-                <li key={item.id} className="flex justify-between gap-4">
-                  <span className="min-w-0 truncate text-slate">
-                    {item.product_title ?? item.title}
-                    <span className="font-mono text-[10px]"> × {item.quantity}</span>
-                  </span>
-                  <span className="shrink-0">{formatPrice(item.total, currencyCode)}</span>
-                </li>
+            <div className="mt-5 space-y-4 border-b border-line pb-5 text-sm">
+              <p className="bg-mist px-3 py-2 text-xs text-slate">
+                一次支付，{storeGroups.length} 个店铺分组将在下单后按店拆单履约。
+              </p>
+              {storeGroups.map((group) => (
+                <section key={group.code}>
+                  <h3 className="mb-2 flex items-center justify-between text-xs font-bold">
+                    <span>{group.name}</span>
+                    <span className="font-mono text-slate">{group.items.length} 行</span>
+                  </h3>
+                  <ul className="space-y-2">
+                    {group.items.map((item) => (
+                      <li key={item.id} className="flex justify-between gap-4">
+                        <span className="min-w-0 truncate text-slate">
+                          {item.product_title ?? item.title}
+                          <span className="font-mono text-[10px]"> × {item.quantity}</span>
+                        </span>
+                        <span className="shrink-0">{formatPrice(item.total, currencyCode)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
             <dl className="mt-5 space-y-3 text-sm">
               <div className="flex justify-between">
                 <dt className="text-slate">商品小计</dt>

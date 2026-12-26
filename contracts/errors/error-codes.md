@@ -19,6 +19,8 @@
 | 401 | `40101` | 签名缺失或 HMAC 校验失败 | Medusa | 不重试；检查共享密钥与原始 body |
 | 401 | `40102` | 园区/SSO 换发的 token 缺少必需 claim（如 party_id） | OFBiz | 不重试；检查 token 签发与 claim 映射，重新走 SSO |
 | 401 | `40103` | SSO 换票/用户映射失败（上游园区平台异常或授权码无效） | OFBiz | 可重试一次；持续失败检查 SSO 配置与上游可用性 |
+| 401 | `40104` | 直播写操作缺少登录上下文（OFBiz 服务层鉴权兜底，经统一业务信封返回） | OFBiz | 不重试；先完成登录/令牌换发 |
+| 403 | `40301` | 登录用户无该店铺直播间写权限（非 admin 且非 `ProductStore.payToPartyId` 主体成员；经统一业务信封返回） | OFBiz | 不重试；使用店铺主体账号或 admin |
 | 404 | `40401` | 商品、价格或订单不存在（直播挂车时商品不存在也用此码） | OFBiz | 不重试；修正 ID 或转人工 |
 | 404 | `40402` | 直播间（CarpaiLiveRoom）不存在 | OFBiz | 不重试；修正 liveRoomId |
 | 404 | `40403` | 直播场次（CarpaiLiveSession）不存在 | OFBiz | 不重试；修正 liveSessionId |
@@ -79,14 +81,14 @@
 | 404 | `CART_NOT_FOUND` | 购物车不存在 | Medusa | 不重试；重新创建或刷新购物车 |
 | 404 | `LIVE_PRODUCT_NOT_SYNCED` | 直播商品未同步到商城 | Medusa | 不重试；先同步商品或转人工 |
 
-## 3. 传输层错误（不进入业务信封）
+## 3. 传输层错误（默认不进入业务信封）
+
+下表只登记由 HTTP 框架、REST 网关或代理层直接产生的传输错误。OFBiz 服务层 `fail()` 显式返回的鉴权兜底码 `40104` 与 `40301` 属于统一业务信封，已在 §2 注册，不在本表重复登记。
 
 | HTTP | 场景 | 触发端 | 说明 |
 |---|---|---|---|
 | 401 | HTTP Basic 认证失败 | OFBiz | 检查 `OFBIZ_REST_USER` / `OFBIZ_REST_PASSWORD` |
 | 401 | `X-SOFBiz-Signature` HMAC 校验失败 | Medusa | 检查共享密钥与原始 body 编码 |
-| 401 | `40104` | 直播写操作缺少登录上下文（服务层鉴权兜底） | OFBiz | 不重试；先完成登录/令牌换发 |
-| 403 | `40301` | 登录用户无该店铺直播间写权限（非 admin 且非 `ProductStore.payToPartyId` 主体成员） | OFBiz | 不重试；使用店铺主体账号或 admin |
 | 405 | 方法不支持 | 双方 | 对照 OpenAPI 的 `operationId` |
 | 415 | `Content-Type` 不是 `application/json` | 双方 | 修正请求头 |
 

@@ -53,3 +53,40 @@ cargo audit            # 配置了 cargo-deny 时同时跑 cargo deny check
 - **注释与实现**：注释描述旧行为、过期限制/单位/范围、无 owner/ticket 的 TODO、被注释的代码；注释应解释「为什么」并与代码一致。
 - **日志级别**：`error` 仅用于可行动失败；`warn` 降级/回退/重试；`info` 生命周期与业务里程碑；`debug` 诊断（生产默认不输出）；服务代码禁用 `println!/dbg!`；字段结构化；不含密钥/令牌/口令/PII/原始敏感载荷；热路径避免 info 级刷屏；用户可见错误带上下文但不含堆栈/DB 内部细节；核对日志保留/配置一致。
 - **可读性与维护性**：超大文件/职责混杂、魔法数字、生成物入库、命名不一致。
+
+## 5. 依赖、许可证、复杂度与资源泄漏（通用补充线索）
+
+> 本节是跨栈速查，操作型正反例与证据要求见 [generic-quality-performance.md](generic-quality-performance.md)；严重级口径见 [severity-mapping.md](severity-mapping.md)。所有阈值只是人工排查入口，不是自动违规判决。
+
+### 5.1 依赖与漏洞命令矩阵（可用时运行并记录原始输出；不可用记入“无法运行项”）
+
+| 生态 | 命令（按仓库实际包管理器选择） |
+|---|---|
+| npm | `npm audit --audit-level=high`；`npm outdated`（线索）；未使用依赖用 `depcheck` 但需人工确认真入口/动态引用 |
+| pnpm | `pnpm audit --audit-level high`；`pnpm outdated` |
+| yarn | `yarn audit`（classic）/ `yarn npm audit`（berry） |
+| Rust | `cargo audit`；配置 cargo-deny 时 `cargo deny check` |
+| JVM/Gradle | 已配置 OWASP dependency-check 时 `gradlew dependencyCheckAnalyze`；否则只做依赖版本与 lockfile 人工核对 |
+| Python | `pip-audit` 或 `safety check`（环境可用时） |
+
+检查点：lockfile 入库（与 `collect_evidence.py` 的 lockfiles 对齐）、dependencies/devDependencies 错位、废弃/停止维护包、为小功能引入巨型依赖、版本范围失控。CVE 必须核对“当前实际解析版本 + 可达利用前置条件 + 暴露面”，不得把 audit 输出条数直接当正式发现。
+
+### 5.2 许可证合规线索
+
+根 `LICENSE` 是否存在；依赖许可证清单（可用 `license-checker` / `cargo license` / `pip-licenses` 时）；GPL/AGPL/LGPL 等传染性许可证与商业分发/SaaS 交付的兼容性只作为线索，需人工/法务确认，审计 Agent 不下法律结论。
+
+### 5.3 复杂度 / 长度阈值（仅人工入口）
+
+圈复杂度 >20、函数 >60 行、嵌套 >3 层、单文件 >400 行、长参数列表/布尔旗标、TODO/FIXME/HACK 聚集——命中后必须阅读上下文，说明可维护性后果或与缺陷的关联；纯风格且无后果者最多 P3（与 [spec-axis-review.md](spec-axis-review.md) 的护栏一致）。
+
+### 5.4 资源泄漏通用清单
+
+文件/流/Response/连接/事务在所有分支（含异常）关闭或回滚；连接池大小与超时；事件监听、定时器、WebSocket/SSE/订阅、`AbortController` 在组件卸载/会话结束时清理；后台任务有界并发、取消与 panic 隔离（与 §1 Rust、§2 Vue 交叉引用，不重复展开）。
+
+### 5.5 API 版本化与兼容性
+
+公开 REST / 错误码 / 事件 schema 的版本声明、向后兼容与废弃策略；破坏性变更先改契约与错误码注册表再改实现（联动 A1/A6 与 `ofbiz-contract-check` 技能）。
+
+---
+
+**来源说明**：本节命令矩阵与阈值线索借鉴并改写自 GitHub `qwert702/skill-engineering-audit`（锁定 commit `c12e54e2e07d06a181103bc33fa3d88a3f04b78a`，自述 v2.2.0，README 声明 MIT；该仓库 tree 中暂未见根 LICENSE），并按 SOFBiz 技术栈与本技能证据规则本地化。

@@ -63,6 +63,8 @@ Medusa 下单（渠道订单，状态 CREATED）
 ```
 
 - Medusa 写入：渠道订单、支付结果、店铺归属、拆单记录。
+- M3-A 多店订单保持“一个 Medusa 订单 + 一次支付”，订单成立后按 `order_store_split` 逐店调用同一契约；单店订单沿用 `M + sha256(orderId)[:19]`，多店拆单使用 `S + sha256(orderId:storeCode)[:19]`，均满足 `OrderHeader.externalId varchar(20)`。
+- 每个店铺拆单的 `storeId` 来自 `store_profile.ofbiz_store_id` / 内置 M3 店铺映射；售后单必须路由到同一店铺拆单的 `channelOrderId`，跨店售后由 Medusa 拒绝并要求按店拆分。
 - OFBiz 写入：销售订单、履约、发运、发票、退货执行。
 - 状态机以 OFBiz 为准；Medusa 的取消/退款只发起请求，由 OFBiz 执行并回传结果。
 
@@ -106,7 +108,7 @@ Medusa（A 模式平台收款）
 | 基础价 | `ProductPrice.price` | `price_list` 金额 | 字符串十进制 |
 | 锁价 | `CarpaiPriceLock` | `metadata.price_lock_id` | 报价阶段使用 |
 | 订单 ID | `OrderHeader.orderId` | `order.metadata.ofbiz_order_id` | 回写 |
-| 渠道订单 ID | `OrderHeader.externalId` | `order.id` | 幂等键 |
+| 渠道订单 ID | `OrderHeader.externalId` | 单店 `M:` 短键；多店 `order_store_split.channel_order_id`（`S:` 短键） | 订单/店铺拆单幂等键 |
 | 订单行 | `OrderItem.orderItemSeqId` | `line_item.id` | 按行号映射 |
 | 客户 | `Party.partyId` | `customer.metadata.party_id` | 邮箱去重 |
 | 库存事务 | `InventoryItemDetail` | 不落库 | Medusa 只保存快照 |

@@ -5,8 +5,12 @@ import { sdk } from "../medusa"
 
 export const CART_FIELDS = [
   "*items",
+  "*items.product",
+  "*items.product.metadata",
   "*items.variant",
+  "*items.variant.metadata",
   "*items.variant.product",
+  "*items.variant.product.metadata",
   "*items.total",
   "*region",
   "*region.countries",

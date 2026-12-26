@@ -2,6 +2,7 @@ import Link from "next/link"
 import { removeLineItem, updateLineItem } from "@/lib/actions"
 import { getCart, getCartLiveSource } from "@/lib/data/cart"
 import { formatPrice } from "@/lib/format"
+import { groupLineItemsByStore } from "@/lib/store-groups"
 
 export const dynamic = "force-dynamic"
 
@@ -34,6 +35,7 @@ export default async function CartPage({
 
   const currencyCode = cart.currency_code ?? ""
   const liveSource = getCartLiveSource(cart)
+  const storeGroups = groupLineItemsByStore(cart.items)
 
   return (
     <div className="shell py-14">
@@ -65,73 +67,89 @@ export default async function CartPage({
       ) : null}
 
       <div className="mt-8 grid gap-12 lg:grid-cols-[1.55fr_0.45fr]">
-        <div className="divide-y divide-line border-y border-line">
-          {cart.items.map((item) => (
-            <div key={item.id} className="flex gap-4 py-6 sm:gap-6">
-              <div className="h-24 w-24 shrink-0 overflow-hidden bg-mist sm:h-28 sm:w-28">
-                {item.thumbnail ? (
-                  <img
-                    src={item.thumbnail}
-                    alt={item.product_title ?? item.title}
-                    className="h-full w-full object-cover"
-                  />
-                ) : null}
-              </div>
+        <div className="space-y-8">
+          <p className="border border-line bg-mist px-4 py-3 text-sm text-slate">
+            当前购物车包含 {storeGroups.length} 个店铺分组；平台统一收款，提交后按店铺拆单并分别同步履约。
+          </p>
+          {storeGroups.map((group) => (
+            <section key={group.code} className="border border-line">
+              <header className="flex items-center justify-between gap-4 border-b border-line bg-mist/60 px-5 py-3">
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate">Store</p>
+                  <h2 className="text-base font-bold">{group.name}</h2>
+                </div>
+                <span className="font-mono text-xs text-slate">{group.items.length} 行</span>
+              </header>
+              <div className="divide-y divide-line">
+                {group.items.map((item) => (
+                  <div key={item.id} className="flex gap-4 px-5 py-6 sm:gap-6">
+                    <div className="h-24 w-24 shrink-0 overflow-hidden bg-mist sm:h-28 sm:w-28">
+                      {item.thumbnail ? (
+                        <img
+                          src={item.thumbnail}
+                          alt={item.product_title ?? item.title}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : null}
+                    </div>
 
-              <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 sm:flex-row">
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold">
-                    {item.product_title ?? item.title}
-                  </p>
-                  <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-slate">
-                    {item.variant_title ?? item.variant?.title ?? "默认规格"}
-                  </p>
-                  <p className="mt-2 text-sm text-slate">
-                    单价 {formatPrice(item.unit_price, currencyCode)}
-                  </p>
+                    <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 sm:flex-row">
+                      <div className="min-w-0">
+                        <p className="truncate text-[15px] font-semibold">
+                          {item.product_title ?? item.title}
+                        </p>
+                        <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-slate">
+                          {item.variant_title ?? item.variant?.title ?? "默认规格"}
+                        </p>
+                        <p className="mt-2 text-sm text-slate">
+                          单价 {formatPrice(item.unit_price, currencyCode)}
+                        </p>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-3">
-                    <form action={updateLineItem} className="flex items-center gap-2">
-                      <input type="hidden" name="line_id" value={item.id} />
-                      <input
-                        name="quantity"
-                        type="number"
-                        min={1}
-                        step={1}
-                        defaultValue={item.quantity}
-                        className="h-9 w-20 border border-line px-2 font-mono text-sm focus:border-ink focus:outline-none"
-                        aria-label="数量"
-                      />
-                      <button
-                        type="submit"
-                        className="h-9 border border-line px-3 text-xs text-slate hover:border-ink hover:text-ink"
-                      >
-                        更新
-                      </button>
-                    </form>
+                        <div className="mt-4 flex flex-wrap items-center gap-3">
+                          <form action={updateLineItem} className="flex items-center gap-2">
+                            <input type="hidden" name="line_id" value={item.id} />
+                            <input
+                              name="quantity"
+                              type="number"
+                              min={1}
+                              step={1}
+                              defaultValue={item.quantity}
+                              className="h-9 w-20 border border-line px-2 font-mono text-sm focus:border-ink focus:outline-none"
+                              aria-label="数量"
+                            />
+                            <button
+                              type="submit"
+                              className="h-9 border border-line px-3 text-xs text-slate hover:border-ink hover:text-ink"
+                            >
+                              更新
+                            </button>
+                          </form>
 
-                    <form action={removeLineItem}>
-                      <input type="hidden" name="line_id" value={item.id} />
-                      <button
-                        type="submit"
-                        className="h-9 px-2 text-xs text-slate underline-offset-4 hover:text-accent hover:underline"
-                      >
-                        移除
-                      </button>
-                    </form>
+                          <form action={removeLineItem}>
+                            <input type="hidden" name="line_id" value={item.id} />
+                            <button
+                              type="submit"
+                              className="h-9 px-2 text-xs text-slate underline-offset-4 hover:text-accent hover:underline"
+                            >
+                              移除
+                            </button>
+                          </form>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate">
+                          小计
+                        </p>
+                        <p className="mt-1 text-base font-semibold">
+                          {formatPrice(item.total, currencyCode)}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                </div>
-
-                <div className="shrink-0 text-right">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate">
-                    小计
-                  </p>
-                  <p className="mt-1 text-base font-semibold">
-                    {formatPrice(item.total, currencyCode)}
-                  </p>
-                </div>
+                ))}
               </div>
-            </div>
+            </section>
           ))}
         </div>
 

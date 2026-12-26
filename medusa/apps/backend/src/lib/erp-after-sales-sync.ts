@@ -54,7 +54,7 @@ export async function pushAfterSalesCase(
   const payload = {
     idempotencyKey: record.idempotency_key,
     channelAfterSaleId: record.id,
-    channelOrderId: toOfbizChannelOrderId(record.order_id),
+    channelOrderId: record.channel_order_id || toOfbizChannelOrderId(record.order_id),
     medusaOrderId: record.order_id,
     type: record.type,
     reasonCode: record.reason_code,
