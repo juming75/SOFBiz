@@ -139,12 +139,12 @@
 - **Test Requirements**:
   - `rule` TR-6.1: `node --check` 冒烟脚本通过；无凭据/未允许写时不产生写请求。证据：本地命令输出。
   - `rule` TR-6.2: 写型冒烟在本地 `9001` 开发后端和 `medusa_cn` 库可重复执行，重复运行通过幂等键或唯一期间夹具避免冲突。证据：冒烟日志与 RunId。
-  - `rule` TR-6.3: workflow YAML 解析通过，静态 job 命令与本地验证一致。证据：YAML 解析和 GitHub Actions 首跑（若推送后触发）。
+  - `rule` TR-6.3: workflow YAML 解析通过，静态 job 命令与本地验证一致。证据：YAML 解析通过；2026-12-26 远端首跑 [Platform M3 Settlement Smoke run 51934455571](https://github.com/juming75/SOFBiz/actions/runs/51934455571) 的 `static-contract` job success，`write-smoke` 按设计 skipped（仅手动触发且需写型 secrets）。
   - `rule` TR-6.4: OFBiz 契约一致性脚本通过；本切片未改 OFBiz REST/Groovy 时不得伪造 OFBiz 契约变更。证据：`check_consistency.py` 输出。
 
 ## Task 7: 全量验证、独立 Review 与证据回填
 
-- **Status**: `in_progress`（本地实现、独立 Review 与验证已完成；待精确提交、推送并回填 CI run）
+- **Status**: `completed`（M3-S1 已精确提交 `2d411e796c7e4e5dbfc0cdef56289a52aea6dc3b` 并推送 `origin/main`；远端静态 CI 已通过，写型 CI 仍需手动 secrets）
 - **Priority**: `high`
 - **Depends On**: Task 1、Task 2、Task 3、Task 4、Task 5、Task 6
 - **Completion Evidence（2026-12-26）**:
@@ -155,7 +155,10 @@
   - 冒烟：dry-run 8 SKIPPED / exit 0；写模式 **26/26 PASS**，代表单 `01MARTGQRZDT28Y2AXBPZJBV0S`、`01MARTGR3G50GYZVAEQDHDTSZA`、`01MARTGR6BNJSQ7J9T792YWPFN`。
   - 并发实测：同一草稿 v2 并发两个 regenerate，结果 1 个 `200 v3`、1 个 `409/40904 optimistic_lock_conflict`，最终版本只递增一次。
   - 浏览器最终复验 PASS：周期结算 Tab、CNY 币种联动、退款表「订单账期」列、详情/网络/控制台均正常；截图 [admin-settlement-review-pass.jpg](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/admin-settlement-review-pass.jpg)（初版截图 [admin-settlement-pass.jpg](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/admin-settlement-pass.jpg) 保留）。
-  - `git diff --check` PASS；提交边界、commit hash、push 与 GitHub Actions run 待本任务最后回填。
+  - `git diff --cached --check` PASS；M3-S1 提交为 `2d411e796c7e4e5dbfc0cdef56289a52aea6dc3b`（`feat(m3): add store settlement statements`，26 files / +4077 / -29），已按精确边界推送：`3bb94c7..2d411e7 HEAD -> main`。
+  - pre-push 证据：主工作区首次推送被并行未跟踪 WIP `CarpaiAuthServices.groovy` 的 47 项 CodeNarc 风格违规阻断；未使用 `--no-verify`，改在基于 `2d411e7` 的干净 linked worktree 中执行同一 `checkstyleMain checkstyleTest codenarcMain codenarcTest` 钩子，结果 `BUILD SUCCESSFUL in 4m 34s` 后完成推送。临时 worktree 已删除，主工作区并行 WIP 未被提交或清理。
+  - GitHub Actions 首跑（head `2d411e7`）：[Platform M3 Settlement Smoke run 51934455571](https://github.com/juming75/SOFBiz/actions/runs/51934455571) `success`（`static-contract` success，`write-smoke` skipped）；[Platform M3 Multi-store Smoke run 51934455576](https://github.com/juming75/SOFBiz/actions/runs/51934455576) `success`；[SOFBiz Quality Gate run 51934455526](https://github.com/juming75/SOFBiz/actions/runs/51934455526) `success`。
+  - 既有 [Live API Smoke run 51934455604](https://github.com/juming75/SOFBiz/actions/runs/51934455604) 为 `failure`，失败步骤是第 10 步 `Run live services Groovy test suite (carpailivesvc)`，早于直播 API 冒烟；M3-S1 提交不含 OFBiz Groovy/REST 文件，且该失败在 M3 切片前的直播 CI 中已出现，归类为独立直播/Groovy 旧问题，未混入本次修复。匿名 API 无权下载完整 Actions 日志，后续需仓库管理员或已登录 CLI 取证具体断言。
 - **Description**:
   - 运行并记录：新增 Jest、M3-A 回归 Jest、backend `tsc --noEmit`、`medusa build`、Storefront `tsc --noEmit`/`next build`、契约检查、smoke 语法与写型冒烟、Admin 浏览器走查。
   - 新建 `review.md`，由全新只读上下文执行独立 Review；实现者自测不得作为最终验收。

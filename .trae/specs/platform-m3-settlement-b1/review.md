@@ -4,7 +4,7 @@
 - 规格：[spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/spec.md)
 - 任务：[tasks.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/tasks.md)
 - 独立只读评审会话：`6b2f8017bb0c98d55c15ccb3`
-- 最终结论：**PASS（可提交 M3-S1 切片）**。提交前仍需完成暂存区密钥扫描与文件边界核对；推送后以 GitHub Actions 首跑结果作为远端 CI 证据。
+- 最终结论：**PASS（M3-S1 已提交并推送）**。提交 `2d411e796c7e4e5dbfc0cdef56289a52aea6dc3b` 已推送 `origin/main`；M3 结算、M3 多店与 SOFBiz Quality Gate 远端首跑均 success，写型 job 按设计保留为手动触发。
 
 ## 1. 评审范围与方法
 
@@ -80,12 +80,14 @@
 | 写型冒烟 | **26/26 PASS**；代表性结算单：`01MARTGQRZDT28Y2AXBPZJBV0S`（正向 v3）、`01MARTGR3G50GYZVAEQDHDTSZA`（重叠/并发草稿）、`01MARTGR6BNJSQ7J9T792YWPFN`（负应付 v2）。 |
 | 并发重算 | 真实 9001 API 双请求：1 个成功、1 个 40904，最终 v3，版本未丢失更新。 |
 | 浏览器复验 | 周期结算 Tab、CNY 币种联动、退款「订单账期」列、详情和网络请求 PASS；截图 `admin-settlement-review-pass.jpg`。 |
-| `git diff --check` | PASS，无 whitespace error（仅 Git autocrlf 提示）。 |
+| `git diff --cached --check` | PASS，无 whitespace error（仅 Git autocrlf 提示）。 |
+| 提交与推送 | 提交 `2d411e796c7e4e5dbfc0cdef56289a52aea6dc3b`，精确推送 `3bb94c7..2d411e7 main`；干净 linked worktree 中 pre-push Checkstyle/CodeNarc 钩子 `BUILD SUCCESSFUL`。 |
+| GitHub Actions | [Settlement run 51934455571](https://github.com/juming75/SOFBiz/actions/runs/51934455571) success（写型 job skipped）、[Multi-store run 51934455576](https://github.com/juming75/SOFBiz/actions/runs/51934455576) success、[Quality Gate run 51934455526](https://github.com/juming75/SOFBiz/actions/runs/51934455526) success。[Live API Smoke run 51934455604](https://github.com/juming75/SOFBiz/actions/runs/51934455604) 失败于既有 Groovy 测试步骤，不属于本切片改动。 |
 
 ## 5. 遗留项与上线边界
 
-1. GitHub Actions 新增 workflow 的远端首跑尚未发生；推送后必须跟踪 `Platform M3 Settlement Smoke` 与 `SOFBiz Quality Gate`。
-2. 手动写型 CI job 依赖仓库 secrets：`MEDUSA_ADMIN_EMAIL`、`MEDUSA_ADMIN_PASSWORD`、`MEDUSA_DATABASE_URL`；未配置前只能运行静态 job。
+1. 远端首跑已完成：`Platform M3 Settlement Smoke`、`Platform M3 Multi-store Smoke` 与 `SOFBiz Quality Gate` 均 success；手动写型 job 仍需在配置 `MEDUSA_ADMIN_EMAIL`、`MEDUSA_ADMIN_PASSWORD`、`MEDUSA_DATABASE_URL` secrets 后由 `workflow_dispatch` 触发。
+2. `Live API Smoke` 的 Groovy 测试失败属于直播模块独立跟进项；需仓库管理员或已登录 GitHub CLI 下载 run `51934455604` 日志定位具体断言，不能通过把直播 WIP 混入 M3-S1 证据提交来关闭。
 3. 已确认账期之后才补录或变更为 refunded 的跨期退款，本切片不会计入后续账期以避免重复扣减；需在后续调整单/财务对账切片中处理。
 4. 本切片不创建 OFBiz AP/AR Invoice、Payment、应付或总账分录；OFBiz 财务集成属于后续切片。
 5. M3 总蓝图不得因 M3-S1 完成而标记整个 M3 完成；RFQ、报价审批、信用账期、Excel 导入、行业报价器和 AP/付款仍为 backlog。
