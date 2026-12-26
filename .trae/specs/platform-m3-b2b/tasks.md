@@ -118,9 +118,9 @@
 
 ## Task 6: Admin API/页面与 Storefront 分组展示
 
-- **Status**: `in_progress`
+- **Status**: `completed`
 - **Priority**: `medium`
-- **Completion Evidence**: Admin GET `/admin/erp/order-sync` 与 retry 已在 M3/M4 写型冒烟中验证，返回 `splits`、四个 OFBiz 单号和 `reused:true`；后端 `medusa build` 成功，Admin 生产 bundle `index-BSYitzvH.js` 包含 `splits/channel_order_id/ofbiz_order_id` 数据逻辑。Store API [order-splits/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/store/erp/order-splits/route.ts) 正例 HTTP 200、错误邮箱 HTTP 403。Storefront 已修复订单详情请求缺少 publishable key、购物车字段未取 product metadata 两个集成缺陷；`next build` 通过。真实浏览器已验证订单 `order_01MARFRQEYW1EKWFNH6PR7HRXM` 显示四店与 OFBiz `10356–10359`；带登录/购物车 Cookie 的 SSR HTML 已验证 `/cart` 与 `/checkout` 含四店分组。残留：`/app/erp` 管理端人工浏览器视觉走查未完成（自动化浏览器中 `/auth/user/emailpass`、`/auth/session` 均 200，但后续 `/admin/users/me` 401 且未写入 auth cookie；Bearer 直接调用 200），需人工或独立浏览器环境复验。
+- **Completion Evidence**: Admin GET `/admin/erp/order-sync` 与 retry 已在 M3/M4 写型冒烟中验证，返回 `splits`、四个 OFBiz 单号和 `reused:true`；后端 `medusa build` 成功，Admin 生产 bundle `index-BSYitzvH.js` 包含 `splits/channel_order_id/ofbiz_order_id` 数据逻辑。Store API [order-splits/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/store/erp/order-splits/route.ts) 正例 HTTP 200、错误邮箱 HTTP 403。Storefront 已修复订单详情请求缺少 publishable key、购物车字段未取 product metadata 两个集成缺陷；`next build` 通过。真实浏览器已验证订单 `order_01MARFRQEYW1EKWFNH6PR7HRXM` 显示四店与 OFBiz `10356–10359`；带登录/购物车 Cookie 的 SSR HTML 已验证 `/cart` 与 `/checkout` 含四店分组。Admin `/app/erp` 浏览器走查已 PASS：开发模式重启 `9001` 后 `/auth/session` 正确下发 HttpOnly `connect.sid`，页面标题为「ERP 集成运营台」，订单同步表 53 行并展示 cable/carton/sensor/steel 拆单子行与 OFBiz `10352–10364`，网络无 401、控制台无 JS error；截图证据 [admin-erp-browser-pass.jpg](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/admin-erp-browser-pass.jpg)。此前明文 HTTP 生产模式不下发 `Secure` Cookie 是本地运行模式问题，不是 ERP 页面缺陷。
 - **Depends On**: Task 4
 - **Description**:
   - 扩展 [admin/erp/order-sync/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp/order-sync/route.ts)：GET 返回订单主记录及 splits，或新增 `/admin/erp/order-splits` 只读端点并在 ERP 页面组合查询。
@@ -140,7 +140,7 @@
 
 - **Status**: `completed`
 - **Priority**: `high`
-- **Completion Evidence**: 新增 [platform-m3-multi-store-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs)，最终写模式 18/18 PASS（[m3-adjustment-smoke-run.log](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/m3-adjustment-smoke-run.log)，Run `MY41H637446E63`）；[platform-m4-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs) 回归 33 PASS / 0 FAIL / 1 BLOCKED（[m4-regression-after-adjustments.log](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/m4-regression-after-adjustments.log)）。新增 [platform-m3-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/platform-m3-smoke.yml)，静态 job 包含单测、后端 tsc、Storefront typecheck、smoke 语法和契约检查；YAML 解析通过。GitHub 远端 CI 尚未首跑，列为外部验证项。
+- **Completion Evidence**: 新增 [platform-m3-multi-store-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs)，最终写模式 18/18 PASS（[m3-adjustment-smoke-run.log](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/m3-adjustment-smoke-run.log)，Run `MY41H637446E63`）；[platform-m4-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs) 回归 33 PASS / 0 FAIL / 1 BLOCKED（[m4-regression-after-adjustments.log](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/m4-regression-after-adjustments.log)）。新增 [platform-m3-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/platform-m3-smoke.yml)，静态 job 包含单测、后端 tsc、Storefront typecheck、smoke 语法和契约检查；YAML 解析通过。提交 `02a9f1b` 后 GitHub `SOFBiz Quality Gate` 已在 `main` 首次跑完并 success；M3 workflow 已补充 `push.main` 触发，待后续提交触发静态 job。Live API Smoke 首次 main 运行在 `carpailivesvc` Groovy 步骤失败，但同一套件本地复跑 5/5 PASS，已为该 workflow 增加失败日志 artifact 以便 CI 证据闭环。
 - **Depends On**: Task 5, Task 6
 - **Description**:
   - 新增 `plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs`，复用 M4 冒烟的环境变量、脱敏、Run ID、jfetch、管理员登录和结账 helper 风格，但不直接连接数据库。
@@ -159,7 +159,7 @@
 
 - **Status**: `in_progress`
 - **Priority**: `high`
-- **Completion Evidence**: 已完成最终 Jest 18/18、后端 `tsc --noEmit` 退出码 0、后端 `medusa build` 成功（仅 15 个既有/新增 warning，0 error）、Storefront 本地 TypeScript 5.9.3 `tsc --noEmit` 与 `next build` 成功、M3/M4 smoke 语法检查、OFBiz 契约 `CONSISTENCY OK`、M3 18/18 与 M4 33 PASS/1 BLOCKED 回归。独立 Review 与遗留项见 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/review.md)。提交与推送已完成：用户确认采用“排除根日志后全量提交”范围，提交 `4b6ccd23250ce70cc7e3446ff2ca06396e0e09af` 已推送 `origin/main`；pre-push 钩子 `checkstyleMain/checkstyleTest/codenarcMain/codenarcTest` BUILD SUCCESSFUL。仍保持 `in_progress` 的原因：TR-6.3 的 `/app/erp` 人工浏览器视觉走查和 GitHub Actions 首跑尚未闭环；15 个根目录本机运行日志按用户选择保留未跟踪，未提交密钥/环境文件。
+- **Completion Evidence**: 已完成最终 Jest 18/18、后端 `tsc --noEmit` 退出码 0、后端 `medusa build` 成功（仅 15 个既有/新增 warning，0 error）、Storefront 本地 TypeScript 5.9.3 `tsc --noEmit` 与 `next build` 成功、M3/M4 smoke 语法检查、OFBiz 契约 `CONSISTENCY OK`、M3 18/18 与 M4 33 PASS/1 BLOCKED 回归。Admin `/app/erp` 浏览器走查已 PASS 并保存截图。独立 Review 与遗留项见 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/review.md)。提交与推送已完成：用户确认采用“排除根日志后全量提交”范围，`4b6ccd23250ce70cc7e3446ff2ca06396e0e09af` 与证据回填提交 `02a9f1b8011641843d5274ae080f229419a1a84f` 均已推送 `origin/main`；pre-push 钩子 `checkstyleMain/checkstyleTest/codenarcMain/codenarcTest` BUILD SUCCESSFUL。`02a9f1b` 的 GitHub `SOFBiz Quality Gate` 已 success。仍保持 `in_progress` 的原因：M3 专用 workflow 的 `main` 推送静态首跑、Live API Smoke 失败后的 artifact/复跑证据、非零税/折扣 E2E 与真实双事务并发复测尚未闭环；15 个根目录本机运行日志按用户选择保留未跟踪，未提交密钥/环境文件。
 - **Depends On**: Task 7
 - **Description**:
   - 运行并记录：M3/Jest 单元测试、后端 `tsc --noEmit`、Storefront typecheck/build、`node --check`、OFBiz 契约检查、M3 冒烟、M4 关键回归和可用的直播/安全冒烟子集。

@@ -262,8 +262,8 @@
   - M3-A 已交付四店注册表、商品/行/变体/店铺元数据归属解析、整数最小货币单位分摊、`order_store_split` 持久化、一次支付后按店生成 OFBiz 订单、按店售后路由、Store/Admin 查询与 Storefront 分组展示。
   - 本地验证：M3 相关 Jest 2 suites / 18 tests 通过；M3 写型冒烟 run `MY41H637446E63` 为 18 PASS / 0 FAIL / 0 BLOCKED，四店 OFBiz 订单为 10360–10363，拆单合计 50.00 且每店 12.50；M4 回归 run `MY41I9F3773B61` 为 33 PASS / 0 FAIL / 1 BLOCKED，唯一 BLOCKED 为旧伪造行注入被 M3 店铺归属 Guard 正确拦截。
   - 构建与契约：Backend `tsc --noEmit`、`medusa build`、Storefront 本地 TS 5.9.3 类型检查、`next build`、OFBiz 一致性检查和 smoke 脚本语法检查均通过。
-  - Git 交付：用户确认“排除根日志后全量提交”，提交 `4b6ccd23250ce70cc7e3446ff2ca06396e0e09af` 已推送 `origin/main`；pre-push 的 Checkstyle/CodeNarc 钩子 BUILD SUCCESSFUL，根目录本机运行日志保持未跟踪。
-  - 未闭环项：Admin `/app/erp` 真实浏览器视觉走查、GitHub Actions 首跑、非零税/折扣真实 E2E 夹具仍需补齐；这些项不改变 M3-A 后端与 Storefront 主链路的本地验收结论。
+  - Git 交付：用户确认“排除根日志后全量提交”，提交 `4b6ccd23250ce70cc7e3446ff2ca06396e0e09af` 与证据回填 `02a9f1b8011641843d5274ae080f229419a1a84f` 已推送 `origin/main`；pre-push 的 Checkstyle/CodeNarc 钩子 BUILD SUCCESSFUL，根目录本机运行日志保持未跟踪。
+  - 复验补充：Admin `/app/erp` 真实浏览器走查已 PASS（截图 `platform-m3-b2b/admin-erp-browser-pass.jpg`）；`02a9f1b` 的 GitHub `SOFBiz Quality Gate` 已 success。M3 专用 workflow 的 main 静态首跑、Live API Smoke 远端 Groovy 失败复跑取证、非零税/折扣真实 E2E 夹具仍需补齐；这些项不改变 M3-A 后端、Storefront 与 Admin 主链路的本地验收结论。
 - **Description**:
   - 首个可执行切片已拆分为 [platform-m3-b2b/spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/spec.md) 与 [platform-m3-b2b/tasks.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/tasks.md)，范围为 M3-A：四店混购、一次支付、按店拆单、按店 OFBiz 同步和可见性；该切片已完成本地条件验收。
   - M3-B 及后续切片继续覆盖 RFQ/报价单、审批流、客户账期/信用额度、批量加购/导入、四行业选型报价工具和周期结算记录；这些能力在本总规格中仍为 backlog，不得因 M3-A 完成而标记完成。

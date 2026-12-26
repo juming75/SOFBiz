@@ -1,6 +1,28 @@
 name: Platform M3 Multi-store Smoke
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "medusa/apps/backend/src/lib/m3-multi-store.ts"
+      - "medusa/apps/backend/src/lib/order-store-splits.ts"
+      - "medusa/apps/backend/src/lib/erp-order-sync.ts"
+      - "medusa/apps/backend/src/lib/erp-after-sales-sync.ts"
+      - "medusa/apps/backend/src/lib/erp-reconciliation.ts"
+      - "medusa/apps/backend/src/api/store/erp/order-splits/**"
+      - "medusa/apps/backend/src/api/store/erp/after-sales/**"
+      - "medusa/apps/backend/src/api/admin/erp/order-sync/**"
+      - "medusa/apps/backend/src/modules/store-profile/**"
+      - "medusa/apps/backend/src/modules/settlement/**"
+      - "medusa/apps/backend/src/admin/components/erp/**"
+      - "medusa/apps/storefront/src/lib/store-groups.ts"
+      - "medusa/apps/storefront/src/app/cart/**"
+      - "medusa/apps/storefront/src/app/checkout/**"
+      - "medusa/apps/storefront/src/app/order/**"
+      - "plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs"
+      - "plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs"
+      - "contracts/mappings/core-objects.md"
+      - ".github/workflows/platform-m3-smoke.yml"
   pull_request:
     paths:
       - "medusa/apps/backend/src/lib/m3-multi-store.ts"
