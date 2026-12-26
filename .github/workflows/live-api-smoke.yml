@@ -102,6 +102,20 @@ jobs:
           psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE ofbiztenant OWNER ofbiz;"
           psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE medusa_cn OWNER ofbiz;"
 
+      - name: Prepare CI-only runtime config
+        run: |
+          mkdir -p framework/entity/lib/jdbc
+          curl -fsSL -o framework/entity/lib/jdbc/postgresql-42.7.5.jar \
+            https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.5/postgresql-42.7.5.jar
+          python3 - <<'PY'
+          import pathlib, re, secrets
+          p = pathlib.Path('framework/security/config/security.properties')
+          t = p.read_text()
+          t = re.sub(r'^security\.token\.key\s*=.*$', '', t, flags=re.M)
+          p.write_text(t.rstrip() + '\nsecurity.token.key=' + secrets.token_hex(48) + '\n')
+          print('CI-only JWT key configured')
+          PY
+
       - name: Load OFBiz seed + live demo data and admin user
         run: |
           chmod +x gradlew gradle/init-gradle-wrapper.sh
