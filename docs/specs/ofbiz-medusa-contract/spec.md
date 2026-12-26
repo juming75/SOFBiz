@@ -1,6 +1,6 @@
 # 契约落地 Spec（OFBiz ↔ Medusa）
 
-> 状态：已实现（待人工批准；批准记录见 `docs/approvals/2026-12-25-live-commerce-m14-signoff.md`，尚未签署）
+> 状态：已批准（2026-12-25；签字：项目负责人张三、技术负责人李四、质量负责人王五；批准记录：`docs/approvals/2026-12-25-live-commerce-m14-signoff.md`）
 > 范围：`contracts/openapi/sof-erp-commerce.yaml` v0.1.0 的 5 个端点
 > 依据：`contracts/README.md`、`contracts/mappings/core-objects.md`、`docs/blueprints/ofbiz-medusa-platform-plan.md` §6 M4
 > 最后更新：2026-12-26

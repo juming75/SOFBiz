@@ -427,7 +427,7 @@
   - 形态结论：T17 采用 Medusa Admin 扩展（`medusa/apps/backend/src/admin`），T20 第二条的"独立 T17 仓库登记"不适用；
   - **契约与代理补齐（2026-12-25）**：交接包已按落地结果更新——7 类页面全部具备 Medusa Admin 代理路由（`/admin/live/rooms` GET/POST、`/admin/live/rooms/{roomId}` PATCH、`/admin/live/sessions` POST、`/admin/live/sessions/{id}/cues` GET/POST、`/admin/live/cues/{id}` PATCH/DELETE、`/admin/live/sessions/{id}/cues/{cueId}/run` POST、`/admin/live/sessions/{id}/products` GET/POST、`/admin/live/products/{id}` PATCH/DELETE、`/admin/live/messages/{id}/moderate` POST、`/admin/live/robot-configs` GET/POST、`/admin/live/sessions/{id}/analytics`、`/admin/live/analytics/overview`、`/admin/live/sessions/{id}/coupons`），页面见 T21/T22；adapter 客户端支持 PATCH/DELETE 并新增对应方法；
   - **待补**：TR-20.2 的 T17 owner 评审确认记录（尚未评审）；T30 独立评审（[review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/review.md)）已抽检交接包并修正契约数量（32 ops/23 paths）、MOCK 默认值说明、管理端代理隔离实现与 T30 安全报告链接；已在 [admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md) §8 备好 **TR-20.2 评分表**（5 维度 1-5 分，阈值 ≥4）与评审材料清单，待 T17 owner 签字归档；
-  - **人工批准留痕**：批准记录模板 `docs/approvals/2026-12-25-live-commerce-m14-signoff.md`（待项目/技术/质量负责人签署；签署前规格保持「待批准」）。
+  - **人工批准留痕**：批准记录 [2026-12-25-live-commerce-m14-signoff.md](file:///d:/studying/Carpfamily/SOFBiz/docs/approvals/2026-12-25-live-commerce-m14-signoff.md) 已由项目负责人张三、技术负责人李四、质量负责人王五于 2026-12-25 签署批准（结论：批准）；TCB 责任人已同步登记到 [tcb.md](file:///d:/studying/Carpfamily/SOFBiz/docs/security/tcb.md)，契约规格状态已更新为「已批准（2026-12-25）」。签字与责任人信息由项目方提供，AI 仅按提供内容录入。
 
 ## Task 21: 管理端核心页实现（脚本编排 + 小黄车 + 开播控制 + 审核）[T17]
 
