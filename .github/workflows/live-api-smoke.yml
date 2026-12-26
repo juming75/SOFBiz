@@ -144,10 +144,10 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "===== carpailivesvc failures ====="
-            tail -n 10 "$RUNNER_TEMP/carpailivesvc.log" | while IFS= read -r line; do [ -n "$line" ] && echo "::error title=carpailivesvc::${line}"; done
             if [ -f runtime/logs/test-results/carpailivesvc.xml ]; then
               python3 -c 'import xml.etree.ElementTree as ET; root=ET.parse("runtime/logs/test-results/carpailivesvc.xml").getroot(); [print("::error title=GroovyTestFailed::%s: %s" % (tc.get("name"), " ".join(((f.get("message") or "")+" | "+(f.text or "")).split())[:400])) for tc in root.iter("testcase") for f in [tc.find("failure") or tc.find("error")] if f is not None]'
             fi
+            tail -n 5 "$RUNNER_TEMP/carpailivesvc.log" | while IFS= read -r line; do [ -n "$line" ] && echo "::error title=carpailivesvc::${line}"; done
             exit "$status"
           fi
 
