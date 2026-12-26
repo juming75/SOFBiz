@@ -77,6 +77,44 @@
   .live-subtitle-line {
     animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+
+  /* 内容中心：受控 Markdown 渲染样式 */
+  .guide-body {
+    @apply text-sm leading-relaxed text-ink;
+  }
+  .guide-body h2 {
+    @apply mb-3 mt-10 text-xl font-black tracking-tight;
+  }
+  .guide-body h3 {
+    @apply mb-2 mt-6 text-base font-bold;
+  }
+  .guide-body p {
+    @apply my-3 text-slate;
+  }
+  .guide-body ul {
+    @apply my-3 list-disc space-y-1 pl-5 text-slate;
+  }
+  .guide-body ol {
+    @apply my-3 list-decimal space-y-1 pl-5 text-slate;
+  }
+  .guide-body blockquote {
+    @apply my-4 border-l-2 border-line pl-4 text-slate;
+  }
+  .guide-body pre {
+    @apply my-4 overflow-x-auto bg-ink p-4 text-xs text-white;
+  }
+  .guide-body code {
+    @apply bg-mist px-1 py-0.5 text-[0.9em];
+  }
+  .guide-body pre code {
+    @apply bg-transparent p-0 text-white;
+  }
+  .guide-body a {
+    @apply text-ink underline underline-offset-4 hover:text-accent;
+  }
+  .guide-body strong {
+    @apply font-semibold text-ink;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

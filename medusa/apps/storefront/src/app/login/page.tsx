@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic"
 
 export const metadata = {
   title: "登录 · SOFBiz",
+  robots: { index: false, follow: false },
 }
 
 type SearchParams = Promise<{ error?: string; redirect?: string; mode?: string }>

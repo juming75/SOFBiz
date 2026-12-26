@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start -p 8000",
     "typecheck": "tsc --noEmit",
+    "test:growth": "tsc -p tsconfig.growth-test.json && node --test .growth-test/tests-growth/growth-pure.test.js",
     "eval:live-agent": "node scripts/eval-live-agent.mjs"
   },
   "dependencies": {

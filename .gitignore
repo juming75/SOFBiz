@@ -43,6 +43,9 @@ desktop.ini
 *.patch
 node_modules/
 
+# storefront growth 单元测试编译产物
+medusa/apps/storefront/.growth-test/
+
 # Python bytecode and caches
 __pycache__/
 *.py[cod]

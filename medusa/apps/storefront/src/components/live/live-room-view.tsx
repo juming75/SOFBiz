@@ -43,9 +43,11 @@ function renderSubtitle(text: string, clause: string | null) {
 export function LiveRoomView({
   initialState,
   mockMode,
+  clipEntry,
 }: {
   initialState: LiveSessionState
   mockMode: boolean
+  clipEntry?: { href: string; label: string } | null
 }) {
   const [state, setState] = useState<LiveSessionState>(initialState)
   const [pending, setPending] = useState<LiveMessage[]>([])
@@ -413,6 +415,16 @@ export function LiveRoomView({
           />
           {onlineCount !== null ? `${onlineCount} 在线` : "实时连接中"}
         </span>
+        {clipEntry ? (
+          <Link
+            href={clipEntry.href}
+            className="flex items-center gap-1 border border-white/20 px-2.5 py-1.5 text-xs text-white/80 transition-colors hover:border-accent/60 hover:text-accent"
+            title="查看本场已发布切片"
+            data-live-clip-entry="true"
+          >
+            本场切片
+          </Link>
+        ) : null}
         <button
           type="button"
           onClick={() => void handleShare()}
@@ -423,6 +435,14 @@ export function LiveRoomView({
           🔗 分享
         </button>
         <AiBadge text={state.robotConfig?.aiLabelText ?? "AI 虚拟主播讲解中"} />
+        {state.session.recordingUrl && (
+          <Link
+            href={`/live/${encodeURIComponent(state.session.liveSessionId)}/replay`}
+            className="flex items-center gap-1 border border-white/20 px-2.5 py-1.5 text-xs text-white/80 transition-colors hover:border-accent/60 hover:text-accent"
+          >
+            观看回放
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => setBagOpen(true)}
@@ -434,6 +454,14 @@ export function LiveRoomView({
           </span>
         </button>
       </header>
+
+      {/* R-07 未成年人保护与个人信息提示 */}
+      <div
+        role="note"
+        className="shrink-0 border-b border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-center text-[11px] leading-relaxed text-amber-200/90"
+      >
+        未成年人请在监护人陪同下观看，本直播间禁止未成年人打赏或大额消费；请勿在弹幕中透露手机号、身份证号等个人敏感信息。
+      </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
         {/* 左：舞台 + 字幕 + 商品 + 脚本 */}

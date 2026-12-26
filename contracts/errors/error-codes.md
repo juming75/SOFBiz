@@ -85,6 +85,21 @@
 | 404 | `CART_NOT_FOUND` | 购物车不存在 | Medusa | 不重试；重新创建或刷新购物车 |
 | 404 | `LIVE_PRODUCT_NOT_SYNCED` | 直播商品未同步到商城 | Medusa | 不重试；先同步商品或转人工 |
 
+### 2.3 增长域（growth）错误码（2026-12-26 冻结）
+
+增长域接口前缀为 Medusa `/store/growth/*` 与 `/admin/growth/*`（契约见 [../mappings/growth.md](../mappings/growth.md)），不修改 OFBiz 业务信封；错误体为 `{ code, message }`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 400 | `40003` | growth 请求参数非法（字段缺失/格式/长度/枚举/区间/URL 不合法/隐私同意缺失） | Medusa | 不重试；按 `message` 修正请求体 |
+| 404 | `40413` | 增长内容不存在或未发布（Store 侧草稿按不存在处理） | Medusa | 不重试；核对 slug 或联系运营发布 |
+| 404 | `40414` | 增长切片不存在或未发布（Store 侧草稿按不存在处理） | Medusa | 不重试；核对切片 ID 或联系运营发布 |
+| 404 | `40415` | RFQ 线索不存在 | Medusa | 不重试；刷新线索列表 |
+| 404 | `40416` | 助手会话不存在 | Medusa | 不重试；新建会话后重试 |
+| 409 | `40906` | RFQ 线索状态迁移非法（仅允许 `NEW→CONTACTED→QUALIFIED→CLOSED` 及 `NEW/CONTACTED/QUALIFIED→CLOSED`） | Medusa | 不重试；刷新状态后按合法状态机操作 |
+| 409 | `40907` | 增长内容 slug 已被占用（唯一约束冲突） | Medusa | 不重试；更换 slug |
+| 429 | `42902` | 增长写接口触发限流（RFQ / 助手 / 事件按 IP 或访客滑动窗口） | Medusa | 退避后重试；前端提示稍后再试 |
+
 ## 3. 传输层错误（默认不进入业务信封）
 
 下表只登记由 HTTP 框架、REST 网关或代理层直接产生的传输错误。OFBiz 服务层 `fail()` 显式返回的鉴权兜底码 `40104` 与 `40301` 属于统一业务信封，已在 §2 注册，不在本表重复登记。

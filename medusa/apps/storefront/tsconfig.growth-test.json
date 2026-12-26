@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "outDir": ".growth-test",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "sourceMap": false,
+    "types": ["node"]
+  },
+  "include": [
+    "src/lib/seo.ts",
+    "src/lib/config.ts",
+    "src/lib/growth/catalog.ts",
+    "src/lib/growth/markdown.ts",
+    "tests-growth/**/*.ts"
+  ],
+  "exclude": ["node_modules", ".next", ".growth-test"]
+}

@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic"
 
 export const metadata = {
   title: "完善账号信息",
+  robots: { index: false, follow: false },
 }
 
 type SearchParams = Promise<{

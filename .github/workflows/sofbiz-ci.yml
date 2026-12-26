@@ -75,6 +75,14 @@ jobs:
         working-directory: medusa/apps/storefront
         run: npm run typecheck
 
+      - name: Backend growth unit tests
+        working-directory: medusa/apps/backend
+        run: npm run test:unit -- src/lib/__tests__/growth.unit.spec.ts
+
+      - name: Storefront growth pure tests
+        working-directory: medusa/apps/storefront
+        run: npm run test:growth
+
   ofbiz-compile:
     runs-on: ubuntu-latest
     steps:

@@ -6,8 +6,9 @@ import { countCartItems, getCart } from "@/lib/data/cart"
 const NAV = [
   { href: "/live", label: "直播" },
   { href: "/products", label: "全部商品" },
+  { href: "/guides", label: "采购指南" },
+  { href: "/assistant", label: "AI 导购" },
   { href: "/#industries", label: "行业方案" },
-  { href: "/#flow", label: "履约流程" },
   { href: "/account/orders", label: "我的订单" },
 ]
 

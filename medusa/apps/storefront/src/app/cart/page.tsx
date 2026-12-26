@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic"
 
 export const metadata = {
   title: "购物车",
+  robots: { index: false, follow: false },
 }
 
 type SearchParams = Promise<{ error?: string }>

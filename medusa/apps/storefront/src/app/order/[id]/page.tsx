@@ -12,6 +12,11 @@ import { groupOrderItemsBySplits, type OrderStoreSplitView } from "@/lib/store-g
 
 export const dynamic = "force-dynamic"
 
+export const metadata = {
+  title: "订单详情",
+  robots: { index: false, follow: false },
+}
+
 type Params = Promise<{ id: string }>
 
 export default async function OrderPage({ params }: { params: Params }) {

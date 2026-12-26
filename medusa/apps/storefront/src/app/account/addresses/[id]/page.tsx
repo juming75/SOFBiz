@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic"
 
 export const metadata = {
   title: "编辑地址",
+  robots: { index: false, follow: false },
 }
 
 type Params = Promise<{ id: string }>

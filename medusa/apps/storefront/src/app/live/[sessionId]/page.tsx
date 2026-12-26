@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { LiveRoomView } from "@/components/live/live-room-view"
 import { LIVE_MOCK_PUBLIC } from "@/lib/live/config"
 import { getLiveSessionState, LiveApiError } from "@/lib/live/client"
+import { listGrowthClips } from "@/lib/data/growth"
 import { toPublicLiveState } from "@/lib/live/public-state"
 
 export const dynamic = "force-dynamic"
@@ -119,5 +120,21 @@ export default async function LiveRoomPage({ params }: { params: Params }) {
   }
   if (!state?.session || !state?.room) notFound()
 
-  return <LiveRoomView initialState={toPublicLiveState(state)} mockMode={LIVE_MOCK_PUBLIC} />
+  const clip = await listGrowthClips({ liveSessionId: sessionId, limit: 1 })
+    .then((result) => result.items[0] ?? null)
+    .catch(() => null)
+  const clipEntry = clip
+    ? {
+        href: `/live/${encodeURIComponent(sessionId)}/clips/${clip.id}`,
+        label: `切片 · ${clip.title}`,
+      }
+    : null
+
+  return (
+    <LiveRoomView
+      initialState={toPublicLiveState(state)}
+      mockMode={LIVE_MOCK_PUBLIC}
+      clipEntry={clipEntry}
+    />
+  )
 }

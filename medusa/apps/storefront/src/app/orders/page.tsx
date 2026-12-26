@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 
 export const metadata = {
   title: "订单查询",
+  robots: { index: false, follow: false },
 }
 
 type SearchParams = Promise<{ id?: string }>

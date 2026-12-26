@@ -1,0 +1,162 @@
+# 独立站 + 获客引流 P0 冒烟（growth）：
+# 拉起 PostgreSQL + Redis + Medusa + storefront，执行 growth-smoke.cjs（sitemap/robots/JSON-LD、
+# 商品筛选、内容发布与草稿 404、RFQ、助手、切片、事件白名单、Admin 鉴权与增长概览）。
+name: Growth Smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'medusa/apps/backend/**'
+      - 'medusa/apps/storefront/**'
+      - 'plugins/carpai-erp-bridge/smoke/growth-smoke.cjs'
+      - 'contracts/mappings/growth.md'
+      - '.github/workflows/growth-smoke.yml'
+  pull_request:
+    paths:
+      - 'medusa/apps/backend/**'
+      - 'medusa/apps/storefront/**'
+      - 'plugins/carpai-erp-bridge/smoke/growth-smoke.cjs'
+      - 'contracts/mappings/growth.md'
+      - '.github/workflows/growth-smoke.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  growth-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ofbiz
+          POSTGRES_PASSWORD: ofbiz
+          POSTGRES_DB: ofbiz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ofbiz -d ofbiz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      PGPASSWORD: ofbiz
+      DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-growth-smoke-jwt
+      COOKIE_SECRET: ci-growth-smoke-cookie
+      MEDUSA_ADMIN_EMAIL: admin@sofbiz.local
+      MEDUSA_ADMIN_PASSWORD: sofbiz-dev-123
+      MEDUSA_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
+      SMOKE_ALLOW_WRITES: '1'
+      MEDUSA_URL: http://127.0.0.1:9000
+      STOREFRONT_URL: http://127.0.0.1:8123
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+
+      - name: Create Medusa database
+        run: psql -h 127.0.0.1 -U ofbiz -d ofbiz -c "CREATE DATABASE medusa_cn OWNER ofbiz;"
+
+      - name: Install Medusa workspace dependencies
+        working-directory: medusa
+        run: npm ci
+
+      - name: Prepare backend (migrate + admin user)
+        working-directory: medusa/apps/backend
+        run: |
+          npx medusa db:migrate
+          npx medusa user -e "$MEDUSA_ADMIN_EMAIL" -p "$MEDUSA_ADMIN_PASSWORD"
+          npx medusa build
+
+      - name: Seed regions and growth content
+        working-directory: medusa/apps/backend
+        run: |
+          npx medusa exec ./src/scripts/seed-regions-cny.ts
+          npx medusa exec ./src/scripts/seed-growth-content.ts
+
+      - name: Start Medusa backend
+        working-directory: medusa/apps/backend/.medusa/server
+        run: |
+          NODE_ENV=production nohup node ../../../../node_modules/@medusajs/cli/cli.js start > "$RUNNER_TEMP/medusa-backend.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -s http://127.0.0.1:9000/health | grep -q OK; then
+              echo "Medusa is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Medusa did not start in time"; tail -n 80 "$RUNNER_TEMP/medusa-backend.log"; exit 1
+
+      - name: Resolve publishable key
+        run: |
+          KEY=$(psql -h 127.0.0.1 -U ofbiz -d medusa_cn -t -A -c "select token from api_key where type = 'publishable' and deleted_at is null limit 1;")
+          if [ -z "$KEY" ]; then
+            echo "publishable key not found"; exit 1
+          fi
+          echo "MEDUSA_PUBLISHABLE_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=$KEY" >> "$GITHUB_ENV"
+
+      - name: Build and start storefront
+        working-directory: medusa/apps/storefront
+        env:
+          NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://127.0.0.1:9000
+          NEXT_PUBLIC_SITE_URL: http://127.0.0.1:8123
+        run: |
+          npx next build
+          nohup npx next start -p 8123 > "$RUNNER_TEMP/storefront.log" 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8123/ || true)
+            if [ "$code" = "200" ]; then
+              echo "Storefront is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Storefront did not start in time"; tail -n 80 "$RUNNER_TEMP/storefront.log"; exit 1
+
+      - name: Run growth smoke
+        run: |
+          set +e
+          NODE_PATH="$GITHUB_WORKSPACE/medusa/node_modules" node plugins/carpai-erp-bridge/smoke/growth-smoke.cjs 2>&1 | tee "$RUNNER_TEMP/growth-smoke.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "===== growth smoke failures ====="
+            grep -E '^(FAIL|=====)' "$RUNNER_TEMP/growth-smoke.log" | tail -n 60 || true
+            while IFS= read -r line; do
+              echo "::error::${line}"
+            done < <(grep -E '^FAIL' "$RUNNER_TEMP/growth-smoke.log" | head -n 40 || true)
+            exit "$status"
+          fi
+
+      - name: Dump service logs on failure
+        if: failure()
+        run: |
+          echo "===== Medusa log ====="; tail -n 120 "$RUNNER_TEMP/medusa-backend.log" || true
+          echo "===== Storefront log ====="; tail -n 120 "$RUNNER_TEMP/storefront.log" || true
