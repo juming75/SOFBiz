@@ -254,7 +254,7 @@
 
 ## B1: M3 B2B 交易与多店拆单独立规格
 
-- **Status**: `in_progress`（M3-A 已完成本地实现与条件验收；M3-B 及后续 B2B 能力未开始）
+- **Status**: `in_progress`（M3-A 已完成本地实现与条件验收；M3-S1 周期结算单规格已提交待批准；RFQ/账期等后续 B2B 能力未开始）
 - **Priority**: `medium`
 - **Depends On**: M4 订单/结算基础数据与契约稳定；Task 0 后另立 M3 spec
 - **Completion Evidence（M3-A 切片，不等于整个 B1/M3 完成）**:
@@ -266,8 +266,9 @@
   - 复验补充：Admin `/app/erp` 真实浏览器走查已 PASS（截图 `platform-m3-b2b/admin-erp-browser-pass.jpg`）；`02a9f1b` 的 GitHub `SOFBiz Quality Gate` 已 success。M3 专用 workflow 的 main 静态首跑、Live API Smoke 远端 Groovy 失败复跑取证、非零税/折扣真实 E2E 夹具仍需补齐；这些项不改变 M3-A 后端、Storefront 与 Admin 主链路的本地验收结论。
 - **Description**:
   - 首个可执行切片已拆分为 [platform-m3-b2b/spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/spec.md) 与 [platform-m3-b2b/tasks.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/tasks.md)，范围为 M3-A：四店混购、一次支付、按店拆单、按店 OFBiz 同步和可见性；该切片已完成本地条件验收。
-  - M3-B 及后续切片继续覆盖 RFQ/报价单、审批流、客户账期/信用额度、批量加购/导入、四行业选型报价工具和周期结算记录；这些能力在本总规格中仍为 backlog，不得因 M3-A 完成而标记完成。
-  - 激活并完善现有 `store_profile`、`order_store_split`、`settlement_statement` 骨架，补齐 cart/checkout/order 工作流与 Storefront/Admin UI；M3-A 不提前宣称 RFQ、账期、审批、Excel 导入、行业报价器或周期结算完成。
+  - 下一切片 M3-S1 已拆分为 [platform-m3-settlement-b1/spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/spec.md) 与 [platform-m3-settlement-b1/tasks.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/tasks.md)，范围限定为按店、按币种、按周期的结算凭证、退款汇总、阻塞项、草稿重算和 Admin 复核；当前等待用户批准，未进入实现。
+  - M3-B 及后续切片继续覆盖 RFQ/报价单、审批流、客户账期/信用额度、批量加购/导入、四行业选型报价工具和 OFBiz AP/付款/会计过账；这些能力在本总规格中仍为 backlog，不得因 M3-A 或 M3-S1 完成而标记完成。
+  - 激活并完善现有 `store_profile`、`order_store_split`、`settlement_statement` 骨架，补齐 cart/checkout/order 工作流与 Storefront/Admin UI；M3-A 不提前宣称 RFQ、账期、审批、Excel 导入、行业报价器或真实资金结算完成。
 - **Acceptance Criteria Addressed**: AC-9
 - **Test Requirements**:
   - `rule` TR-B1.1: M3 独立规格必须定义 RFQ→审批→报价→下单、信用/账期校验、多店购物车→一次支付→拆单的可执行验收；未批准前不宣称 M3 完成。
