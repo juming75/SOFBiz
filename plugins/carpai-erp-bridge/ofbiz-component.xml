@@ -27,6 +27,7 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/aftersale-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/live-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/park-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/auth-services.xml"/>
     <service-resource type="eca" loader="main" location="servicedef/bizac.xml"/>
     <test-suite loader="main" location="testdef/push-e2e-tests.xml"/>
     <test-suite loader="main" location="testdef/live-services-tests.xml"/>

@@ -10,6 +10,15 @@ import {
   getPendingToken,
 } from "../auth"
 import { AUTH_COOKIE, PENDING_AUTH_COOKIE } from "../config"
+import { landingPathForRole } from "../auth-roles"
+import { ofbizSsoExchange, ofbizUnifiedLogin } from "../ofbiz-auth"
+import {
+  buildBuyerSession,
+  buildOfbizSession,
+  serializeUnifiedSession,
+  SOFBIZ_SESSION_COOKIE,
+  UNIFIED_COOKIE_OPTIONS,
+} from "../unified-session"
 import {
   readAddressBody,
   toCustomerAddress,
@@ -92,6 +101,11 @@ export async function completeProfile(formData: FormData) {
 
   const store = await cookies()
   store.set(AUTH_COOKIE, token, AUTH_COOKIE_OPTIONS)
+  store.set(
+    SOFBIZ_SESSION_COOKIE,
+    serializeUnifiedSession(buildBuyerSession(email, `${firstName} ${lastName}`.trim() || null)),
+    UNIFIED_COOKIE_OPTIONS
+  )
   store.delete(PENDING_AUTH_COOKIE)
   await transferGuestCart(token)
   revalidatePath("/", "layout")
@@ -101,15 +115,44 @@ export async function completeProfile(formData: FormData) {
 export async function login(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim()
   const password = String(formData.get("password") ?? "")
-  const redirectTo = safeRedirect(
-    String(formData.get("redirect") ?? "").trim(),
-    "/account"
-  )
+  const requestedRedirect = String(formData.get("redirect") ?? "").trim()
 
   if (!email || !password) {
     fail("/login", "请输入邮箱与密码")
   }
 
+  // Phase 1：统一入口优先按 OFBiz 账号认证（FACTORY/MERCHANT/BUYER 角色由 SecurityGroup 决定）
+  const unified = await ofbizUnifiedLogin(email, password)
+  if (unified.ok) {
+    const ofbizToken = await ofbizSsoExchange(unified.data.ssoTicket)
+    const fallback = landingPathForRole(unified.data.roleTypeId)
+    const target =
+      requestedRedirect && requestedRedirect !== "/account"
+        ? safeRedirect(requestedRedirect, fallback)
+        : fallback
+    const store = await cookies()
+    store.set(
+      SOFBIZ_SESSION_COOKIE,
+      serializeUnifiedSession(
+        buildOfbizSession({
+          uid: unified.data.userLoginId,
+          role: unified.data.roleTypeId,
+          partyId: unified.data.partyId ?? null,
+          displayName: unified.data.displayName ?? unified.data.userLoginId,
+          ofbizToken,
+        })
+      ),
+      UNIFIED_COOKIE_OPTIONS
+    )
+    store.delete(AUTH_COOKIE)
+    revalidatePath("/", "layout")
+    redirect(target)
+  }
+  if (unified.definitive) {
+    fail("/login", unified.message || "登录失败")
+  }
+
+  // 回退：商城客户（BUYER）走 Medusa customer 认证
   const token = await sdk.auth
     .login("customer", "emailpass", { email, password })
     .catch(() => null)
@@ -120,9 +163,14 @@ export async function login(formData: FormData) {
 
   const store = await cookies()
   store.set(AUTH_COOKIE, token, AUTH_COOKIE_OPTIONS)
+  store.set(
+    SOFBIZ_SESSION_COOKIE,
+    serializeUnifiedSession(buildBuyerSession(email)),
+    UNIFIED_COOKIE_OPTIONS
+  )
   await transferGuestCart(token)
   revalidatePath("/", "layout")
-  redirect(redirectTo)
+  redirect(safeRedirect(requestedRedirect, "/account"))
 }
 
 export async function register(formData: FormData) {
@@ -182,6 +230,11 @@ export async function register(formData: FormData) {
 
   const store = await cookies()
   store.set(AUTH_COOKIE, token, AUTH_COOKIE_OPTIONS)
+  store.set(
+    SOFBIZ_SESSION_COOKIE,
+    serializeUnifiedSession(buildBuyerSession(email, `${firstName} ${lastName}`.trim() || null)),
+    UNIFIED_COOKIE_OPTIONS
+  )
   await transferGuestCart(token)
   revalidatePath("/", "layout")
   redirect("/account")
@@ -190,6 +243,8 @@ export async function register(formData: FormData) {
 export async function logout() {
   const store = await cookies()
   store.delete(AUTH_COOKIE)
+  store.delete(SOFBIZ_SESSION_COOKIE)
+  store.delete(PENDING_AUTH_COOKIE)
   revalidatePath("/", "layout")
   redirect("/")
 }

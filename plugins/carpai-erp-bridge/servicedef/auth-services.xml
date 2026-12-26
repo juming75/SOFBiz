@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>SOFBiz unified auth services (Phase 1)</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <service name="carpaiUnifiedLogin" engine="groovy" auth="false" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiAuthServices.groovy"
+            invoke="carpaiUnifiedLogin">
+        <description>Authenticates an OFBiz user and resolves SOFBiz business role.</description>
+        <attribute name="identifier" type="String" mode="IN" optional="true"/>
+        <attribute name="password" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSsoExchange" engine="groovy" auth="false" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiAuthServices.groovy"
+            invoke="carpaiSsoExchange">
+        <description>Consumes a one-time SSO ticket and issues a short-lived user JWT.</description>
+        <attribute name="ticket" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

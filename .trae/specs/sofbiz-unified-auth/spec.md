@@ -105,3 +105,12 @@ SOFBiz = **OFBiz（ERP 模块）+ Medusa（商城模块）+ CarpAI（接口/智�
 | Medusa 无原生 RBAC | 路由/接口级 role guard + store scope 校验，或在 Phase 1 评估引入 RBAC 模块 |
 | 历史账号分散在 OFBiz/Medusa，映射冲突 | 建立唯一映射表 + 迁移脚本 + 冲突报告；先并行双轨，后切换 |
 | 端口直连绕过网关 | 生产仅暴露统一域名；`9000/8089` 绑定内网或关闭公网入口；网关访问日志监控 |
+
+## 7. 实施进展（2026-12-26）
+
+| 阶段 | 状态 | 已落地 | 剩余 |
+|---|---|---|---|
+| Phase 0 登录页改造 | ✅ 已落地 | 左扫码右密码/短信 Tab 布局、SOFBiz 统一品牌文案（回归测试 `scripts/tests/contracts.test.mjs` 用例 18） | — |
+| Phase 1 统一会话与角色 | 🟡 核心已实现，未完成实机冒烟 | OFBiz 角色组 `CARPAI_FACTORY/MERCHANT/BUYER` 种子与 `admin` 初始归属；实体 `CarpaiIdentityMap`、`CarpaiSsoTicket`、`CarpaiAuthAudit`；服务与 REST `POST /rest/carpai/auth/unified-login`、`POST /rest/carpai/auth/sso-exchange`（一次性换票 60s 单次消费、HS256 短期用户 JWT，需 `CARPAI_USER_TOKEN_SECRET`）；Storefront 签名 HttpOnly Cookie `sofbiz_session`、统一定向 `landingPathForRole`、登录优先 OFBiz 账号并回退 Medusa 客户（BUYER）、注册/登录/登出接入统一会话、`GET /api/auth/session` 自检；构建验证：Gradle `compileGroovy` 通过、`check_consistency.py` 通过、Storefront `tsc --noEmit` 仅剩既有 `globals.css` 声明告警 | 三类角色实机登录/越权 403/登出全端失效冒烟；`CARPAI_USER_TOKEN_SECRET` 环境配置；`sofbiz_session` 后端鉴权中间件尚未接入 OFBiz REST |
+| Phase 2 下线独立登录 | 🔴 未开始（按非目标保留旧登录） | 角色默认落点支持通过 `OFBIZ_WEBTOOLS_URL`/`MEDUSA_ADMIN_URL` 跳转 ERP/商户后台 | OFBiz `/sso` 换票 controller + webtools 未登录重定向；Medusa 自定义 `sofbiz` provider 与 `/app/login` 替换/隐藏；网关端口收敛（compose 现仍直连 9000/8089） |
+| Phase 3 权限矩阵与迁移验收 | 🟡 矩阵与懒迁移已落地 | `auth-roles.ts` 三类角色 × 六项 capability 权限矩阵（默认拒绝）、`pickPrimaryRole`；登录成功懒登记 `CarpaiIdentityMap`（唯一索引 userLoginId）与脱敏 `CarpaiAuthAudit` 审计 | 模块/路由级 role guard 接入各写接口；历史账号批量迁移脚本与冲突报告；越权/越店用例与等保审计抽样证据 |
