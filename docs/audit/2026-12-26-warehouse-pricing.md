@@ -1,0 +1,265 @@
+# SOFBiz 仓库与价格模块工程审计报告
+
+> **迁移说明（2026-12-26 第二阶段）**：下文机械取证命令中的 `.trae/skills/engineering-audit/` 是审计时点路径；该完整核心已迁移至用户级全局技能源（通常为 `~/.trae-cn/skills/engineering-audit`），SOFBiz 画像现位于 [.trae/skills/sofbiz-audit-profile/SKILL.md](../../.trae/skills/sofbiz-audit-profile/SKILL.md)。当前工作区已删除旧仓库副本但尚未提交；如需复现审计时点文件，请查看迁移前提交 `3bb94c7` 或后续删除提交的父提交。
+
+## 0. 审计信息
+
+| 项 | 填写 |
+|---|---|
+| 被审项目 / 代码库 | SOFBiz（`d:\studying\Carpfamily\SOFBiz`）— OFBiz（ERP 仓：原料/半成品/成品/售后仓）+ carpai-erp-bridge + Medusa（商品仓/价格） |
+| 审计范围 | 仓库（库存模型、仓间调拨、销售扣减、退货回补）与价格（进货价/成本构成、出货价、低于进货价异常报警与人工确认）相关实现、契约、规格、种子数据与测试 |
+| 版本基准 | 分支 `main`，`3bb94c73dc832cbcc788ed16c0591c668206e4f5`；工作区脏：10 modified / 19 untracked（并行 M4 任务产物，未提交，本轮未触碰） |
+| 模式 | full（模块聚焦：warehouse + pricing；focus=all；depth=standard） |
+| 审计日期 / 审计人 | 2026-12-26 / engineering-audit（Finder + 独立 Refuter） |
+| 证据来源 | 仓库源码（`file:line`）、种子 XML、OpenAPI 契约、规格/蓝图/任务清单、`collect_evidence.py` 输出、独立子代理盘点与反驳复核 |
+| 总体结论 | 🔴 不通过 |
+| 结论依据（一句话） | 用户要求的 5 条仓库规则与 3 条价格规则在当前代码中均无实现闭环：无半成品/售后仓、无成品仓→商品仓调拨、无销售扣减 ERP 库存、无退货回补、无进货价成本模型、无低于进货价告警与人工确认；契约/任务状态却声称「OFBiz 为唯一硬扣减点」「一仓对一 location」「TR-3.3 已完成」，形成规格-实现漂移。 |
+| 审计模式与基点 | full；focus=all / depth=standard；无 `--diff-base` |
+| 机器报告校验 | 本轮未产出 JSON 机器报告，未运行 `validate_audit_report.py`（不声明 schema 合规/CI 可用） |
+
+机械取证命令（2026-12-26 执行）：
+
+```powershell
+git rev-parse --abbrev-ref HEAD; git rev-parse HEAD; git status --short
+python .trae/skills/engineering-audit/scripts/collect_evidence.py --root .
+```
+
+关键输出摘要：`branch/HEAD = main / 3bb94c73...`；`dirty/untracked = 10 / 19`；`CI workflows = 12`；`contracts = 24`；`specs = 28`；`adr files = 0`；FLAGS 含 `A5/C4 工作区不干净`、`A8 近 20 提交仅 1 名作者`、`A6 CI 工作流未监听当前分支 main（分支过滤：[]）`、`A2 未发现 ADR`。
+
+---
+
+## 1. 审计三问
+
+| # | 问题 | 判定 | 关键证据 |
+|---|---|---|---|
+| Q1 | 承诺清楚吗？ | 🟡 | 接口契约存在（`contracts/openapi/sof-erp-commerce.yaml:58,83,112`；`contracts/mappings/core-objects.md:12,48-54,105`），但用户本轮给出的 5 条仓库规则与 3 条价格规则未被写成任何验收规格/非目标；已批准 spec 仅登记了价格/库存的小范围缺口（`docs/specs/ofbiz-medusa-contract/spec.md:60-63` D5）。 |
+| Q2 | 承诺被机器验证过、且验证到最终产物吗？ | 🔴 | 无任何测试/门禁/最终产物验证上述规则：库存读服务仅 `carpaiGetInventory`（`plugins/carpai-erp-bridge/servicedef/services.xml:38-48`）；无调拨/减库存/退货入库调用（对 `plugins/carpai-erp-bridge` grep `transferInventory|receiveInventory|createInventoryItem|adjustInventory|reserveProductInventory|FacilityLocation|ProductStoreFacility` 无命中）；Medusa 商品仓为静态种子 `stocked_quantity: 1000000`（`medusa/apps/backend/src/migration-scripts/initial-data-seed.ts:830-838`）。 |
+| Q3 | 没被验证的部分写明并有人签字了吗？ | 🟡 | D5 如实登记了 partyId/阶梯价缺口（`docs/specs/ofbiz-medusa-contract/spec.md:60-63`），`ofbiz-sync` 注释承认 `metadata.ofbiz_atp` 只是 v1 快照（`medusa/apps/backend/src/jobs/ofbiz-sync.ts:23`）；但仓库/定价/成本模型无专门非目标与签字，且任务清单把未实现的 TR-3.3 标为 `completed`（`.trae/specs/platform-m3-m7/tasks.md:80-108`）。 |
+
+---
+
+## 2. 结论摘要
+
+### 业务规则逐条对照
+
+| # | 业务规则 | 现状 | 判定 |
+|---|---|---|---|
+| R1 | ERP 仓含物料仓、半成品、成品仓、售后仓，与商品仓隔离 | 仅 8 个 `WAREHOUSE`（3 组 `_RM/_FG` + 钢材 2 仓，`plugins/carpai-erp/data/CarpaiErpSeedData.xml:77-84`），无 `FacilityType` 区分、无半成品/WIP 仓、无售后仓、无 `FacilityLocation`、无 `ProductStoreFacility` | 🔴 |
+| R2 | 成品仓划拨到商品仓：成品仓 -1、商品仓 +1 | 无调拨/划拨服务或脚本；Medusa 与 OFBiz 库存无任何写联动（`medusa/apps/backend/src/subscribers/` 仅 `ofbiz-order-sync.ts`、`live-order-attribution.ts`，均只处理 `order.placed` 建单/归因） | 🔴 |
+| R3 | 商品仓数量随销售量减少 | 仅 Medusa 内建 reservation 扣减自身 `stocked_quantity`，与 OFBiz 成品仓无关；OFBiz 建单刻意绕过库存检查（`docs/specs/ofbiz-medusa-contract/spec.md:53`；`CarpaiBridgeServices.groovy:355-443` 无库存/预留动作） | 🔴 |
+| R4 | 商品仓售后退货 -1、生产仓售后仓 +1 | Medusa 售后路由只落 `erp_after_sales_case` 并推 OFBiz（`medusa/apps/backend/src/lib/erp-after-sales-sync.ts:88-107`），未调用原生 return/库存移动；OFBiz 仅建 `ReturnHeader(needsInventoryReceive:'Y')`/`ReturnItem(receivedQuantity:0)`（`CarpaiAfterSaleServices.groovy:82-141`），无收货、无售后仓入库 | 🔴 |
+| R5 | OFBiz 产品价（含制造毛利）为 Medusa 进货价基础；进货价 = OFBiz 价 + 物流/资金/人工成本 | OFBiz 仅单一 `ProductPrice(DEFAULT_PRICE, productPricePurposeId="PURCHASE")`（`CarpaiErpSeedData.xml:87-439`），无 `SupplierProduct`、无物流/资金/人工成本组件（仅钢材工时费率 `:499`）；Medusa 无成本/进货价字段（`medusa/apps/backend/src` grep `unitCost|成本|毛利|进货价|出货价|margin|landed|bottomPrice|floorPrice` 无命中）；`ofbiz-sync` 仅把 OFBiz 单价覆盖到 "OFBiz ERP" 价目表（`medusa/apps/backend/src/jobs/ofbiz-sync.ts:105-139`） | 🔴 |
+| R6 | 出货价 > 进货价合理，否则异常报警 + 人工确认（促销/尾货甩卖例外） | 全仓无低于成本检测、无价格底线、无促销/清仓例外审批、无报警与人工确认记录；直播价守卫仅校验「直播价不高于原价」（`CarpaiLiveServices.groovy:831-839`），不比较成本 | 🔴 |
+| R7 | 隔离但数据打通（成品仓↔商品仓） | 仅单向只读同步：每 30 分钟把**全仓** ATP 求和写入 `metadata.ofbiz_atp`（`ofbiz-sync.ts:66-70,83`），无写回、无成品仓维度 | 🟡 |
+
+### 亮点（保留）
+
+1. 库存读接口与契约已成型：`carpaiGetInventory`（`servicedef/services.xml:38-48`，实现 `CarpaiBridgeServices.groovy:91-145`）返回 onHand/ATP/reserved，支持 `facilityId` 过滤；契约 `contracts/openapi/sof-erp-commerce.yaml:83-110,734-759`。
+2. 定价接口与口径有基础：`carpaiGetPrice`（`CarpaiBridgeServices.groovy:147-207`）支持 `CarpaiPriceTier`/`ProductPrice`/`CarpaiPriceLock` 优先级；价格锁/阶梯实体已建模（`plugins/carpai-erp/entitydef/entitymodel.xml:62-77,105-121`）。
+3. 已知缺口采取如实登记而非造假：spec D5、`ofbiz-sync.ts:23` 注释、蓝图 `docs/blueprints/m1-data-model-fields.md:37,43-48` 已把仓库/采购价/成本字段列为规划项。
+
+### 主要缺口
+
+| # | 严重度 | 缺口 | 证据 | 风险 |
+|---|---|---|---|---|
+| F1 | P1 | 仓储网络与仓间调拨链路缺失（R1/R2/R3/R7） | `CarpaiErpSeedData.xml:77-84`；`initial-data-seed.ts:126-142,830-838`；`services.xml:38-48`；`CarpaiBridgeServices.groovy:355-443` | 库存账实不符；销售后成品仓永不扣减；无法核算与追溯 |
+| F2 | P1 | 退货回补链路断裂（R4） | `CarpaiAfterSaleServices.groovy:82-141`；Medusa subscribers/jobs 清单；`CarpaiAfterSaleServices.groovy:217-262` | 售后退货不入库、售后仓无数据；财务与库存对不上 |
+| F3 | P1 | 进货价成本模型与低于进货价告警/人工确认缺失（R5/R6） | `CarpaiErpSeedData.xml:87,499`；`ofbiz-sync.ts:105-139`；`CarpaiLiveServices.groovy:831-839` | 亏损订单无预警、无审批留痕；毛利不可核算 |
+| F4 | P2 | 库存快照与直播配额口径失真 | `ofbiz-sync.ts:66-70,83`；`CarpaiParkBridgeServices.groovy:254-262`；`CarpaiLiveServices.groovy:792-797` | 可售量虚高/丢失分仓语义；直播超卖风险 |
+| F5 | P2 | 规格/任务状态与实现漂移 | `contracts/mappings/core-objects.md:12,48-54,105`；`.trae/specs/platform-m3-m7/tasks.md:80-108` | 评审误判已闭环；后续排期与验收失真 |
+| F6 | P3 | 硬编码与模型语义局限 | `m3-multi-store.ts:39-66`；`ofbiz-sync.ts:73-75`；`CarpaiErpSeedData.xml:87` | 扩展新仓/多仓/多规格时漂移与误用 |
+
+---
+
+## 3. 工程审计清单判定（A1–A8 / C1–C6）
+
+| 项 | 判定 | 证据 | 缺口 / 备注 |
+|---|---|---|---|
+| A1 契约与非目标可审计 | 🟡 | `contracts/openapi/sof-erp-commerce.yaml:58,83,112`；`contracts/mappings/core-objects.md:12,48-54,105` | 读接口有契约；**写侧（调拨/扣减/退货入库/低于成本告警/人工确认）无接口、无错误码、无规格**；本轮业务规则未写成验收标准 |
+| A2 决策与上下文可追溯 | 🔴 | `.trae/specs/platform-m3-m7/tasks.md:80-108` Task 3 标 `completed`；`contracts/mappings/core-objects.md:48-54` 声明未实现；`collect_evidence.py` FLAG `A2 未发现 ADR` | TR-3.3「Medusa 原生 return/refund 状态变化可被订阅或查询补偿捕获」无任何实现/证据却标完成；映射契约与实现相悖 |
+| A3 信任边界与依赖公理 | 🟡 | `docs/specs/ofbiz-medusa-contract/spec.md:53` 明确「不使用 storeOrder：避免其触发库存检查」；`CarpaiBridgeServices.groovy:355-443` | 契约要求「OFBiz 是唯一硬扣减方」（`core-objects.md:53`），但 OFBiz 订单链路不扣减、Medusa 不通知，导致硬扣减点实际不存在；跨系统库存归属无校验 |
+| A4 验证强度分级且到最终产物 | 🔴 | 无仓库/价格联动测试；`plugins/carpai-erp/src/test/groovy/.../CarpaiM2FlowTests.groovy:222-240` 仅测试内 `receiveInventoryProduct`，非线上服务；`CarpaiErpSeedData.xml:489-492` 为静态库存 | R1–R6 均无机器证据到最终产物；现有通过项只证明「能读」，不证明「能管」 |
+| A5 可重放与可复现 | 🟡 | `collect_evidence.py`：`dirty/untracked = 10/19`；`tests = 285` | 工作区存在并行任务未提交产物；本轮审计无库存/定价复现脚本与数据核对脚本 |
+| A6 变更–证据联动 | 🟡 | `collect_evidence.py`：`CI workflows = 12`，FLAG `A6 CI 工作流未监听当前分支 main（分支过滤：[]）` | 仓库/价格链路无对应 CI 测试；任何改动不会触发针对库存/价格一致性的门禁 |
+| A7 非正确性维度显式缺口 | 🔴 | 无库存对账/差异报表、无告警/人工确认留痕（全仓 grep `毛利|进货价|belowCost|margin|priceGuard` 无运行时实现） | 账实一致、审计留痕、异常升级与人审闭环均未定义 |
+| A8 人的判断留痕与度量 | 🟡 | `collect_evidence.py`：近 20 提交仅 1 名作者 `deepseek-carp-dev`；M14 等已有批准记录（`docs/approvals/`） | 仓库/价格模块无验收签字、无成本价与售价例外的人工确认流程 |
+| C1 函数/接口级契约与失败行为 | 🔴 | `CarpaiBridgeServices.groovy:262-400`（建单无库存检查）；`CarpaiAfterSaleServices.groovy:83-141` | 无调拨/退货入库函数契约；无「库存不足/负库存/低于成本价」失败语义与错误码 |
+| C2 证据来自机器而非作者自述 | 🔴 | `.trae/specs/platform-m3-m7/tasks.md:94-108` 以自述 completion evidence 声称售后闭环完成；与实际代码（无 return 订阅、receivedQuantity=0）不符 | TR-3.3 以文档自述替代机器证据 |
+| C3 对抗性证据 | 🟡 | 本轮审计已执行 Finder→独立 Refuter（4/4 CONFIRMED，见 §6） | 变更侧无并发/重复退货/负库存/超额划拨等对抗测试 |
+| C4 小步与可回滚 | 🟡 | `collect_evidence.py` FLAG：近 20 提交 3 个跨度 >400 行；工作区脏 | 无跨系统库存迁移的回滚/补偿方案 |
+| C5 缺陷 → 沉淀闭环 | 🟡 | 上一轮整仓审计产物在 `docs/audit/2026-12-25-sofbiz.md` | 本轮缺口尚未进入台账/排期；无稳定指纹跟踪 |
+| C6 可读性与可维护性 | 🟡 | `CarpaiErpSeedData.xml:77-84` 仅靠 facilityId/名称后缀区分仓型；`m3-multi-store.ts:39-66` 硬编码 4 店→4 仓 | 无 `FacilityType`/元数据建模；同步仅覆盖 `variants[0]`（`ofbiz-sync.ts:73-75`）；`ProductPrice` 以 `PURCHASE` 用途承载销售价（`CarpaiErpSeedData.xml:87`）语义不清 |
+
+---
+
+## 4. 双轴审查结果（Standards / Spec）
+
+| 轴 | 发现数 | P0 | P1 | P2 | P3 |
+|---|---|---|---|---|---|
+| Standards | 2 | 0 | 0 | 0 | 2 |
+| Spec | 4 | 0 | 3 | 1 | 0 |
+
+### Standards 轴
+
+| ID | 位置 | 问题 | 严重度 |
+|---|---|---|---|
+| S1 | `plugins/carpai-erp/data/CarpaiErpSeedData.xml:77-84`；`medusa/apps/backend/src/lib/m3-multi-store.ts:39-66` | 仓型靠命名约定、店铺-仓映射靠代码硬编码，无 FacilityType/元数据建模，新增仓型/店铺需改代码 | P3 |
+| S2 | `medusa/apps/backend/src/jobs/ofbiz-sync.ts:73-75,105-139` | 价格同步只覆盖 `variants[0]`，且用「删除旧价→重建」替代更新，未保留促销叠加语义与审计轨迹 | P3 |
+
+### Spec 轴
+
+| ID | 位置 | 规格依据 | 问题 | 严重度 |
+|---|---|---|---|---|
+| P-1 | `CarpaiErpSeedData.xml:77-84`；`initial-data-seed.ts:830-838`；`CarpaiBridgeServices.groovy:355-443` | 用户规则 R1/R2/R3 + `contracts/mappings/core-objects.md:12,48-54,105`（一仓对一 location、OFBiz 唯一硬扣减点） | 契约要求的仓库映射、调拨、硬扣减全部未实现 | P1 |
+| P-2 | `CarpaiAfterSaleServices.groovy:82-141,217-262`；`medusa/apps/backend/src/subscribers/` | 用户规则 R4 + `.trae/specs/platform-m3-m7/tasks.md:103`（TR-3.3） | 售后退货不入库、无售后仓；任务却标完成 | P1 |
+| P-3 | `CarpaiErpSeedData.xml:87,499`；`ofbiz-sync.ts:105-139`；`CarpaiLiveServices.groovy:831-839` | 用户规则 R5/R6 | 无进货价成本构成（物流/资金/人工）、无低于进货价报警与人工确认 | P1 |
+| P-4 | `ofbiz-sync.ts:16-17,66-70,83`；`CarpaiParkBridgeServices.groovy:254-262`；`CarpaiLiveServices.groovy:792-797` | `contracts/mappings/core-objects.md:12,48-54`（按 `productId+facilityId` 取 ATP） | 全仓求和、无成品仓维度；直播配额与真实库存脱钩 | P2 |
+
+---
+
+## 5. 正式发现（经独立反驳复核，全部 CONFIRMED）
+
+| ID | 严重度 | 维度/轴 | 位置 | 问题 | 证据（摘要） | 影响 | 建议修法 |
+|---|---|---|---|---|---|---|---|
+| F1 | P1 | Both / A1·A3·C1 | OFBiz 种子与服务；Medusa seed/subscribers | 无半成品/售后仓，无成品仓→商品仓划拨，销售不扣减 OFBiz 成品仓 | `CarpaiErpSeedData.xml:77-84`（仅 8 个 WAREHOUSE）；`services.xml:38-48`（唯一库存读服务）；`initial-data-seed.ts:126-142,830-838`（European Warehouse，stocked_quantity 1000000）；`CarpaiBridgeServices.groovy:355-443`（建单无库存）；`spec.md:53`（刻意绕过库存检查）；grep 无调拨/领料/预留实现 | 库存账实永久不一致，毛利与产销存无法核算 | 新增 FacilityType 与仓种子（原料/半成品/成品/售后）；实现 `carpaiTransferInventory`（源-1 目标+1、事务、幂等键、库存流水、并发/负库存校验）与 Medusa 商品仓映射；销售出库走 OFBiz 硬扣减或明确补偿对账 |
+| F2 | P1 | Both / A2·C1·C2 | `CarpaiAfterSaleServices.groovy:83-141,217-262`；Medusa returns 链路 | 售后退货不改商品仓、不入售后仓；返回单仅占位 | `ReturnHeader needsInventoryReceive:'Y'`、`ReturnItem receivedQuantity:0`；无 `InventoryItem` 调整；Medusa 无 return 订阅器；`tasks.md:103` TR-3.3 标 completed 无证据 | 退货库存漂移、售后仓空账、任务状态失真 | 订阅/编排 Medusa 原生退货收货事件；OFBiz 实现收货服务（售后仓 +N、关联原单与质检结果）与商品仓回补；关闭任务前补机器证据 |
+| F3 | P1 | Both / A4·A7·C1 | `CarpaiErpSeedData.xml:87-439,499`；`ofbiz-sync.ts:105-139`；`CarpaiLiveServices.groovy:831-839` | 无进货价成本模型，无出货价≤进货价异常报警/人工确认 | 仅单一 `ProductPrice(PURCHASE)`；Medusa 无成本字段；同步只覆盖售价；全仓无低于成本/底线/例外审批逻辑 | 亏损销售无告警与审批留痕，毛利不可核算，不满足内控要求 | 引入 `SupplierProduct`/成本组件（物流/资金/人工）与 Medusa 成本快照（purchase_cost/landed_cost）；成交价≤进货价时阻断并写异常事件，走人工确认/促销-清仓例外审批（含原因、审批人、有效期、审计日志） |
+| F4 | P2 | Spec / A7 | `ofbiz-sync.ts:16-17,66-70,83`；`CarpaiParkBridgeServices.groovy:255-262`；`CarpaiLiveServices.groovy:792-797,1433-1448` | 库存快照全仓求和、无成品仓维度；直播配额独立计数 | `getInventory(ofbizId)` 不传 facilityId 并 reduce 求和；park 桥累计 `quantityOnHandTotal`；直播校验仅 `stockQuota-stockSold` | 可售量口径含原料仓，直播超卖风险 | 按 `metadata.ofbiz_facility_id`/店铺仓取成品仓 ATP；直播配额接入真实库存或登记豁免并加超卖拦截 |
+| F5 | P2 | Spec / A2·C2 | `contracts/mappings/core-objects.md:12,48-54,105`；`.trae/specs/platform-m3-m7/tasks.md:80-108` | 契约与任务状态声称已实现的库存约束与实现矛盾 | 映射契约声明「一仓对一 location」「OFBiz 唯一硬扣减点」「Medusa 仅保存快照」；任务 Task 3 completed | 评审/发布依据失真 | 修正映射契约状态为未实现并拆出验收任务；回退/重标 TR-3.3 状态并补证据 |
+| F6 | P3 | Standards / C6 | `m3-multi-store.ts:39-66`；`ofbiz-sync.ts:73-75`；`CarpaiErpSeedData.xml:87` | 店铺-仓硬编码；同步仅首变体；PURCHASE 用途承载售价 | 见上 | 扩展多仓/多变体时漂移 | 配置化映射、遍历全部变体、区分销售/采购价用途或新增成本字段 |
+
+---
+
+## 6. 对抗式复核记录
+
+### 已确认（CONFIRMED）
+
+| ID | 反驳要点（Refuter 尝试） | 反驳者证据 |
+|---|---|---|
+| F1 | 检查 OFBiz 内建库存流转是否已被调用、Medusa 是否自动同步 | grep `调拨|移库|TransferInventory|reserve` 无命中；`CarpaiErpSeedData.xml:77-84`；`initial-data-seed.ts:132,830-838`；`CarpaiBridgeServices.groovy:355-412`；`spec.md:53`；`contracts/mappings/core-objects.md:12,48-54,105` 反而声明已要求但未实现；种子库存行全在成品仓不构成实现的依据 |
+| F2 | 检查 OFBiz ECA/收货服务、Medusa return 订阅与回调 | 仅 2 个订阅器（`order.placed`）；`after-sales/route.ts` 只写 `erp_after_sales_case`；`CarpaiAfterSaleServices.groovy:84-93,125-138,230-262` 无收货/无 InventoryItem；`hooks/ofbiz/after-sale-status/route.ts:80-95` 只更新状态；`tasks.md:103` 完成但无实现/证据 |
+| F3 | 检查 Medusa 成本字段、同步口径、是否有促销例外审批 | Medusa src 无 cost/purchase/margin 命中；`ofbiz-sync.ts:48-57,71-76,105-139` 仅覆盖售价；`CarpaiLiveServices.groovy:831-839` 只比原价；spec D5 仅登记 partyId/阶梯价，不豁免成本模型 |
+| F4 | 检查是否传了 facilityId、种子是否恰好只有成品仓 | `ofbiz-sync.ts:66-70,83` 不传 facilityId 并求和；`CarpaiBridgeServices.groovy:101-115` 返回全部仓；`CarpaiParkBridgeServices.groovy:255-262` 同样累计；`CarpaiLiveServices.groovy:792-797` 用独立配额。减轻项：注释已标 v1 快照、种子库存全在成品仓、直播配额有独立 spec（`live-commerce-channel/spec.md:59,66`），故降为 P2 |
+
+### 已反驳（REFUTED）
+
+无（4 条候选全部 CONFIRMED）。
+
+### 待补证（NEEDS-EVIDENCE）
+
+无。
+
+---
+
+## 7. 等保三级（MLPS Level 3）映射（仅代码可证部分）
+
+| 控制域 | 结论 | 代码/配置证据 | 需运维/测评证据 | 缺口 |
+|---|---|---|---|---|
+| 身份鉴别 | 🟡 | REST 服务令牌/登录沿用既有桥接鉴权（前轮整仓审计已核） | 口令策略、双因素 | 仓库写接口尚未实施，无从验证 |
+| 访问控制 | 🟡 | 库存读接口按服务凭证访问；前轮已修直播写入口店铺归属校验 | 网络分区、最小权限账号 | 调拨/退货入库/成本修改接口未建，权限模型未定义 |
+| 安全审计 | 🔴 | 无库存移动审计日志、无价格异常/人工确认审计记录 | 日志集中留存与审计员审查 | 仓库/价格关键操作不可追溯 |
+| 入侵防范 | 🟡 | 既有网关/限流（前轮） | 主机加固、堡垒机 | — |
+| 数据完整性 | 🔴 | 无调拨流水、无库存对账、无售价底线校验与审批 | 备份一致性 | 账实一致无代码保障 |
+| 数据保密性 | 🟡 | 成本/进货价字段未实现，无泄露面；TLS 由部署保证 | 传输加密与密钥管理 | 成本模型落地时需定密级与脱敏 |
+| 数据备份恢复 | 🛠️ | 代码不可证 | 备份演练 | — |
+| 剩余信息保护 | 🛠️ | 代码不可证 | 测评 | — |
+| 个人信息保护 | 🟡 | 沿用前轮 S3 脱敏视图与授权（`carpai_ro`） | 生产部署证据 | — |
+| 通信传输 / 边界 / 管理中心 | 🛠️ | 代码可证部分沿用前轮 | 测评/运维 | — |
+
+---
+
+## 8. 信任边界与依赖公理（TCB）
+
+| 组件 / 依赖 | 角色 | 保证方式 | 版本与假设 | 失效影响 | 隔离/降级 | 责任人 |
+|---|---|---|---|---|---|---|
+| OFBiz `InventoryItem` / `carpaiGetInventory` | 库存权威 | assumed（契约声明为唯一硬扣减点，代码未执行） | `plugins/carpai-erp-bridge` | 销售/退货不扣减，账实不符 | 无自动对账 | 后端（待指定） |
+| Medusa `stock_location` / `inventory_level` | 商品仓可售快照 | assumed（静态种子 1,000,000） | Medusa v2；`initial-data-seed.ts:830-838` | 可售虚高、超卖 | 仅内建 reservation | 后端 |
+| `ofbiz-catalog-sync` job | 价格/ATP 单向同步 | tested 部分（同步逻辑有测试） | 每 30 分钟，`ofbiz-sync.ts` | 价格/ATP 陈旧 | 失败仅记日志 | 后端 |
+| 直播配额 `stockQuota/stockSold` | 直播可售上限 | tested（冒烟覆盖） | `CarpaiLiveServices.groovy:792-797` | 与真实库存脱节 | 独立计数 | 后端 |
+| 物流/资金/人工成本数据源 | 进货价构成 | **不存在** | — | 无法核算毛利、无低价告警 | — | 业务/后端 |
+
+---
+
+## 9. 证据包现状
+
+| 证据 | 现状（位置） | 可重放？ | 备注 |
+|---|---|---|---|
+| 契约文件 | `contracts/openapi/sof-erp-commerce.yaml:58,83,112,734-802`；`contracts/mappings/core-objects.md:12,48-54,105` | 是 | 仅读接口；映射契约与实现相悖 |
+| 机器门禁日志 | 12 个 CI workflow；`collect_evidence.py` 输出（本报告 §0） | 是 | 无仓库/价格联动检查 |
+| 自动化测试 | `plugins/carpai-erp/src/test/.../CarpaiM2FlowTests.groovy:222-240` | 部分 | 仅测试内收货，非线上服务 |
+| 真实环境实测 | 本轮未执行（只读审计，不跑部署/迁移/压测） | 否 | — |
+| TCB 清单 | 本报告 §8 | 否（手工） | 责任人待指定 |
+| 人审/批准签字 | `docs/approvals/`（M14 等）；本轮无签字 | 是 | 仓库/价格模块无验收签字 |
+
+---
+
+## 10. 抽检全链路（1–2 个核心模块）
+
+| 环节 | 产物 | 结果 / 断点 |
+|---|---|---|
+| 仓库划拨链路：契约 | `contracts/mappings/core-objects.md:12,48-54,105` 声明「一仓对一 location / OFBiz 唯一硬扣减点」 | ✅ 契约存在 |
+| 实现 | `CarpaiErpSeedData.xml:77-84`；`services.xml:38-48`；`medusa/apps/backend/src/subscribers/` | ❌ 断点：无半成品/售后仓、无调拨服务、无扣减调用 |
+| 门禁 | `.github/workflows/*` | ❌ 断点：无对应测试/检查 |
+| 最终产物验证 | `initial-data-seed.ts:830-838` 静态 1,000,000；`ofbiz-sync.ts:66-70` 只读快照 | ❌ 断点：库存不随业务流转 |
+| 定价链路：契约 | `sof-erp-commerce.yaml:112-143,769-802` | ✅ 读报价契约 |
+| 实现 | `CarpaiBridgeServices.groovy:147-207`；`ofbiz-sync.ts:105-139`；`CarpaiLiveServices.groovy:831-839` | ❌ 断点：无进货价成本构成、无低价检测/人工确认 |
+| 门禁 | 同上 | ❌ 断点：无低价规则测试/错误码 |
+| 最终产物验证 | 种子单一 `ProductPrice(PURCHASE)` | ❌ 断点：成本/进货价无数据 |
+
+---
+
+## 11. 优先修复清单
+
+**P0（发布前必须）**
+1. 无本轮 P0。
+
+**P1**
+1. F1：补齐仓储模型（`FacilityType`：原料/半成品/成品/售后；对应种子仓）与成品仓→商品仓调拨服务（事务、幂等键、库存流水、负库存/并发校验），打通 Medusa 销售扣减 OFBiz 成品仓或明确补偿对账机制。
+2. F2：实现退货回补闭环：订阅/编排 Medusa 原生退货收货事件，OFBiz 收货入售后仓（+N）并使商品仓 -N，保留质检结果与单据关联。
+3. F3：建立进货价成本模型（OFBiz 产品价 + 物流/资金/人工成本 → Medusa 进货价）与成交价≤进货价异常告警/人工确认（促销/清仓例外审批 + 审计留痕 + 字段级权限）。
+
+**P2**
+1. F4：ATP 快照/园区桥接/直播配额改为成品仓维度口径，或登记非目标并加超卖拦截。
+2. F5：修正 `core-objects.md` 与 `platform-m3-m7/tasks.md` 的状态与 completion evidence，回退 TR-3.3 或补机器证据。
+
+**P3**
+1. F6：店铺-仓映射配置化、同步覆盖全部变体、区分销售/采购价用途。
+
+---
+
+## 12. 修复台账与跨轮次趋势
+
+本轮未建立台账（用户未要求跟踪修复）。后续如需跟踪，按 `docs/audit/findings-ledger-<scope>.md` 与稳定指纹规则登记，关闭必须附复验命令与输出。
+
+| 轮次 | 日期 | base/HEAD | 模式 | P0 | P1 | P2 | P3 | 已关闭 | 健康分(可选) | 报告/台账 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-26 | `3bb94c7` | full（warehouse+pricing） | 0 | 3 | 2 | 1 | 0 | 100-15-4-1=80（仅供参考，不覆盖 🔴） | 本报告 |
+
+---
+
+## 13. 机器可读输出（可选）
+
+本轮未生成 `docs/audit/2026-12-26-warehouse-pricing.json`，未运行 `validate_audit_report.py`，不声明 schema 合规或可用于 CI 阻断。
+
+---
+
+## 14. 未检查项 / 无法运行项 / 审计局限
+
+- 本轮为只读审计，未启动 OFBiz/Medusa、未执行可写冒烟、未修改任何代码/配置/种子数据。
+- 未审计 Medusa 核心库（`node_modules/@medusajs/core-flows`）内部实现细节，仅依据订阅器/自定义模块与核心流程入口判断；原生 reservation 行为未做运行时验证。
+- 工作区存在并行任务未提交改动（10 modified / 19 untracked），本轮未将其纳入判定，但 `collect_evidence.py` 已将其作为 A5/C4 线索记录。
+- 组织/治理侧（TCB 责任人指定、业务方对成本构成与低价例外口径的确认）需人工补充；等保基础设施项需运维/测评证据。
+- 现有 285 项测试未覆盖仓库/价格业务规则，测试通过不构成对本报告结论的反证。
+
+---
+
+## 15. 修复进展回填（2026-12-26 增量）
+
+| 发现 | 状态 | 本次变更 | 验证证据 | 剩余 |
+|---|---|---|---|---|
+| F1（P1 成品仓→商品仓调拨） | 🟡 核心已实现，未实机冒烟 | ① 仓库类型化 + 半成品/售后/商品仓镜像种子（`CarpaiErpSeedData.xml` 新增 `CARPAI_WH_RAW/WIP/FG/AS/GOODS` 与 `_WIP/_AS/_GW/CARPAI_FAC_GOODS`）；② 调拨流水实体 `CarpaiInventoryTransfer`（`entitymodel.xml`）；③ OFBiz 服务 `carpaiTransferInventory`（事务 + `requestId` 幂等 + 源仓 ATP 校验 + 分批 `createInventoryItemDetail` 扣减/入库 + 并发 advisory lock，错误码 40412/42231/42232/40901）与 `POST /rest/carpai/inventory/transfer`；④ 契约 `sof-erp-commerce.yaml` 新增 `InventoryTransferRequest/Result/Envelope`，错误码注册表登记；⑤ Medusa adapter `transferInventory`、纯函数 `lib/inventory-allocation.ts`（店铺→FG/GW 映射与校验）、Admin `POST /admin/erp/inventory/allocate`（先 OFBiz 划拨，再按商品仓镜像仓 onHand 绝对对齐 Medusa 库存水平 + 审计）；⑥ 单测 `inventory-allocation.unit.spec.ts` 5 项 | `gradlew compileGroovy` BUILD SUCCESSFUL；`check_consistency.py` CONSISTENCY OK；`node --test scripts/tests/*.test.mjs` 18/18 pass；jest `inventory-allocation.unit.spec.ts` 5/5 pass | 需重新加载 ext 种子并实机执行 OFBiz+Medusa 冒烟：划拨后成品仓 -N/商品仓 +N、重放同 `requestId` 返回 200 不重复入账、库存不足 42231、并发双请求只成功一次；Medusa 侧库存项关联（variant↔inventory item）未在实机验证 |
+| F2（P1 退货回补） | 🔴 未修复 | 仅修正 `platform-m3-m7/tasks.md` Task 3 状态为 `in_progress` 并记录 TR-3.3 缺口 | 文档证据 | 需实现 Medusa 原生退货收货订阅 + OFBiz 收货入售后仓（+N）与商品仓 -N |
+| F3（P1 进货价成本模型与低价告警/人工确认） | 🔴 未修复 | 无 | — | 需引入 `SupplierProduct`/成本组件（物流/资金/人工）与 Medusa 进货价字段；成交价≤进货价阻断 + 异常事件 + 人工确认/促销清仓例外审批与审计日志 |
+| F4（P2 库存快照全仓求和） | 🟢 已修复（代码） | `medusa/apps/backend/src/jobs/ofbiz-sync.ts` 改为仅统计可售仓（成品仓 `_FG`/`_01` 与商品仓镜像仓 `_GW`/`CARPAI_FAC_GOODS`），排除原料/半成品/售后仓，并新增 `metadata.ofbiz_atp_by_facility` 分仓明细 | 单测 `isSellableFacility` 覆盖 5 项排除/允许用例；需实机 cron 验证元数据 | 直播配额 `stockQuota/stockSold` 仍为独立计数，未接入真实库存 |
+| F5（P2 规格/任务状态漂移） | 🟢 已修正 | `contracts/mappings/core-objects.md` 更新库存/仓库现状与未完成项；`.trae/specs/platform-m3-m7/tasks.md` Task 3 回退为 `in_progress` 并记录 TR-3.3 未闭环 | 文档 diff | — |
+| F6（P3 硬编码与语义局限） | 🟡 部分 | 店铺→仓映射集中到 `ALLOCATION_FACILITIES`；销售价复用 `PURCHASE` 用途、同步仅 `variants[0]` 未变 | 代码审查 | 价格用途拆分、全变体同步、映射配置化 |
