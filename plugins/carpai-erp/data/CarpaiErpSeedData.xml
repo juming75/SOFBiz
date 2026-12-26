@@ -74,14 +74,32 @@
     <ProductFeature productFeatureId="CARPAI_THK_12" productFeatureTypeId="CARPAI_STEEL_THICK" description="12mm" abbrev="12"/>
     <ProductFeature productFeatureId="CARPAI_THK_16" productFeatureTypeId="CARPAI_STEEL_THICK" description="16mm" abbrev="16"/>
     <ProductFeature productFeatureId="CARPAI_THK_20" productFeatureTypeId="CARPAI_STEEL_THICK" description="20mm" abbrev="20"/>
-    <Facility facilityId="CARPAI_FAC_CTN_RM" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="纸箱原料仓"/>
-    <Facility facilityId="CARPAI_FAC_CTN_FG" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="纸箱成品仓"/>
-    <Facility facilityId="CARPAI_FAC_CBL_RM" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="线缆原料仓"/>
-    <Facility facilityId="CARPAI_FAC_CBL_FG" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="线缆成品仓"/>
-    <Facility facilityId="CARPAI_FAC_SEN_RM" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="传感器原料仓"/>
-    <Facility facilityId="CARPAI_FAC_SEN_FG" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="传感器成品仓"/>
-    <Facility facilityId="CARPAI_FAC_STL_01" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="钢材一号仓"/>
-    <Facility facilityId="CARPAI_FAC_STL_02" facilityTypeId="WAREHOUSE" ownerPartyId="_NA_" facilityName="钢材二号仓"/>
+    <!-- 仓储模型：ERP 仓（原料/半成品/成品/售后）与商品仓（_GW，对应 Medusa 商品仓镜像）类型化 -->
+    <FacilityType facilityTypeId="CARPAI_WH_RAW" parentTypeId="WAREHOUSE" hasTable="N" description="原料仓（物料仓）"/>
+    <FacilityType facilityTypeId="CARPAI_WH_WIP" parentTypeId="WAREHOUSE" hasTable="N" description="半成品仓"/>
+    <FacilityType facilityTypeId="CARPAI_WH_FG" parentTypeId="WAREHOUSE" hasTable="N" description="成品仓"/>
+    <FacilityType facilityTypeId="CARPAI_WH_AS" parentTypeId="WAREHOUSE" hasTable="N" description="售后仓"/>
+    <FacilityType facilityTypeId="CARPAI_WH_GOODS" parentTypeId="WAREHOUSE" hasTable="N" description="商品仓（Medusa 镜像仓）"/>
+    <Facility facilityId="CARPAI_FAC_CTN_RM" facilityTypeId="CARPAI_WH_RAW" ownerPartyId="_NA_" facilityName="纸箱原料仓"/>
+    <Facility facilityId="CARPAI_FAC_CTN_WIP" facilityTypeId="CARPAI_WH_WIP" ownerPartyId="_NA_" facilityName="纸箱半成品仓"/>
+    <Facility facilityId="CARPAI_FAC_CTN_FG" facilityTypeId="CARPAI_WH_FG" ownerPartyId="_NA_" facilityName="纸箱成品仓"/>
+    <Facility facilityId="CARPAI_FAC_CTN_AS" facilityTypeId="CARPAI_WH_AS" ownerPartyId="_NA_" facilityName="纸箱售后仓"/>
+    <Facility facilityId="CARPAI_FAC_CTN_GW" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="纸箱商品仓"/>
+    <Facility facilityId="CARPAI_FAC_CBL_RM" facilityTypeId="CARPAI_WH_RAW" ownerPartyId="_NA_" facilityName="线缆原料仓"/>
+    <Facility facilityId="CARPAI_FAC_CBL_WIP" facilityTypeId="CARPAI_WH_WIP" ownerPartyId="_NA_" facilityName="线缆半成品仓"/>
+    <Facility facilityId="CARPAI_FAC_CBL_FG" facilityTypeId="CARPAI_WH_FG" ownerPartyId="_NA_" facilityName="线缆成品仓"/>
+    <Facility facilityId="CARPAI_FAC_CBL_AS" facilityTypeId="CARPAI_WH_AS" ownerPartyId="_NA_" facilityName="线缆售后仓"/>
+    <Facility facilityId="CARPAI_FAC_CBL_GW" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="线缆商品仓"/>
+    <Facility facilityId="CARPAI_FAC_SEN_RM" facilityTypeId="CARPAI_WH_RAW" ownerPartyId="_NA_" facilityName="传感器原料仓"/>
+    <Facility facilityId="CARPAI_FAC_SEN_WIP" facilityTypeId="CARPAI_WH_WIP" ownerPartyId="_NA_" facilityName="传感器半成品仓"/>
+    <Facility facilityId="CARPAI_FAC_SEN_FG" facilityTypeId="CARPAI_WH_FG" ownerPartyId="_NA_" facilityName="传感器成品仓"/>
+    <Facility facilityId="CARPAI_FAC_SEN_AS" facilityTypeId="CARPAI_WH_AS" ownerPartyId="_NA_" facilityName="传感器售后仓"/>
+    <Facility facilityId="CARPAI_FAC_SEN_GW" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="传感器商品仓"/>
+    <Facility facilityId="CARPAI_FAC_STL_01" facilityTypeId="CARPAI_WH_FG" ownerPartyId="_NA_" facilityName="钢材一号仓"/>
+    <Facility facilityId="CARPAI_FAC_STL_02" facilityTypeId="CARPAI_WH_RAW" ownerPartyId="_NA_" facilityName="钢材二号仓"/>
+    <Facility facilityId="CARPAI_FAC_STL_AS" facilityTypeId="CARPAI_WH_AS" ownerPartyId="_NA_" facilityName="钢材售后仓"/>
+    <Facility facilityId="CARPAI_FAC_STL_GW" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="钢材商品仓"/>
+    <Facility facilityId="CARPAI_FAC_GOODS" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="默认渠道商品仓"/>
     <Product productId="CTN-001" productTypeId="FINISHED_GOOD" productName="纸箱 400x300x250 RSC B楞" internalName="纸箱 400x300x250 RSC B楞" primaryProductCategoryId="CARPAI_CAT_CARTON" quantityUomId="UOM_PIECE" heightUomId="LEN_mm" productHeight="250" widthUomId="LEN_mm" productWidth="300" depthUomId="LEN_mm" productDepth="400"/>
     <ProductCategoryMember productCategoryId="CARPAI_CAT_CARTON" productId="CTN-001" fromDate="2026-01-01 00:00:00.0"/>
     <ProductPrice productId="CTN-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="PURCHASE" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-01-01 00:00:00.0" price="3.5"/>
@@ -519,6 +537,12 @@
                   defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
     <ProductStore productStoreId="M3_STL" storeName="钢材供应链店" companyName="CarpAI" title="CarpAI Steel Store"
                   defaultCurrencyUomId="CNY" requirementMethodEnumId="PRODRQM_STOCK"/>
+
+    <!-- 统一登录业务角色组（groupId ≤ 20 字符）；admin 作为工厂/企业用户初始归属 -->
+    <SecurityGroup groupId="CARPAI_FACTORY" groupName="SOFBiz Factory" description="工厂/企业（ERP）用户"/>
+    <SecurityGroup groupId="CARPAI_MERCHANT" groupName="SOFBiz Merchant" description="商户销售"/>
+    <SecurityGroup groupId="CARPAI_BUYER" groupName="SOFBiz Buyer" description="采购商/消费者"/>
+    <UserLoginSecurityGroup userLoginId="admin" groupId="CARPAI_FACTORY" fromDate="2026-01-01 00:00:00.0"/>
 
     <Party partyId="DemoCustCompany" partyTypeId="PARTY_GROUP" statusId="PARTY_ENABLED"/>
     <PartyGroup partyId="DemoCustCompany" groupName="示例采购部"/>

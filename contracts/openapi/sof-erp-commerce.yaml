@@ -109,6 +109,49 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/inventory/transfer:
+    post:
+      tags: [inventory]
+      operationId: transferErpInventory
+      summary: 仓间库存调拨（成品仓 -> 商品仓等），事务 + 幂等 + 源仓 ATP 校验
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: 幂等键；与 body.requestId 同时提供时必须一致
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryTransferRequest'
+      responses:
+        '201':
+          description: 调拨完成（源仓 -quantity，目标仓 +quantity）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryTransferEnvelope'
+        '200':
+          description: 幂等重放（同 requestId 同内容，返回原调拨结果）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryTransferEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /carpai/prices/{productId}:
     get:
       tags: [pricing]
@@ -757,6 +800,83 @@ components:
         asOf:
           type: string
           format: date-time
+
+    InventoryTransferRequest:
+      type: object
+      required: [productId, fromFacilityId, toFacilityId, quantity, requestId]
+      properties:
+        productId:
+          type: string
+          example: CTN-001
+        fromFacilityId:
+          type: string
+          description: 源仓，如成品仓 CARPAI_FAC_CTN_FG
+          example: CARPAI_FAC_CTN_FG
+        toFacilityId:
+          type: string
+          description: 目标仓，如商品仓镜像仓 CARPAI_FAC_CTN_GW
+          example: CARPAI_FAC_CTN_GW
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          example: 100
+        requestId:
+          type: string
+          description: 幂等请求键（同键同内容重放返回 200 与原结果）
+          example: alloc-20261226-0001
+        note:
+          type: string
+
+    InventoryTransferEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/InventoryTransferResult'
+
+    InventoryTransferResult:
+      type: object
+      required: [transferId, requestId, productId, fromFacilityId, toFacilityId, quantity, statusId]
+      properties:
+        transferId:
+          type: string
+        requestId:
+          type: string
+        productId:
+          type: string
+        fromFacilityId:
+          type: string
+        toFacilityId:
+          type: string
+        quantity:
+          type: number
+        statusId:
+          type: string
+          example: TRANSFER_COMPLETED
+        completedAt:
+          type: string
+          format: date-time
+        idempotentReplay:
+          type: boolean
+        balances:
+          type: object
+          properties:
+            from:
+              $ref: '#/components/schemas/FacilityInventoryBalance'
+            to:
+              $ref: '#/components/schemas/FacilityInventoryBalance'
+
+    FacilityInventoryBalance:
+      type: object
+      required: [facilityId, onHand, availableToPromise]
+      properties:
+        facilityId:
+          type: string
+        onHand:
+          type: number
+        availableToPromise:
+          type: number
 
     PriceEnvelope:
       allOf:

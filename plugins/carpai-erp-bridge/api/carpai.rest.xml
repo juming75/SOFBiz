@@ -42,6 +42,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 仓间库存调拨（成品仓 -> 商品仓等）：幂等 requestId + 源仓 ATP 校验，写 CarpaiInventoryTransfer 流水 -->
+    <resource name="inventory-transfer" path="/inventory/transfer">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiTransferInventory"/>
+        </operation>
+    </resource>
+
     <resource name="prices" path="/prices/{productId}">
         <operation verb="get" produces="application/json">
             <service name="carpaiGetPrice"/>
@@ -76,6 +83,19 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="reconciliation-daily" path="/reconciliation/daily">
         <operation verb="get" produces="application/json">
             <service name="carpaiGetDailyReconciliationSnapshot"/>
+        </operation>
+    </resource>
+
+    <!-- ========== SOFBiz 统一登录（Phase 1） ========== -->
+    <resource name="auth-unified-login" path="/auth/unified-login">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiUnifiedLogin"/>
+        </operation>
+    </resource>
+
+    <resource name="auth-sso-exchange" path="/auth/sso-exchange">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiSsoExchange"/>
         </operation>
     </resource>
 
@@ -188,6 +208,19 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="live-session-end" path="/live/sessions/{liveSessionId}/end">
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiLiveEndSession"/>
+        </operation>
+    </resource>
+
+    <!-- 2.5 回放元数据回写与流健康监控（R-05） -->
+    <resource name="live-session-replay" path="/live/sessions/{liveSessionId}/replay">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveAttachReplay"/>
+        </operation>
+    </resource>
+
+    <resource name="live-session-stream-health" path="/live/sessions/{liveSessionId}/stream-health">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveStreamHealth"/>
         </operation>
     </resource>
 

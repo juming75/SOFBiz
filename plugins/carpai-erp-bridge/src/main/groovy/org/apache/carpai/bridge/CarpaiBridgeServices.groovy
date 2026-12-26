@@ -144,6 +144,223 @@ Map carpaiGetInventory() {
     }
 }
 
+/**
+ * Transfers a product quantity between two facilities (e.g. finished-goods
+ * warehouse -> goods warehouse mirror). Idempotent on requestId, writes a
+ * CarpaiInventoryTransfer ledger row and InventoryItemDetail movements so the
+ * entity ECA keeps InventoryItem totals in sync.
+ */
+Map carpaiTransferInventory() {
+    try {
+        String productId = parameters.productId?.toString()?.trim()
+        String fromFacilityId = parameters.fromFacilityId?.toString()?.trim()
+        String toFacilityId = parameters.toFacilityId?.toString()?.trim()
+        String headerKey = parameters.get('Idempotency-Key')?.toString()?.trim()
+        String requestId = parameters.requestId?.toString()?.trim() ?: headerKey
+        if (!productId || !fromFacilityId || !toFacilityId) {
+            return fail(422, 42201, 'productId/fromFacilityId/toFacilityId 不能为空')
+        }
+        if (headerKey && requestId && headerKey != requestId) {
+            return fail(422, 42202, 'Idempotency-Key 与 requestId 不一致')
+        }
+        if (!requestId) {
+            return fail(422, 42201, 'requestId 不能为空（幂等键）')
+        }
+        BigDecimal quantity
+        try {
+            quantity = new BigDecimal(parameters.quantity?.toString())
+        } catch (Exception ignored) {
+            return fail(422, 42232, 'quantity 必须为合法数字')
+        }
+        if (quantity.signum() <= 0) {
+            return fail(422, 42232, 'quantity 必须大于 0')
+        }
+        if (fromFacilityId == toFacilityId) {
+            return fail(422, 42232, 'fromFacilityId 与 toFacilityId 不能相同')
+        }
+
+        // 先按 requestId 串行化重试，再按 product+仓对 串行化库存扣减，避免并发双扣/双入。
+        acquireAdvisoryLock('carpai-transfer-req:' + requestId)
+        GenericValue existing = EntityQuery.use(delegator).from('CarpaiInventoryTransfer')
+                .where('requestId', requestId).queryOne()
+        if (existing != null) {
+            boolean same = existing.getString('productId') == productId
+                    && existing.getString('fromFacilityId') == fromFacilityId
+                    && existing.getString('toFacilityId') == toFacilityId
+                    && existing.getBigDecimal('quantity').compareTo(quantity) == 0
+            if (!same) {
+                return fail(409, 40901, "幂等键冲突：requestId=${requestId} 的调拨内容不一致")
+            }
+            return ok(transferResult(existing, true), 200)
+        }
+
+        if (!EntityQuery.use(delegator).from('Product').where('productId', productId).queryOne()) {
+            return fail(404, 40401, "商品不存在: ${productId}")
+        }
+        for (String facilityId : [fromFacilityId, toFacilityId]) {
+            if (!EntityQuery.use(delegator).from('Facility').where('facilityId', facilityId).queryOne()) {
+                return fail(404, 40412, "仓库不存在: ${facilityId}")
+            }
+        }
+
+        acquireAdvisoryLock("carpai-transfer-stock:${productId}:${fromFacilityId}:${toFacilityId}")
+
+        List<GenericValue> sourceItems = EntityQuery.use(delegator).from('InventoryItem')
+                .where('productId', productId, 'facilityId', fromFacilityId)
+                .orderBy('datetimeReceived')
+                .queryList()
+                .findAll { GenericValue item ->
+                    BigDecimal atp = item.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO
+                    atp.signum() > 0
+                }
+        BigDecimal totalAtp = sourceItems.inject(BigDecimal.ZERO) { BigDecimal sum, GenericValue item ->
+            sum + (item.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO)
+        }
+        if (totalAtp < quantity) {
+            return fail(422, 42231,
+                    "源仓可用库存不足: ${fromFacilityId} 可用 ${totalAtp.stripTrailingZeros().toPlainString()}，请求 ${quantity.stripTrailingZeros().toPlainString()}")
+        }
+
+        BigDecimal remaining = quantity
+        String firstFromItemId = null
+        BigDecimal unitCost = BigDecimal.ZERO
+        String lotId = null
+        for (GenericValue item : sourceItems) {
+            if (remaining.signum() <= 0) {
+                break
+            }
+            BigDecimal itemAtp = item.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO
+            BigDecimal take = itemAtp.min(remaining)
+            if (take.signum() <= 0) {
+                continue
+            }
+            String sourceItemId = item.getString('inventoryItemId')
+            if (firstFromItemId == null) {
+                firstFromItemId = sourceItemId
+                unitCost = item.getBigDecimal('unitCost') ?: BigDecimal.ZERO
+                lotId = item.getString('lotId')
+            }
+            Map detailResult = dispatcher.runSync('createInventoryItemDetail', [
+                    inventoryItemId        : sourceItemId,
+                    quantityOnHandDiff     : take.negate(),
+                    availableToPromiseDiff : take.negate(),
+                    unitCost               : item.getBigDecimal('unitCost'),
+                    comments               : "CARPAI_TRANSFER_OUT ${requestId}".toString(),
+                    userLogin              : parameters.userLogin
+            ])
+            if (ServiceUtil.isError(detailResult)) {
+                return fail(500, 50001, ServiceUtil.getErrorMessage(detailResult))
+            }
+            remaining = remaining.subtract(take)
+        }
+        if (firstFromItemId == null || remaining.signum() > 0) {
+            return fail(422, 42231, "源仓可用库存不足: ${fromFacilityId}")
+        }
+
+        // 目标仓复用已有非序列号库存项，否则新建；序列号商品转入统一落非序列化镜像项。
+        GenericValue destItem = EntityQuery.use(delegator).from('InventoryItem')
+                .where('productId', productId, 'facilityId', toFacilityId)
+                .orderBy('-datetimeReceived')
+                .queryList()
+                .find { GenericValue item ->
+                    item.getString('inventoryItemTypeId') == 'NON_SERIAL_INV_ITEM' && !item.getString('serialNumber')
+                }
+        String destItemId
+        if (destItem != null) {
+            destItemId = destItem.getString('inventoryItemId')
+        } else {
+            destItemId = delegator.getNextSeqId('InventoryItem')
+            delegator.makeValue('InventoryItem', [
+                    inventoryItemId     : destItemId,
+                    inventoryItemTypeId : 'NON_SERIAL_INV_ITEM',
+                    productId           : productId,
+                    facilityId          : toFacilityId,
+                    quantityOnHandTotal : BigDecimal.ZERO,
+                    availableToPromiseTotal: BigDecimal.ZERO,
+                    unitCost            : unitCost,
+                    lotId               : lotId,
+                    datetimeReceived    : UtilDateTime.nowTimestamp(),
+                    comments            : "CARPAI_TRANSFER_IN ${requestId}".toString()
+            ]).create()
+        }
+        Map destDetail = dispatcher.runSync('createInventoryItemDetail', [
+                inventoryItemId        : destItemId,
+                quantityOnHandDiff     : quantity,
+                availableToPromiseDiff : quantity,
+                unitCost               : unitCost,
+                comments               : "CARPAI_TRANSFER_IN ${requestId}".toString(),
+                userLogin              : parameters.userLogin
+        ])
+        if (ServiceUtil.isError(destDetail)) {
+            return fail(500, 50001, ServiceUtil.getErrorMessage(destDetail))
+        }
+
+        String transferId = delegator.getNextSeqId('CarpaiInventoryTransfer')
+        Timestamp now = UtilDateTime.nowTimestamp()
+        delegator.makeValue('CarpaiInventoryTransfer', [
+                transferId          : transferId,
+                requestId           : requestId,
+                productId           : productId,
+                fromFacilityId      : fromFacilityId,
+                toFacilityId        : toFacilityId,
+                quantity            : quantity,
+                fromInventoryItemId : firstFromItemId,
+                toInventoryItemId   : destItemId,
+                statusId            : 'TRANSFER_COMPLETED',
+                createdByUserLogin  : parameters.userLogin?.getString('userLoginId') ?: 'system',
+                createdDate         : now,
+                note                : parameters.note?.toString()
+        ]).create()
+
+        GenericValue created = EntityQuery.use(delegator).from('CarpaiInventoryTransfer')
+                .where('transferId', transferId).queryOne()
+        return ok(transferResult(created, false), 201)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        try {
+            org.apache.ofbiz.entity.transaction.TransactionUtil.rollback()
+        } catch (Exception ignored) {
+            Debug.logWarning(ignored, 'CarpaiBridgeServices')
+        }
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+Map transferResult(GenericValue transfer, boolean replay) {
+    String productId = transfer.getString('productId')
+    String fromFacilityId = transfer.getString('fromFacilityId')
+    String toFacilityId = transfer.getString('toFacilityId')
+    return [
+            transferId      : transfer.getString('transferId'),
+            requestId       : transfer.getString('requestId'),
+            productId       : productId,
+            fromFacilityId  : fromFacilityId,
+            toFacilityId    : toFacilityId,
+            quantity        : transfer.getBigDecimal('quantity'),
+            statusId        : transfer.getString('statusId'),
+            completedAt     : rfc3339(transfer.getTimestamp('createdDate')),
+            idempotentReplay: replay,
+            balances        : [
+                    from: facilityBalance(productId, fromFacilityId),
+                    to  : facilityBalance(productId, toFacilityId)
+            ]
+    ]
+}
+
+Map facilityBalance(String productId, String facilityId) {
+    Map result = dispatcher.runSync('getInventoryAvailableByFacility', [
+            productId : productId,
+            facilityId: facilityId,
+            userLogin : parameters.userLogin
+    ])
+    if (ServiceUtil.isError(result)) {
+        return [facilityId: facilityId, onHand: BigDecimal.ZERO, availableToPromise: BigDecimal.ZERO]
+    }
+    BigDecimal onHand = (BigDecimal) (result.get('quantityOnHandTotal') ?: BigDecimal.ZERO)
+    BigDecimal atp = (BigDecimal) (result.get('availableToPromiseTotal') ?: BigDecimal.ZERO)
+    return [facilityId: facilityId, onHand: onHand, availableToPromise: atp]
+}
+
 Map carpaiGetPrice() {
     try {
         String productId = parameters.productId
@@ -523,6 +740,15 @@ void createChannelOrderAdjustment(String orderId, String adjustmentTypeId, BigDe
  * Non-PostgreSQL runtimes keep the original check-then-create behavior.
  */
 void acquireChannelOrderLock(String channelOrderId) {
+    acquireAdvisoryLock(channelOrderId)
+}
+
+/**
+ * Acquire a transaction-scoped PostgreSQL advisory lock for an arbitrary key.
+ * Requires running inside a transactional service; released on commit/rollback.
+ * Non-PostgreSQL runtimes keep the original check-then-create behavior.
+ */
+void acquireAdvisoryLock(String lockKey) {
     SQLProcessor sqlProcessor = new SQLProcessor(
             delegator,
             delegator.getGroupHelperInfo(delegator.getEntityGroupName('OrderHeader'))
@@ -535,7 +761,7 @@ void acquireChannelOrderLock(String channelOrderId) {
                     'SELECT pg_advisory_xact_lock(hashtextextended(?, 0))'
             )
             try {
-                statement.setString(1, channelOrderId)
+                statement.setString(1, lockKey)
                 statement.execute()
             } finally {
                 statement.close()

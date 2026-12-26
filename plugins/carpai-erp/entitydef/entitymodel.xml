@@ -102,6 +102,30 @@
     </entity>
 
     <!-- 阶梯价/客户专属价：补齐 ProductPrice 无 partyId 与阶梯数量的模型缺口（决策 D5） -->
+    <!-- 库存调拨流水：成品仓 -> 商品仓（_GW 镜像仓）等仓间调拨的幂等与审计载体 -->
+    <entity entity-name="CarpaiInventoryTransfer" package-name="carpai.erp"
+            title="库存调拨流水">
+        <field name="transferId" type="id"><description>调拨单主键</description></field>
+        <field name="requestId" type="id-long"><description>幂等请求键（客户端传入，同键同内容重放）</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="fromFacilityId" type="id"><description>源仓库（如成品仓）</description></field>
+        <field name="toFacilityId" type="id"><description>目标仓库（如商品仓 _GW）</description></field>
+        <field name="quantity" type="fixed-point"><description>调拨数量（正数）</description></field>
+        <field name="fromInventoryItemId" type="id"><description>源库存项（首个扣减批次）</description></field>
+        <field name="toInventoryItemId" type="id"><description>目标库存项（首个入库批次）</description></field>
+        <field name="statusId" type="id"><description>调拨状态：TRANSFER_COMPLETED</description></field>
+        <field name="createdByUserLogin" type="id"><description>操作人</description></field>
+        <field name="createdDate" type="date-time"><description>调拨完成时间</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <prim-key field="transferId"/>
+        <index name="CARPAI_IT_REQ_UQ" unique="true">
+            <index-field name="requestId"/>
+        </index>
+        <index name="CARPAI_IT_PRODUCT" unique="false">
+            <index-field name="productId"/>
+        </index>
+    </entity>
+
     <entity entity-name="CarpaiPriceTier" package-name="carpai.erp"
             title="阶梯价格">
         <field name="priceTierId" type="id"><description>主键</description></field>
@@ -170,6 +194,9 @@
         <field name="likeCount" type="numeric"><description>点赞数</description></field>
         <field name="recordingUrl" type="url"><description>回放/录制地址</description></field>
         <field name="replayContentId" type="id"><description>回放内容 Content.contentId</description></field>
+        <field name="recordingStatusId" type="id"><description>回放录制状态：REC_NONE 未录制 / REC_RECORDING 录制中 / REC_READY 可回放 / REC_FAILED 录制失败</description></field>
+        <field name="recordingHash" type="id-vlong"><description>录制文件 SHA-256 校验值（留存完整性与隐式标识）</description></field>
+        <field name="recordingUpdatedDate" type="date-time"><description>回放元数据最近回写时间</description></field>
         <field name="createdDate" type="date-time"><description>创建时间</description></field>
         <prim-key field="liveSessionId"/>
         <index name="CARPAI_LS_ROOM" unique="false">
@@ -248,6 +275,10 @@
         <field name="productId" type="id"><description>关联商品（商品卡/问答引用时）</description></field>
         <field name="auditStatusId" type="id"><description>审核状态：MSG_PENDING 待审 / MSG_VISIBLE 可见 / MSG_BLOCKED 拦截</description></field>
         <field name="filteredFlag" type="indicator"><description>是否经敏感词/合规过滤（Y/N）</description></field>
+        <field name="aiGeneratedFlag" type="indicator"><description>是否 AI 生成内容（Y/N，AI 隐式标识）</description></field>
+        <field name="aiProvider" type="id-vlong"><description>AI 生成提供方（mcp/local/cue/storefront-mock 等）</description></field>
+        <field name="aiModel" type="id-vlong"><description>AI 生成模型标识</description></field>
+        <field name="aiLatencyMs" type="numeric"><description>AI 生成耗时（毫秒）</description></field>
         <field name="auditedByUserLogin" type="id"><description>审核人 UserLoginId（人工审核动作写入）</description></field>
         <field name="auditedDate" type="date-time"><description>审核时间（人工审核动作写入）</description></field>
         <field name="createdDate" type="date-time"><description>发送时间</description></field>
@@ -345,6 +376,63 @@
         </index>
         <index name="CARPAI_ASL_RETURN" unique="false">
             <index-field name="returnId"/>
+        </index>
+    </entity>
+
+    <!-- ==================== 统一登录与身份映射（Phase 1） ==================== -->
+
+    <!-- 统一身份映射：OFBiz UserLogin <-> Medusa user/customer <-> Party/角色 -->
+    <entity entity-name="CarpaiIdentityMap" package-name="carpai.erp"
+            title="SOFBiz 统一身份映射">
+        <field name="identityId" type="id"><description>主键</description></field>
+        <field name="userLoginId" type="id-vlong"><description>OFBiz UserLoginId</description></field>
+        <field name="partyId" type="id"><description>OFBiz Party</description></field>
+        <field name="roleTypeId" type="id"><description>业务角色 FACTORY/MERCHANT/BUYER</description></field>
+        <field name="medusaUserId" type="id-vlong"><description>Medusa 管理员用户 ID</description></field>
+        <field name="medusaCustomerId" type="id-vlong"><description>Medusa 客户 ID</description></field>
+        <field name="emailMasked" type="value"><description>脱敏后的登录标识</description></field>
+        <field name="statusId" type="id"><description>ACTIVE/DISABLED</description></field>
+        <field name="lastLoginAt" type="date-time"><description>最近登录时间</description></field>
+        <field name="createdDate" type="date-time"><description>建档时间</description></field>
+        <field name="updatedDate" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="identityId"/>
+        <index name="CARPAI_IM_USER_UQ" unique="true">
+            <index-field name="userLoginId"/>
+        </index>
+    </entity>
+
+    <!-- 一次性 SSO 换票（TTL 60s，单次消费，仅存哈希） -->
+    <entity entity-name="CarpaiSsoTicket" package-name="carpai.erp"
+            title="SOFBiz SSO 换票">
+        <field name="ticketId" type="id"><description>主键</description></field>
+        <field name="ticketHash" type="id-vlong"><description>换票凭据 SHA-256（64 位 hex）</description></field>
+        <field name="userLoginId" type="id-vlong"><description>OFBiz UserLoginId</description></field>
+        <field name="roleTypeId" type="id"><description>业务角色</description></field>
+        <field name="partyId" type="id"><description>Party</description></field>
+        <field name="expiresAt" type="date-time"><description>过期时间（签发 +60s）</description></field>
+        <field name="consumedAt" type="date-time"><description>消费时间；非空即已使用</description></field>
+        <field name="createdDate" type="date-time"><description>签发时间</description></field>
+        <prim-key field="ticketId"/>
+        <index name="CARPAI_ST_HASH_UQ" unique="true">
+            <index-field name="ticketHash"/>
+        </index>
+    </entity>
+
+    <!-- 等保三级：登录/换票审计留痕（标识脱敏） -->
+    <entity entity-name="CarpaiAuthAudit" package-name="carpai.erp"
+            title="SOFBiz 认证审计日志">
+        <field name="auditId" type="id"><description>主键</description></field>
+        <field name="eventType" type="id"><description>LOGIN_SUCCESS/LOGIN_FAILED/SSO_EXCHANGE_SUCCESS/SSO_EXCHANGE_FAILED</description></field>
+        <field name="userLoginId" type="id-vlong"><description>OFBiz UserLoginId</description></field>
+        <field name="roleTypeId" type="id"><description>业务角色</description></field>
+        <field name="identifierMasked" type="value"><description>脱敏登录标识</description></field>
+        <field name="result" type="id"><description>success/failure</description></field>
+        <field name="reason" type="description"><description>失败原因码</description></field>
+        <field name="createdDate" type="date-time"><description>事件时间</description></field>
+        <prim-key field="auditId"/>
+        <index name="CARPAI_AA_USER" unique="false">
+            <index-field name="userLoginId"/>
+            <index-field name="createdDate"/>
         </index>
     </entity>
 

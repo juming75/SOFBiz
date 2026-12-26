@@ -21,6 +21,34 @@ export type ErpOrderCreateResponse = components['schemas']['OrderCreateResponse'
 export type ErpOrderStatusEvent = components['schemas']['OrderStatusEvent']
 export type ErpOrderStatus = ErpOrderStatusEvent['status']
 
+export interface ErpInventoryTransferRequest {
+  productId: string
+  fromFacilityId: string
+  toFacilityId: string
+  quantity: number
+  requestId: string
+  note?: string
+}
+
+export interface ErpFacilityBalance {
+  facilityId: string
+  onHand: number
+  availableToPromise: number
+}
+
+export interface ErpInventoryTransferResult {
+  transferId: string
+  requestId: string
+  productId: string
+  fromFacilityId: string
+  toFacilityId: string
+  quantity: number
+  statusId: string
+  completedAt?: string
+  idempotentReplay: boolean
+  balances: { from: ErpFacilityBalance; to: ErpFacilityBalance }
+}
+
 export const ERP_ORDER_STATUSES: readonly ErpOrderStatus[] = [
   'ORDER_CREATED',
   'ORDER_APPROVED',

@@ -9,7 +9,7 @@
 |---|---|---|---|---|---|
 | 商品 Product | OFBiz | Medusa | OFBiz → Medusa | `productId` + `version` | OFBiz 覆盖；Medusa 只改渠道展示字段 |
 | 价格 Price | OFBiz | Medusa | OFBiz → Medusa | `productId` + `currencyUomId` + `fromDate` | OFBiz 覆盖；渠道促销在 Medusa 本地叠加 |
-| 库存 Inventory | OFBiz | Medusa | OFBiz → Medusa | `productId` + `facilityId` + `asOf` | 以 OFBiz ATP 为准，Medusa 仅保存快照 |
+| 库存 Inventory | OFBiz | Medusa | OFBiz → Medusa（成品仓→商品仓调拨 `POST /carpai/inventory/transfer` 已实现）；销售硬扣减/退货回补仍待实现 | `productId` + `facilityId` + `asOf`；调拨用 `requestId` | 以 OFBiz ATP 为准，Medusa 仅保存快照；调拨按 `requestId` 幂等重放 |
 | 订单 Order | Medusa（受理）→ OFBiz（执行） | 双方 | Medusa → OFBiz（创建）；OFBiz → Medusa（状态） | `channelOrderId` | 以 OFBiz 订单状态为准，Medusa 只读 |
 | 客户 Customer | OFBiz（Party 主数据） | Medusa | Medusa → OFBiz（注册/改资料）；OFBiz → Medusa（partyId/信用） | 邮箱 + `partyId` | 以 OFBiz Party 为准 |
 | 结算 Settlement | Medusa（结算单/分账）→ OFBiz（记账） | 双方 | Medusa → OFBiz（结算单/发票）；OFBiz → Medusa（回执） | `settlementId` | 结算单金额以 Medusa 为准；记账/应收以 OFBiz 为准 |
@@ -45,11 +45,15 @@ OFBiz (ProductPrice / CarpaiPriceLock) → GET /carpai/prices/{productId}
 ```
 OFBiz (InventoryItem / 批次 / 库位) → GET /carpai/inventory/{productId}
                                    → Medusa stock location（可售快照）
+成品仓 → 商品仓划拨：POST /carpai/inventory/transfer（requestId 幂等，成品仓 -N / 商品仓 -GW 镜像仓 +N）
+                     → Medusa Admin POST /admin/erp/inventory/allocate（按商品仓 onHand 绝对对齐商品仓库存水平）
 Medusa 下单 → 预占（reservation，渠道软占用，不回写库存数）
-订单推送 OFBiz → OFBiz 执行预留/发料/扣减（唯一硬扣减点）
+订单推送 OFBiz → OFBiz 执行预留/发料/扣减（唯一硬扣减点）【待实现：当前建单未扣减】
+退货回补：商品仓 -N / 售后仓 +N【待实现】
 ```
 
-- OFBiz 是唯一硬扣减方（`issueProductionRunTask`、`receiveInventoryProduct`、发运）。
+- 现状：调拨流水 `CarpaiInventoryTransfer` 已实现，写入 `InventoryItemDetail`（ECA 维护 `InventoryItem` 总量）；商品仓可售 ATP 统计仅计成品仓与商品仓镜像仓（排除原料/半成品/售后仓）。
+- OFBiz 是唯一硬扣减方（`issueProductionRunTask`、`receiveInventoryProduct`、发运）；销售出库与退货回补硬扣减尚未接入，属于未完成项。
 - Medusa 的 `reserved_quantity` 只代表渠道软占用；对账口径：`Medusa 可售 = OFBiz ATP − 渠道未履约占用`。
 - 禁止 Medusa 直接改 OFBiz 库存数量。
 
@@ -105,7 +109,7 @@ Medusa（A 模式平台收款）
 | 商品 ID | `Product.productId` | `product.metadata.ofbiz_product_id` | Medusa 侧不重编 SKU |
 | 商品名称 | `Product.productName` | `product.title` | 渠道标题可覆盖展示 |
 | 计量单位 | `Product.quantityUomId` | `variant.metadata.uom_id` | `WT_kg` / `LEN_m` / `UOM_PIECE` |
-| 仓库 | `Facility.facilityId` | `stock_location.metadata.ofbiz_facility_id` | 一仓对一 location |
+| 仓库 | `Facility.facilityId`（`FacilityType`：`CARPAI_WH_RAW/WIP/FG/AS/GOODS`） | `stock_location.metadata.ofbiz_facility_id` | 目标口径一仓对一 location；当前单 location 兼容（按 `ALLOCATION_FACILITIES` 店铺→成品仓/商品仓镜像仓映射，待补多 location 与元数据回填） |
 | 在手数量 | `InventoryItem.quantityOnHandTotal` | `inventory_level.stocked_quantity` | 只读快照 |
 | 可承诺量 | `InventoryItem.availableToPromiseTotal` | `inventory_level.available_quantity` | 契约字段 `availableToPromise` |
 | 基础价 | `ProductPrice.price` | `price_list` 金额 | 字符串十进制 |

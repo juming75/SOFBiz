@@ -1,6 +1,7 @@
 import { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { OFBIZ_ADAPTER_MODULE } from "../modules/ofbiz-adapter"
+import { isSellableFacility } from "../lib/inventory-allocation"
 import type {
   ErpInventoryAvailability,
   ErpPriceQuote,
@@ -64,10 +65,16 @@ export default async function ofbizCatalogSync(container: MedusaContainer) {
     try {
       const erpProduct = await adapter.getProduct(ofbizId)
       const inventory = await adapter.getInventory(ofbizId)
-      const atp = inventory.reduce(
-        (sum, row) => sum + Number(row.availableToPromise ?? 0),
-        0
-      )
+      // 可售 ATP 仅统计成品仓与商品仓镜像仓；原料/半成品/售后仓不可直接销售，同时保留分仓明细。
+      const atpByFacility: Record<string, number> = {}
+      for (const row of inventory) {
+        if (row.facilityId) {
+          atpByFacility[row.facilityId] = Number(row.availableToPromise ?? 0)
+        }
+      }
+      const atp = inventory
+        .filter((row) => Boolean(row.facilityId) && isSellableFacility(row.facilityId as string))
+        .reduce((sum, row) => sum + Number(row.availableToPromise ?? 0), 0)
       const quote = await adapter.getPrice(ofbizId)
 
       const variant = product.variants?.[0]
@@ -81,6 +88,7 @@ export default async function ofbizCatalogSync(container: MedusaContainer) {
           ofbiz_version: erpProduct.version,
           ofbiz_updated_at: erpProduct.updatedAt,
           ofbiz_atp: atp,
+          ofbiz_atp_by_facility: atpByFacility,
           ofbiz_synced_at: new Date().toISOString(),
         },
       })

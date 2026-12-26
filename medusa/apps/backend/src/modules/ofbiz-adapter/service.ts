@@ -3,6 +3,8 @@ import { OfbizClient } from "./client"
 import OfbizOrderStatusEvent from "./models/ofbiz-order-status-event"
 import type {
   ErpInventoryAvailability,
+  ErpInventoryTransferRequest,
+  ErpInventoryTransferResult,
   ErpOrderCreateRequest,
   ErpOrderCreateResponse,
   ErpPriceQuote,
@@ -39,6 +41,10 @@ class OfbizAdapterModuleService extends MedusaService({
 
   getInventory(productId: string, facilityId?: string): Promise<ErpInventoryAvailability[]> {
     return this.client.getInventory(productId, facilityId)
+  }
+
+  transferInventory(payload: ErpInventoryTransferRequest): Promise<ErpInventoryTransferResult> {
+    return this.client.transferInventory(payload)
   }
 
   getPrice(productId: string, params: { partyId?: string; quantity?: number } = {}): Promise<ErpPriceQuote> {

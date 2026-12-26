@@ -80,8 +80,9 @@
 
 ## Task 3: Medusa 售后/退货/退款/质量异议模型与流程
 
-- **Status**: `completed`
+- **Status**: `in_progress`
 - **Completion Evidence**:
+  - 2026-12-26 仓库/价格专项审计（`docs/audit/2026-12-26-warehouse-pricing.md` F2/F5）复核发现 TR-3.3 未闭环：Medusa 侧无原生 return/refund 事件订阅或查询补偿实现，OFBiz 售后退货仅创建 `ReturnHeader/RETURN_REQUESTED` 与 `ReturnItem(receivedQuantity=0)`，无收货入库与商品仓 -1/售后仓 +1 联动，故状态回退为 `in_progress`。
   - 已新增 `erp_after_sales_case` 模型、Store 售后路由 [route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/store/erp/after-sales/route.ts)、Admin ERP API 目录 [admin/erp](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp) 和推送编排 [erp-after-sales-sync.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/erp-after-sales-sync.ts)。
   - Review 修复后最终冒烟 run `MY3S50WJ9B4161`：退货 `01MAR1NKC4E8J61CC14KHQHAD8`→OFBiz return `10101`/doc `10070`，退款 `01MAR1NKFPGSDK8R3GBAXDQGAN`→`10102`/`10071`，换货 `01MAR1NKHDW58MN28QCKT4HTT5`→`10103`/`10072`，无 items 质量异议 `01MAR1NKQ16MY1EZ4F9YHZJNE9`→dispute `10060`/doc `10074`；已同步退货 retry 返回 HTTP 200 `reused=true`。
   - 扩展后的早前冒烟 run `MY3QNHT5CC3F41` 覆盖退货、退款、换货和无 items 质量异议：退货 `01MAQZ9FA6H2P4ZQQ1G09QTWYA`→OFBiz `10070`，退款 `01MAQZ9FEESVD6JFE88ZN2X35A`→`10071`，换货 `01MAQZ9FGY1DMBM2WGPDGNAYPT`→`10072`，质量异议 `01MAQZ9FKRR2Q2WHF7Q1JDJFK5`→dispute `10040`。

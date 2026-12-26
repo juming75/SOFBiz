@@ -2,6 +2,8 @@ import { randomUUID } from 'crypto'
 import type {
   ErpEnvelope,
   ErpInventoryAvailability,
+  ErpInventoryTransferRequest,
+  ErpInventoryTransferResult,
   ErpOrderCreateRequest,
   ErpOrderCreateResponse,
   ErpPriceQuote,
@@ -164,6 +166,15 @@ export class OfbizClient {
     const query = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : ''
     return this.request<ErpInventoryAvailability[]>({
       path: `/carpai/inventory/${encodeURIComponent(productId)}${query}`,
+    })
+  }
+
+  transferInventory(payload: ErpInventoryTransferRequest): Promise<ErpInventoryTransferResult> {
+    return this.request<ErpInventoryTransferResult>({
+      method: 'POST',
+      path: '/carpai/inventory/transfer',
+      body: payload,
+      idempotencyKey: payload.requestId,
     })
   }
 
