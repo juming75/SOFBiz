@@ -138,8 +138,26 @@ jobs:
 
       - name: Run live services Groovy test suite (carpailivesvc)
         run: |
+          set +e
           ./gradlew --no-daemon "ofbiz --test component=carpai-erp-bridge --test suitename=carpailivesvc" \
-            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp 2>&1 | tee "$RUNNER_TEMP/carpailivesvc.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "===== carpailivesvc failures ====="
+            grep -E '^(Tests:|.*FAILED|Caused by:)' "$RUNNER_TEMP/carpailivesvc.log" | tail -n 40 || true
+            if [ -f runtime/logs/test-results/carpailivesvc.xml ]; then
+              python3 - <<'PY'
+import xml.etree.ElementTree as ET
+root = ET.parse("runtime/logs/test-results/carpailivesvc.xml").getroot()
+for tc in root.iter("testcase"):
+    fail = tc.find("failure")
+    if fail is not None:
+        msg = " ".join(((fail.get("message") or "") + " | " + (fail.text or "")).split())[:400]
+        print(f"::error title=GroovyTestFailed::{tc.get('name')}: {msg}")
+PY
+            fi
+            exit "$status"
+          fi
 
       - name: Upload OFBiz test logs on Groovy failure
         if: failure()
@@ -150,6 +168,7 @@ jobs:
           retention-days: 7
           path: |
             runtime/logs/*.log
+            runtime/logs/test-results/**/*
             runtime/testreports/**/*
             build/reports/**/*
             **/build/test-results/**/*.xml
