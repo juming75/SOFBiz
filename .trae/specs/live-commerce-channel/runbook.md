@@ -90,13 +90,14 @@ POST /rest/carpai/live/robot-configs
   "promptTemplate": "你是工业品直播导购…",
   "knowledgeScope": "product,price,stock",
   "voiceId": "zh-CN-piper-medium",
-  "avatarUrl": "/live2d/hiyori/Hiyori.model3.json",
+  "avatarUrl": "",                              // 留空=自研 Canvas 数字人；也可填图片 URL 用静态头像
   "moderationWords": "最,第一,绝对,国家级,全网最低",
   "aiLabelText": "本内容由 AI 生成",
   "enabled": "Y"
 }
 ```
-- `avatarUrl` 指向 `.model3.json` 启用 Live2D（失败自动降级 SVG 视主播）；内置官方 Hiyori 仅用于演示，商用上线前按 [NOTICE.txt](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/public/live2d/NOTICE.txt) 核对 Cubism SDK 许可义务并替换为自有授权模型。
+- `avatarUrl` 留空时使用自研 Canvas 2D 数字人（视素口型/眨眼/呼吸/表情，无第三方资产授权义务）；填图片 URL 时退化为静态头像；历史 `.model3.json` 值会被忽略并回退 Canvas 数字人（商用 Live2D 已移除，见 [NOTICE.txt](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/public/live2d/NOTICE.txt)）。
+- 开播推流（可选，自研 P2P）：发布端打开 `/live/{liveSessionId}?rtc=host`（或设 `NEXT_PUBLIC_LIVE_RTC_AUTOHOST=1`）即把 Canvas 画面 `captureStream(30)` 推给观众；观众端 2.5s 内无发布方自动降级为本地 Canvas + SSE。跨网生产需配置 `NEXT_PUBLIC_LIVE_RTC_ICE_SERVERS`（STUN/TURN）。
 - 未配置真实 MCP endpoint 时机器人回复 `provider=local`，仍经敏感词过滤并追加 `aiLabelText`、落库 `roleTypeId=ROBOT + filteredFlag=Y`。
 
 ---

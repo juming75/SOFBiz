@@ -1,7 +1,7 @@
 # S3 安全网关 REGISTRY 登记补丁与验收说明
 
 > 关联：`docs/security/t8-masking-audit-operations.md` §3、`plugins/carpai-erp/sql/analytics/47-masked-views.sql`
-> 状态：待 `mcp-servers/ofbiz` 维护方合入（该目录不在本仓；本仓已在本机 `ofbiz` 库完成视图部署与权限验证）
+> 状态：**已合入**（2026-12-26，CarpAI 仓 `mcp-servers/ofbiz` 提交 `bc7f64832`；本机 `ofbiz` 库视图部署与 `carpai_ro` 权限验证通过）
 
 ## 1. 补丁目标
 
@@ -70,3 +70,14 @@
 - 验证结果：视图 29 行（手机 11 行、邮箱 24 行）；`carpai_ro` 可读视图；直读 `public.telecom_number`
   返回 `permission denied`；原值泄漏 0 行。
 - 该部署仅用于本机开发验证；生产/共享环境需替换 `carpai_ro` 口令，由运维按本节步骤执行并留档。
+
+## 5. 网关补丁合入记录（2026-12-26）
+
+- 合入仓库/提交：`D:\studying\Codecargo\CarpAI` → `mcp-servers/ofbiz`，commit `bc7f64832`（`feat(ofbiz-mcp): 注册 S3 脱敏客户视图 v_party_contact_masked`）。
+- 实际改动与 §2 片段的差异：按网关现有结构使用 `domain/columns/sensitive` 三键（无 `schema/relation/masking` 键，schema 由 `build_query` 固定 `analytics`），`columns` 为 `set`、`sensitive` 为 `set()`，与 `v_sales_order` 等条目风格一致。
+- 新增测试（`tests/test_ofbiz_mcp.py`）：
+  - `test_masked_party_contact_view_is_whitelisted`：`v_party_contact_masked` + `party_id/phone_masked/email_masked` 生成 `FROM analytics."v_party_contact_masked"`，`domain=sales`，`allow_sensitive=false`；
+  - `test_masked_party_contact_view_denies_raw_contact_data`：`contact_number`/`info_string`/`address1`、`telecom_number`、`public.telecom_number` 全部抛 `GatewayError`；非 `sales` 域作用域同样拒绝。
+- 测试证据：`python -m pytest tests -q` → **47 passed**（含既有 45 条 + 新增 2 条）。
+- 环境说明：本机 Python 3.12 需先 `pip install -r requirements.txt` 并将 `mcp` 固定到 1.x（2.x 移除了 `mcp.server.FastMCP` 导出，`server.py` 无法导入）。
+- 待办（生产）：`carpai_ro` 正式口令轮换、网关生产部署与审计文件权限由运维按 §3 执行并留档；该视图无门店/设施列，T7 级别的门店隔离需后续版本通过关联订单/门店补过滤条件。

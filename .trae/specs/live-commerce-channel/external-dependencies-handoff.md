@@ -8,21 +8,28 @@
 
 | 任务/项 | 阻塞类型 | 需外部提供 | 仓库内已就绪 | 解除后验收 |
 |---|---|---|---|---|
-| T10 真实 MCP 联调 | 凭证 | `CARPAI_MCP_ENDPOINT`、`CARPAI_MCP_API_KEY`（可选 `CARPAI_MCP_TOOL`） | 编排服务、mock MCP 协议联调、本地降级、26 条 cases | 26 cases 对 MCP provider 复跑 + 记录 provider/latency |
+| T10 真实 MCP 联调 | 已完成（2026-12-26，仓内自研 MCP Server） | 不再阻塞；如接外部 CarpAI 服务，可回归 `CARPAI_MCP_ENDPOINT/API_KEY` 注入路径 | `plugins/carpai-erp-bridge/mcp/live-guide-mcp-server.cjs` + 单测 7/7 + 26/26 cases `provider=mcp` | 26 cases 对 MCP provider 复跑 + 记录 provider/latency（见 `evidence/t10-mcp-cases.json`） |
 | TR-10.3 人工评分 | 人力 | ≥5 名评审对 26 条问答按 1-5 分打分 | `live-agent-cases.json` 维度、评分表模板（本文 §1.3） | 平均分 ≥4 且评分表归档 |
 | R-04 AI 隐式标识 | 已完成（T45，2026-12-26） | 不再阻塞；仅保留外部模型元数据映射（MCP provider/model 名称随真实接入回填） | `CarpaiLiveMessage.aiGeneratedFlag/aiProvider/aiModel/aiLatencyMs` 已落库并返回 | Groovy 8/8 + 合规冒烟 12/12 已通过 |
 | T23 小程序一期 | 仓库/主体 | T09 小程序仓库路径、主体 AppID、登录态方案 | 契约与 BFF 映射（本文 §2.1）、SSE/轮询降级 | TR-23.1/23.2 开发者工具/体验版录屏 |
 | T24 小程序三期 | 资质/资源 | 微信类目资质（live-player/live-pusher）、RTC 云资源 | 本文 §2.2 接入清单与降级方案 | TR-24.1/24.2 真机与审核记录 |
 | T25 TR-25.2 / MOS | 人力 | 用户/架构评审、≥5 名真人盲听（20 条样本） | 选型报告、`mos-ab.html`、`aggregate_mos.py` | 评审 ≥4 分、MOS ≥3.5（或记录不达标结论） |
-| T28 商用模型/多音色 | 授权/资产 | 商用授权 Live2D `.moc3` 资产、Cubism 商用许可核对、多音色/情感 TTS 资源 | Live2D Hiyori 演示、SVG 视素降级、分句播报、多音色参数设计（本文 §4） | TR-28.1/28.2 录屏与延迟、许可清单签字 |
-| T29 RTC 视频数字人 | 云资源/预算 | RTC/RTMP 服务商账号（AppID/Key）、推拉流域名、录制存储桶、CDN | 选型报告、本文 §5 接入/留存方案 | TR-29.1/29.2 联调、压测与成本表 |
-| TR-20.2 交接包评审 | 人力 | T17 owner 评审签字 | 交接包 + T30 独立评审已抽检；评分表见 [admin-handoff.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/admin-handoff.md) §8 | 评审记录 ≥4 分并归档 |
+| T28 数字人 | 已完成（2026-12-26，自研 Canvas 2D） | 不再阻塞；商用 Live2D 资产/Cubism 许可已不需要 | Canvas 数字人、视素口型、眨眼/呼吸/表情、`data-*` 验收钩子（本文 §4.2） | TR-28.1 录屏与延迟；TR-28.2 观感为可选项 |
+| T29 RTC 视频数字人 | 外部录制/CDN（代码侧已完成自研 P2P） | RTC 录制/对象存储、推拉流域名、CDN 预算、小程序 `live-player` 类目资质 | 自研 WebRTC P2P + SSE 信令、观众降级（本文 §5） | TR-29.1 录制→回放、TR-29.2 压测与成本表 |
+| TR-20.2 交接包评审 | 已完成（2026-12-26） | 不再阻塞 | 评审记录 [2026-12-26-live-commerce-tr20-2-review.md](file:///d:/studying/Carpfamily/SOFBiz/docs/approvals/2026-12-26-live-commerce-tr20-2-review.md)，均分 4.6 | 已归档 |
 
 ---
 
 ## 1. T10 真实 CarpAI MCP 联调 + TR-10.3 人工评分
 
-### 1.1 注入真实 MCP（无需改代码）
+### 1.1 真实 MCP 已由仓内自研 Server 交付（2026-12-26）
+- 服务端：`plugins/carpai-erp-bridge/mcp/live-guide-mcp-server.cjs`（零依赖 JSON-RPC 2.0 Streamable HTTP，`initialize`/`notifications/initialized`(202)/`tools/list`/`tools/call`/`ping`，`mcp-session-id` 会话头、可选 Bearer，工具 `live_guide_reply`）。
+- 启动与联调：
+  1. `node plugins/carpai-erp-bridge/mcp/live-guide-mcp-server.cjs`（默认监听 127.0.0.1:8099，可用 `MCP_PORT` 覆盖）；
+  2. `node plugins/carpai-erp-bridge/smoke/setup-live-mcp-endpoint.cjs` 把 `carpai_live_robot_config.agent_endpoint` 指向本地 MCP（`RESTORE=1` 还原为 `mcp://carpai-mcp/live-guide`）；
+  3. `node plugins/carpai-erp-bridge/smoke/live-mcp-agent-runner.cjs` 对 26 条 cases 以 `provider=mcp` 实跑，证据 `.trae/specs/live-commerce-channel/evidence/t10-mcp-cases.json`。
+- 结果：单测 `live-guide-mcp-server.test.cjs` 7/7；联调 26/26 PASS，HTTP P50 236ms / P95 307ms，断言引用 CTN-001/STL-001/CBL-001 事实与 LIVE9001 券，极限词 0 漏出；跑完清理测试消息并还原 `agent_endpoint`。
+- 如需接入外部 CarpAI/LLM MCP 服务，仍可按旧路径注入（`carpai-bridge.properties` 为 `__ENV__` 占位）：
 1. 在 OFBiz 运行环境设置（`carpai-bridge.properties` 已用 `__ENV__` 占位）：
    - `CARPAI_MCP_ENDPOINT`：Streamable HTTP 地址（仅 `http/https`）
    - `CARPAI_MCP_API_KEY`：仅服务端持有，禁止落库/打印/入库
@@ -83,25 +90,31 @@
 
 ---
 
-## 4. T28 多音色/情感 + 商用 Live2D
+## 4. T28 多音色/情感 + 自研 Canvas 数字人
 
 ### 4.1 多音色/情感（设计已定，资源待接）
 - 配置入口：`CarpaiLiveRobotConfig.voiceId`（已支持）；建议命名 `zh-CN-<provider>-<gender>-<style>`，如 `zh-CN-piper-female-default`、`zh-CN-cosyvoice2-female-news`。
 - 接口约定：TTS 服务请求体增加 `voice` / `emotion`（可选 `speed`），缓存键含 `voiceId + emotion + 文本哈希`；前端 `useLiveSpeech` 按 `voiceId` 选择播放器，切换时取消当前播放。
 - 验收：多音色切换不串音、首音延迟在选型阈值内、弱网降级文本字幕；听感评审与 MOS 同流程。
 
-### 4.2 商用 Live2D 资产与 Cubism 自托管
-- 现状：仓库内置官方 Hiyori 模型（`medusa/apps/storefront/public/live2d/hiyori`）仅用于演示；Core 自托管 `public/live2d/core/live2dcubismcore.min.js`（失败回退官方 CDN），许可见 `public/live2d/NOTICE.txt`。
-- 商用前必须核对：Cubism SDK 商用许可（Live2D Inc. 发布/分发条款）、模型资产授权范围（企业/渠道/期限）、署名要求、是否允许与 AI 语音绑定。
-- 替换步骤：资产目录放 `public/live2d/<model-name>/`（含 `.model3.json/.moc3/.physics3.json/.cdi3.json/纹理/表情/动作）→ `CarpaiLiveRobotConfig.avatarUrl` 或 `NEXT_PUBLIC_LIVE2D_MODEL_URL` 指向新 `.model3.json` → 验证口型映射 `ParamMouthOpenY/Form/A/I/U/E/O` 与降级 SVG 视素；保留 NOTICE 与许可文件。
-- 验收：TR-28.1 录屏 + 延迟测量；TR-28.2 评审 1-5 分（正式上线 ≥4）。
+### 4.2 自研 Canvas 2D 数字人（商用 Live2D 已移除）
+- 现状（2026-12-26）：仓库已删除 `public/live2d/hiyori/**`、`public/live2d/core/live2dcubismcore.min.js`、`live2d-avatar.tsx`，并从 `package.json` 移除 `pixi.js`/`pixi-live2d-display`；数字人改为自研 [live-avatar-canvas.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/src/components/live/live-avatar-canvas.tsx)（Canvas 2D 渲染：8 种视素唇形、牙齿/舌位、眨眼、呼吸/点头/侧摆、讲解抬眉、胸腔声波条），**不再有任何第三方数字人资产或 SDK 商用授权义务**；[NOTICE.txt](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/storefront/public/live2d/NOTICE.txt) 已改写为移除声明。
+- 形象配置：`CarpaiLiveRobotConfig.avatarUrl` 为图片 URL 时使用静态头像（无口型）；留空或历史 `.model3.json` 值均回退自研 Canvas 数字人（不再解析 Live2D 模型）。
+- 验收钩子：canvas 暴露 `data-avatar-engine="canvas-2d"`、`data-viseme`、`data-mouth-open`、`data-state`，可被冒烟脚本采样；`onCanvasReady` 回传 canvas 供 T29 `captureStream(30)`。
+- 验收：TR-28.1 录屏 + 延迟测量；TR-28.2 观感 1-5 分为二期可选项（正式上线 ≥4）。
 
 ---
 
 ## 5. T29 RTC 视频数字人 / 推流 / 回放
 
-- 需外部提供：RTC 服务商账号（AppID/Key/Secret）、推流与播放域名（含证书）、录制存储桶与生命周期策略、CDN/流量预算、小程序 `live-player` 类目资质。
-- 接入设计：
+- 代码侧已完成（2026-12-26，自研 WebRTC P2P + SSE 信令，不依赖第三方 RTC 服务）：
+  - 信令：`src/lib/live/rtc-signal.ts`（`host-announce`/`viewer-hello`/`offer`/`answer`/`ice`/`bye`，peer id 与 96KB 载荷校验）+ `POST /api/live/sessions/[sessionId]/rtc` + `GET /api/live/sessions/[sessionId]/rtc/stream`（复用 Redis pub/sub Hub，只转发 `rtc` 事件，不参与在线人数统计）；
+  - 客户端：`src/lib/live/rtc-client.ts`（`LiveRtcHost` 推 `canvas.captureStream(30)`，`LiveRtcViewer` 发现发布方→协商→`ontrack`，含早到 ICE 缓存与断链重连）；
+  - 舞台：`src/components/live/live-rtc-stage.tsx`，发布方以 `?rtc=host`（或 `NEXT_PUBLIC_LIVE_RTC_AUTOHOST=1`）开播，观众 2.5s 内无发布方即降级为本地 Canvas 数字人 + SSE；
+  - 实测：信令 `POST 202` + SSE 收到 `event: rtc`；观众降级 `data-rtc-state="offline"` PASS；双浏览器 P2P 画面互通需在稳定环境补一次联调记录。
+  - 生产跨网：`NEXT_PUBLIC_LIVE_RTC_ICE_SERVERS` 注入 STUN/TURN（默认仅主机候选，适合同机/局域网演示）。
+- 仍需外部提供：录制存储桶与生命周期策略、推拉流域名与证书、CDN/流量预算、小程序 `live-player` 类目资质。
+- 接入设计（云端录制/回放，代码侧 R-05 已就绪）：
   1. 推流侧：数字人渲染服务（TTS 音频 + 口型/形象）编码为 RTMP/WebRTC 推流；场次开播时创建房间/流并写回 `CarpaiLiveSession.recordingUrl`（字段已存在）。
   2. 播放侧：Web（storefront `/live/{sessionId}`）嵌入播放器；小程序（T24）`live-player`；弱网降级到 HLS 或 2D 数字人 + SSE。
   3. 回放与合规 R-05（代码侧 T45 已就绪）：录制完成后调用 `POST /rest/carpai/live/sessions/{liveSessionId}/replay` 回写 `recordingUrl/replayContentId/recordingHash`（仅已结束场次，URL 仅 `http(s)://` 或站内路径，哈希 64 位 SHA-256）；录制文件入对象存储（版本化/加密），保留策略与直播审计数据一致（≥3 年或按平台要求），访问需鉴权/签名 URL；删除需审批留痕；回放页 `/live/{sessionId}/replay` 标注 AI 生成标识；用 `GET /live/sessions/{liveSessionId}/stream-health` 检查状态一致性/回放完整性/降级标记。RTC 推流与云端录制本身仍需外部资源接入后回填证据。

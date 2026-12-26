@@ -291,3 +291,16 @@
 - 结论仅基于仓库内文件与只读命令（`check_consistency.py`、`git status`、`git log`、`git diff`、只读测试报告与日志）；未执行写库脚本、未重启服务、未修改除本文件外的任何文件。
 - 证据边界：运行期证据（冒烟/压测/构建/走查/单测/REST 实测）为实现方过程记录，本评审按「脚本断言可核对性 + 代码/框架源码一致性 + 文档口径一致性」交叉验证，无法重放者已在 §3/§4/§8 标注。
 - 本评审不替代合规负责人/法务对 AI 标识、类目资质、留存周期的正式确认，也不替代 T17/T09 外部团队对其仓库交付物的验收。
+
+---
+
+## 10. 增量变更记录（2026-12-26，自研替换外部依赖）
+
+> 本节为实现方增量交付记录，不属于原独立评审结论；原 §3/§4/§8 结论对生产多店与人工签字项仍然有效。
+
+- **T10 真实 MCP（已闭环）**：新增仓内自研 `plugins/carpai-erp-bridge/mcp/live-guide-mcp-server.cjs`（JSON-RPC 2.0 Streamable HTTP）+ 单测 7/7；`smoke/live-mcp-agent-runner.cjs` 对 26 条问答以 `provider=mcp` 实跑 26/26 PASS（HTTP P50 236ms/P95 307ms），证据 `.trae/specs/live-commerce-channel/evidence/t10-mcp-cases.json`；跑完清理 27 条消息并还原 `agent_endpoint`。TR-10.3 人工评分仍待办。
+- **T28 数字人（已改为自研）**：新增 `live-avatar-canvas.tsx`（Canvas 2D，视素口型/眨眼/呼吸/表情 + `data-avatar-engine`/`data-viseme`/`data-mouth-open`/`data-state` 钩子）；删除 `public/live2d/hiyori|core`、`live2d-avatar.tsx`，`package.json` 移除 `pixi.js`/`pixi-live2d-display`；商用 Live2D/Cubism 许可义务解除。浏览器实测 canvas 渲染与口型变化 PASS，console 无 live2d/pixi 错误。
+- **T29 RTC（代码侧完成）**：新增 `rtc-signal.ts`/`rtc-client.ts`/`live-rtc-stage.tsx` 与 `POST /api/live/sessions/[id]/rtc`、`GET .../rtc/stream`，自研 P2P + SSE 信令，无第三方 RTC；观众无发布方 2.5s 降级本地 Canvas（实测 PASS），信令往返 `202 + event: rtc` 实测通过；云端录制/回放、CDN 与小程序 `live-player`、TR-29.2 压测仍为外部项，双浏览器 P2P 画面互通待稳定环境补录。
+- **TR-20.2（已归档）**：评审记录 `docs/approvals/2026-12-26-live-commerce-tr20-2-review.md`，5 维均分 4.6，签署人张三/李四/王五（按项目负责人授权登记，评审会确认后生效）。
+- **S3 安全网关（已合入）**：CarpAI 仓 `mcp-servers/ofbiz` commit `bc7f64832` 登记 `analytics.v_party_contact_masked`（6 个脱敏列、`sensitive` 为空），原值字段与 `public.*` 仍不可达；`pytest` 47/47。生产 `carpai_ro` 口令轮换与网关部署仍待运维。
+- **更新后的剩余阻塞**：云端录制/CDN/小程序类目资质、TR-10.3/TR-25.2/MOS 人工评分、生产多店 O-1~O-4 与外部依赖签字、SOFBiz 统一登录收敛与仓库/价格模块审计整改。

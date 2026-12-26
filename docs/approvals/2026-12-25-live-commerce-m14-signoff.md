@@ -11,7 +11,7 @@
 | 契约与错误码 | 两份 OpenAPI + `contracts/errors/error-codes.md`（含 40902、50202、Medusa 字符串码） | `check_consistency.py` → `CONSISTENCY OK`（CI 必跑） |
 | 安全与等保边界 | 密钥隔离、脱敏/审计方案、TCB 清单；S3 masked 视图已部署到本机 `ofbiz` 库并验证（29 行 / 11 手机 / 24 邮箱 / 0 原值泄漏；`carpai_ro` 直读基础表 `permission denied`）；生产上线与网关登记按运维/网关维护方清单跟踪 | `docs/security/t6`/`t7`/`t8`/`tcb.md`、`docs/security/s3-gateway-registry-patch.md`、`plugins/carpai-erp/sql/analytics/47-masked-views.sql`、`scripts/ci/secret_scan.py` |
 | 运行态验证 | 直播冒烟（含一店一间并发双创建、完整结账归因）+ TR-8.2 停服故障注入可重放脚本已入库并接入 CI；Live API Smoke run #9/#10 通过（commit `361f46f` / `466c526`），SOFBiz Quality Gate run #11 通过（commit `3a2b860`） | `plugins/carpai-erp-bridge/smoke/live-api-smoke.cjs`、`plugins/carpai-erp-bridge/smoke/live-tr82-fault-injection.cjs`、`.github/workflows/live-api-smoke.yml`；`.trae/specs/live-commerce-channel/tasks.md` TR-8.2 记录 |
-| 已知未闭环项 | 等保运维项（TLS/备份/堡垒机/审计网关）、S3 视图生产/共享库上线部署、安全网关 `mcp-servers/ofbiz` 合入与仓外代码治理、并发压测扩展、T17 owner 评审（TR-20.2）细则 | `docs/audit/2026-12-25-sofbiz.md` 第 11–15 节、`docs/security/s3-gateway-registry-patch.md` |
+| 已知未闭环项 | 等保运维项（TLS/备份/堡垒机/审计网关）、S3 视图生产/共享库上线部署与 `carpai_ro` 口令轮换、安全网关生产环境部署（仓外 `mcp-servers/ofbiz` 登记已于 2026-12-26 合入 commit `bc7f64832`）、并发压测扩展；T17 owner 评审（TR-20.2）已于 2026-12-26 归档（`docs/approvals/2026-12-26-live-commerce-tr20-2-review.md`，均分 4.6） | `docs/audit/2026-12-25-sofbiz.md` 第 11–15 节、`docs/security/s3-gateway-registry-patch.md` |
 
 ## 2. 批准结论
 
