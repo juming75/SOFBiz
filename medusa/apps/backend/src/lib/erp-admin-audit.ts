@@ -10,6 +10,10 @@ type AuditInput = {
   detail?: Record<string, unknown> | null
 }
 
+export function getErpAdminActor(req: MedusaRequest): { actorId: string; actorEmail: string | null } {
+  return getActor(req)
+}
+
 function getActor(req: MedusaRequest): { actorId: string; actorEmail: string | null } {
   const authContext = (req as unknown as {
     auth_context?: {

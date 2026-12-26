@@ -94,6 +94,9 @@ Medusa（A 模式平台收款）
 - Medusa 负责：分账规则、佣金、结算周期、店铺应收计算；**结算单金额以 Medusa 为准**。
 - OFBiz 负责：发票、应收应付、总账凭证；**记账凭证与应收余额以 OFBiz 为准**，差异走调整单。
 - 退款/调整先由 Medusa 生成调整单，再推 OFBiz 冲销。
+- **M3-S1 当前落地范围（店铺周期结算单 B1）**：Medusa `settlement_statement` 按 `store_code + currency_code + [period_start, period_end)` 半开账期聚合 `order_store_split` 与 `erp_after_sales_case(status=refunded)`；销售与退款均按原订单 `created_at` 归属账期，跨期退款进入排除项而不在相邻周期重复扣减；`statement_key` 为 deterministic 幂等键，`source_split_ids` / `source_refund_ids` 保存来源 ID，`snapshot` 保存 `m3-s1-v1` 金额、纳入明细、排除项、阻塞项和警告。
+- 结算单确认使用 `version` 乐观锁，并由 PostgreSQL 已确认账期 GiST 排他约束 `excl_stl_confirmed_period` 防止同店同币种重叠 confirmed 账期；`draft` 可重算，`confirmed` 冻结，后续更正走调整单。
+- M3-S1 的退款金额是 Medusa 售后登记 `requested_amount` 快照，不等同 OFBiz 实际退款/清算金额；本切片**不创建 OFBiz AP Invoice、Payment、应付或会计分录**，这些属于后续财务集成切片。
 
 ## 3. 字段映射
 
@@ -112,7 +115,7 @@ Medusa（A 模式平台收款）
 | 订单行 | `OrderItem.orderItemSeqId` | `line_item.id` | 按行号映射 |
 | 客户 | `Party.partyId` | `customer.metadata.party_id` | 邮箱去重 |
 | 库存事务 | `InventoryItemDetail` | 不落库 | Medusa 只保存快照 |
-| 结算单 | `Invoice.invoiceId` | `settlement_statement.id` | 回执关联 |
+| 结算单 | 后续 AP/AR Invoice（M3-S1 未创建） | `settlement_statement.id` / `statement_key` | `statement_key` 为同店同币种半开账期 deterministic 幂等键；`snapshot` 关联 `order_store_split`、`erp_after_sales_case` 与 OFBiz SalesOrder 号，OFBiz 发票回执字段待财务集成切片补齐 |
 | 店铺 | `ProductStore` / `Facility` | `sales_channel` + `store_profile` | A 模式归属 |
 
 ## 4. 禁止事项

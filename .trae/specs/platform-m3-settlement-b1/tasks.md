@@ -6,9 +6,14 @@
 
 ## Task 1: 冻结结算口径、错误码与纯函数内核
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: 无
+- **Completion Evidence**:
+  - 错误码 `40410`、`40904`、`40905`、`42216` 已登记到 [error-codes.md](file:///d:/studying/Carpfamily/SOFBiz/contracts/errors/error-codes.md#L38-L44)，HTTP 语义与编码规则一致。
+  - 已新增纯函数内核 [store-settlement.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/store-settlement.ts)，覆盖 UTC 半开窗口、确定性 key、bigint 金额、退款筛选、同步/币种/缺失引用/订单缺失门禁、快照、重叠区间和确认前校验。
+  - 新增 [store-settlement.unit.spec.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/__tests__/store-settlement.unit.spec.ts)：Jest 1 suite / 10 tests 全部通过（`Test Suites: 1 passed, 1 total; Tests: 10 passed`）。
+  - 契约检查 `python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py` 输出 `CONSISTENCY OK`：168 个 fail 站点、38 个数字码 + 5 个字符串码、66 个 Medusa API 数字码站点均合规登记；1 个动态 HTTP 对齐项为既有 `res.status(variable)` 人工复核项。
 - **Description**:
   - 在 [error-codes.md](file:///d:/studying/Carpfamily/SOFBiz/contracts/errors/error-codes.md) 注册：`40410 settlement_statement_not_found`、`40904 settlement_status_conflict`、`40905 settlement_period_overlap`、`42216 settlement_query_invalid`。
   - 新建 `medusa/apps/backend/src/lib/store-settlement.ts`，实现店铺/币种/期间校验、UTC 半开窗口、`statement_key`、整数 minor 聚合、退款筛选、排除/阻塞项、快照与重叠判断纯函数。
@@ -24,9 +29,15 @@
 
 ## Task 2: 扩展结算单模型、迁移与模块快照
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 1
+- **Completion Evidence**:
+  - [settlement-statement.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/modules/settlement/models/settlement-statement.ts) 已增加 `statement_key` 唯一键、`source_split_ids`、`line_count/order_count/version`、`snapshot`、`created_by/confirmed_by/confirmed_at` 和 `(store_code,currency_code,status,period_start,period_end)` 复合索引。
+  - 新增兼容迁移 [Migration20261226160500.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/modules/settlement/migrations/Migration20261226160500.ts)：先加可空键列、用 `stl_legacy_<id>` 回填历史行、再 SET NOT NULL，最后创建唯一与查询索引；同步更新 [.snapshot-settlement.json](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/modules/settlement/migrations/.snapshot-settlement.json)。
+  - `medusa db:migrate` 成功应用 `Migration20261226160500`，再次执行时 settlement 模块 `Skipped. Database is up-to-date for module`，无重复迁移。
+  - 只读 `information_schema.columns/pg_indexes` 查询确认新列均存在、`statement_key NOT NULL`，索引包含 `IDX_settlement_statement_statement_key_unique` 与 `idx_stl_scope_period`；当前表 0 行。
+  - 历史行回填用临时事务模拟旧行（`statement_key=null`）→ 回填 → NOT NULL 校验，结果 `historical_backfill_transaction: PASS, rolled_back: true`，未保留测试数据。
 - **Description**:
   - 修改 [settlement-statement.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/modules/settlement/models/settlement-statement.ts)，增加幂等键、来源 split IDs、订单/明细计数、版本、快照、操作人、确认时间等字段。
   - 新增 `Migration20261226153000.ts`（若实施时时间戳需晚于当前最新迁移，则使用实际更晚时间戳），兼容已有 `settlement_statement` 行：加列、回填 `statement_key`、设置 NOT NULL、创建唯一索引和查询索引。
@@ -40,9 +51,15 @@
 
 ## Task 3: 实现结算聚合持久化服务与幂等生成/确认内核
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 1、Task 2
+- **Completion Evidence**:
+  - 已新增 [store-settlements.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/lib/store-settlements.ts)，批量读取 splits、Order Graph 订单和 refunded 售后单，无逐 split 查询；提供列表、详情、生成/重算、确认和统一错误映射。
+  - 真实 PostgreSQL `medusa_cn` + 9001 后端 API 序列通过：首次生成 `201 created=true/version=1`，同键重试 `reused=true`，`regenerate=true` 保持同一 ID 且 version 递增到 2；确认后 version=3，重复确认 `reused=true`。
+  - 确认使用 `PG_CONNECTION` Knex 条件 UPDATE（`id + version + status=draft + deleted_at is null`），错误版本返回 `40904 version_conflict`，PostgreSQL `23P01` 排他约束冲突转换为 `40905`；运行时重叠窗口确认已实测返回 `40905`。
+  - 负应付草稿快照返回 `payable_minor=-500` 和 `negative_payable` 警告；未显式确认返回 `42216`，携带 `acknowledge_negative=true` 后确认成功。
+  - 修复了请求容器不存在 `manager` 注册导致确认 500 的问题，改为 Medusa 2.23 可用的 `ContainerRegistrationKeys.PG_CONNECTION`；`tsc --noEmit` 通过。
 - **Description**:
   - 新建 `medusa/apps/backend/src/lib/store-settlements.ts`，封装 settlement module、Order Graph、after-sales case 查询、split 批量查询、唯一键冲突重查和审计调用所需数据结构。
   - 实现 `generateStoreSettlement()`：校验输入 → 查/建 `statement_key` → 拉取窗口内订单与 splits → 拉取 refunded after-sales cases → 调用纯函数生成快照 → 持久化 draft；支持 `regenerate` 仅重算 draft。
@@ -58,9 +75,13 @@
 
 ## Task 4: 新增 Admin 结算 API 与审计
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 3
+- **Completion Evidence**:
+  - 已新增 Admin 路由：[settlements/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp/settlements/route.ts)、[generate/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp/settlements/generate/route.ts)、[[id]/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp/settlements/%5Bid%5D/route.ts)、[[id]/confirm/route.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/api/admin/erp/settlements/%5Bid%5D/confirm/route.ts)。
+  - 9001 运行时验证 23/23 通过：四个端点未认证均 401；登录后列表、详情、生成、幂等、重算、确认、重复确认、非法期间、未知店铺、40410、40904、40905、42216 均符合预期。
+  - 审计表只读查询确认 `settlement.generate`、`settlement.regenerate`、`settlement.confirm` 的 success/failure 记录均包含 actor、target id、状态码和结果；未知异常由统一错误映射返回 500/50001，不回传堆栈/SQL。
 - **Description**:
   - 新增：
     - `src/api/admin/erp/settlements/route.ts`：`GET` 列表；
@@ -79,9 +100,14 @@
 
 ## Task 5: Admin ERP 台“周期结算”页签
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `medium`
 - **Depends On**: Task 4
+- **Completion Evidence**:
+  - 已扩展 [shared.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/erp/shared.ts) 结算单、快照、问题项与响应类型；新增 [settlement-section.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/erp/settlement-section.tsx)，并在 [page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/routes/erp/page.tsx) 接入「周期结算」Tab；审计筛选补充 `settlement.generate`、`settlement.confirm`。
+  - `medusa build` 成功（0 errors，15 个既有 warnings），Admin 产物 grep 命中 `/admin/erp/settlements`、`周期结算`、`生成结算单`、`确认结算单`、`负应付`、`阻塞项` 等 22 处。
+  - 真实浏览器走查 PASS：筛选 CNY 草稿、打开 `01MARQFSJFEABJYJJG63PTFXSZ` 详情可见 `negative_payable`、`-3.25 CNY`、OFBiz 销售单 `STL-SMOKE-UI-NEG-ERP`；未勾选时确认按钮禁用，勾选后 `POST .../confirm` 返回 200，页面显示「已确认 v2 / 已冻结」，无白屏、无控制台错误、网络请求无失败。
+  - 截图证据：[admin-settlement-pass.jpg](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/admin-settlement-pass.jpg)。
 - **Description**:
   - 扩展 [shared.ts](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/components/erp/shared.ts) 中结算单与快照类型。
   - 新建 `src/admin/components/erp/settlement-section.tsx`（可拆出详情组件），在 [erp/page.tsx](file:///d:/studying/Carpfamily/SOFBiz/medusa/apps/backend/src/admin/routes/erp/page.tsx) 增加“周期结算”页签。
@@ -95,9 +121,15 @@
 
 ## Task 6: 冒烟脚本、CI 静态门禁与契约映射
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `medium`
 - **Depends On**: Task 4
+- **Completion Evidence**:
+  - 新增 [platform-m3-settlement-smoke.cjs](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp-bridge/smoke/platform-m3-settlement-smoke.cjs)：无内置凭据；未设 `SMOKE_ALLOW_WRITES=1` 时 dry-run 并跳过全部写场景；完整写模式从 `MEDUSA_BASE_URL`、`MEDUSA_ADMIN_EMAIL/PASSWORD`、`MEDUSA_DATABASE_URL` 读取配置，缺少 DB URL 时以退出码 2 中止，避免产生不可重复的数据依赖。
+  - `node --check` 通过；无写授权 dry-run 输出 8 项 SKIPPED 并退出 0。独立 Review 修复后，本地 9001 + `medusa_cn` 写模式最终实跑 **26/26 PASS**，覆盖未认证 401、登录、列表、42216/40410、合成 CNY 拆单与退款、生成、幂等、重算版本递增、详情、非法 `expected_version` 42216、40904、确认、重复确认、40905、负应付 42216→显式确认成功、审计 API 与筛选。
+  - 冒烟数据使用 `stl_smoke_` 前缀并在准备阶段清理同前缀历史拆单/售后/结算单夹具；不修改既有 `01...` M3-A 拆单，默认保留现场，`SMOKE_CLEANUP=1` 时结束清理。
+  - 新增 [platform-m3-settlement-smoke.yml](file:///d:/studying/Carpfamily/SOFBiz/.github/workflows/platform-m3-settlement-smoke.yml)：PR/push 静态 job 执行 Jest、backend tsc、backend production build、storefront typecheck/build、smoke 语法/dry-run、契约检查；写型 job 仅 `workflow_dispatch` 且 `run_write_smoke=true`，凭据来自 GitHub secrets。YAML 解析通过。
+  - 已更新 [core-objects.md](file:///d:/studying/Carpfamily/SOFBiz/contracts/mappings/core-objects.md) 的 Settlement 写路径与字段映射；`check_consistency.py` 输出 `CONSISTENCY OK`。
 - **Description**:
   - 新建 `plugins/carpai-erp-bridge/smoke/platform-m3-settlement-smoke.cjs`：从环境变量读取 Medusa URL/管理员凭据/publishable key，未设置 `SMOKE_ALLOW_WRITES=1` 时只做语法/配置提示，不执行写操作。
   - 冒烟覆盖：管理员登录、生成草稿、幂等重复、详情、负例（非法期间/未知店铺/错误版本/重复确认/重叠期间）、确认、审计查询。
@@ -112,9 +144,18 @@
 
 ## Task 7: 全量验证、独立 Review 与证据回填
 
-- **Status**: `pending`
+- **Status**: `in_progress`（本地实现、独立 Review 与验证已完成；待精确提交、推送并回填 CI run）
 - **Priority**: `high`
 - **Depends On**: Task 1、Task 2、Task 3、Task 4、Task 5、Task 6
+- **Completion Evidence（2026-12-26）**:
+  - 独立只读 Review 已产出 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/review.md)；初评 F1 退款跨期重复扣减、F2 重算缺条件更新，以及 F3 非法版本、F4 币种联动、F5 CI 构建覆盖、F7 迁移重叠预检均已修复/加固并复跑；F6 金额与未来佣金口径已登记为后续注意项。
+  - Jest：`store-settlement.unit.spec.ts` 与 `m3-multi-store.unit.spec.ts` 合计 **2 suites / 19 tests PASS**。
+  - Backend `tsc --noEmit` PASS；`@medusajs/cli build` PASS（Backend/Frontend 0 errors，15 个既有 warnings）；Storefront 早期本地 `tsc --noEmit` 与 `next build` PASS，本次 Review 修复未改 `medusa/apps/storefront`，CI 已补 Storefront 构建步骤。
+  - 契约：`check_consistency.py` 输出 `CONSISTENCY OK`（193 fail sites、43 numeric codes、79 Medusa numeric sites；2 个动态 HTTP 对齐项为既有人工复核项）。
+  - 冒烟：dry-run 8 SKIPPED / exit 0；写模式 **26/26 PASS**，代表单 `01MARTGQRZDT28Y2AXBPZJBV0S`、`01MARTGR3G50GYZVAEQDHDTSZA`、`01MARTGR6BNJSQ7J9T792YWPFN`。
+  - 并发实测：同一草稿 v2 并发两个 regenerate，结果 1 个 `200 v3`、1 个 `409/40904 optimistic_lock_conflict`，最终版本只递增一次。
+  - 浏览器最终复验 PASS：周期结算 Tab、CNY 币种联动、退款表「订单账期」列、详情/网络/控制台均正常；截图 [admin-settlement-review-pass.jpg](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/admin-settlement-review-pass.jpg)（初版截图 [admin-settlement-pass.jpg](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-settlement-b1/admin-settlement-pass.jpg) 保留）。
+  - `git diff --check` PASS；提交边界、commit hash、push 与 GitHub Actions run 待本任务最后回填。
 - **Description**:
   - 运行并记录：新增 Jest、M3-A 回归 Jest、backend `tsc --noEmit`、`medusa build`、Storefront `tsc --noEmit`/`next build`、契约检查、smoke 语法与写型冒烟、Admin 浏览器走查。
   - 新建 `review.md`，由全新只读上下文执行独立 Review；实现者自测不得作为最终验收。

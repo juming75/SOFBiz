@@ -49,7 +49,8 @@ M3-A 已实现“一个 Medusa 订单、一次支付、按店拆单、按店生�
 
 ### 5.1 时间窗口
 
-- 窗口为半开区间：`period_start <= order.created_at < period_end`。
+- 销售拆单窗口为半开区间：`period_start <= order.created_at < period_end`。
+- 退款记录按其原订单 `order.created_at` 归属到同一账期，确保同一笔退款在相邻账期不会重复扣减；原订单日期缺失或无效时进入 blocking issue，原订单不在窗口内时进入 `refund_outside_period` 排除项。已确认账期之后才补录/状态变更的跨期退款不在后续账期重复计入，留待后续调整单/财务对账切片处理。
 - 日期型输入（`YYYY-MM-DD`）按 UTC 当日 `00:00:00.000Z` 解释；带时间输入按 ISO 8601 解析。
 - 同一店铺、币种、起止边界生成稳定 `statement_key`。
 - 默认最大窗口跨度为 366 天，防止误传超大查询；确需更长窗口应拆分为多个结算单。
@@ -57,7 +58,7 @@ M3-A 已实现“一个 Medusa 订单、一次支付、按店拆单、按店生�
 ### 5.2 数据来源
 
 - 销售拆单来源为 `order_store_split`，并通过 Medusa Order Graph 读取订单 `created_at`、`display_id` 等展示/期间字段。
-- 退款来源为 `erp_after_sales_case` 中 `status = refunded` 且 `payload.store_code` 与目标店铺一致的售后记录，金额取 `requested_amount`。
+- 退款来源为 `erp_after_sales_case` 中 `status = refunded`、`payload.store_code` 与目标店铺一致且原订单 `created_at` 落在账期窗口内的售后记录，金额取 `requested_amount`；快照退款明细同时保存 `order_id` 与 `order_created_at` 以便追溯。
 - 本切片中的退款金额是**渠道售后登记口径的已退款申请金额快照**；若 OFBiz 实际退款/清算金额与申请金额不同，留待后续 OFBiz 退款回写与 AP 对账切片处理。
 - 佣金直接汇总 `order_store_split.commission_amount`；当前 M3-A 写入值为 `0.00`，本切片不实现佣金费率配置。
 - 只汇总与结算单币种一致的拆单和退款记录；币种不一致进入阻塞项，不做汇率换算。
@@ -69,7 +70,7 @@ M3-A 已实现“一个 Medusa 订单、一次支付、按店拆单、按店生�
 ```text
 gross_amount      = Σ split.gross_amount
 commission_amount = Σ split.commission_amount
-refund_amount     = Σ refunded after-sales requested_amount
+refund_amount     = Σ 原订单 created_at 落在本账期内的 refunded after-sales requested_amount
 payable_amount    = Σ split.payable_amount - commission_amount - refund_amount
 ```
 
@@ -167,7 +168,7 @@ draft --confirm--> confirmed
 ### AC-M3S1-3：退款口径可追溯
 
 - **Type**: `rule`
-- 仅 `status=refunded`、同店铺、同币种的售后记录计入 `refund_amount`；非 refunded、其他店铺、其他币种记录不参与金额汇总，并在快照中可解释。证据：Jest 夹具和快照 JSON。
+- 仅 `status=refunded`、同店铺、同币种且原订单 `created_at` 属于本半开账期的售后记录计入 `refund_amount`；非 refunded、其他店铺、其他币种、缺订单账期或属于其他账期的记录不参与金额汇总，并在快照中可解释；同一退款不会在相邻账期重复扣减。证据：Jest 跨期夹具和快照 JSON。
 
 ### AC-M3S1-4：同步门禁与排除清单
 
@@ -177,7 +178,7 @@ draft --confirm--> confirmed
 ### AC-M3S1-5：幂等生成与草稿重算
 
 - **Type**: `rule`
-- 同一键首次生成返回 `created/reused=false`，重复生成返回同一 ID 且 `reused=true`；草稿 `regenerate=true` 后 ID 不变、`version` 递增、快照更新；已确认单调重算返回 `40904` 且原快照不变。证据：Jest/冒烟和数据库只读查询。
+- 同一键首次生成返回 `created/reused=false`，重复生成返回同一 ID 且 `reused=true`；草稿 `regenerate=true` 通过 `id + version + status=draft` 条件更新，成功后 ID 不变、`version` 递增、快照更新；并发重算/确认交错导致条件更新影响行数不为 1 时返回 `40904`；已确认单调重算返回 `40904` 且原快照不变。证据：Jest/冒烟、代码审查和数据库只读查询。
 
 ### AC-M3S1-6：确认状态机、乐观锁与期间重叠
 

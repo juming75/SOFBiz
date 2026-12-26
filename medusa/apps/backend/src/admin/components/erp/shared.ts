@@ -186,6 +186,146 @@ export interface ListResponse<T> {
   count: number
 }
 
+export interface SettlementIssue {
+  reason_code: string
+  severity: "blocking" | "excluded" | "warning" | string
+  message: string
+  source_type: "order_store_split" | "after_sales_case" | "settlement" | string
+  source_id: string
+  order_id?: string
+  store_code?: string
+  currency_code?: string
+  amount_minor?: string
+  details?: Record<string, unknown> | null
+}
+
+export interface IncludedSettlementSplit {
+  split_id: string
+  split_key: string
+  order_id: string
+  order_display_id: string | null
+  store_code: string
+  currency_code: string
+  order_created_at: string
+  gross_minor: string
+  commission_minor: string
+  payable_minor: string
+  gross_amount: string
+  commission_amount: string
+  payable_amount: string
+  channel_order_id: string | null
+  ofbiz_order_id: string | null
+}
+
+export interface IncludedSettlementRefund {
+  after_sales_id: string
+  order_id: string | null
+  order_created_at?: string | null
+  store_code: string
+  currency_code: string
+  status: "refunded" | string
+  requested_minor: string
+  requested_amount: string
+}
+
+export interface SettlementTotals {
+  currency_code: string
+  gross_minor: string
+  commission_minor: string
+  refund_minor: string
+  payable_minor: string
+  gross_amount: string
+  commission_amount: string
+  refund_amount: string
+  payable_amount: string
+}
+
+export interface SettlementSnapshot {
+  schema_version: "m3-s1-v1" | string
+  statement_key: string
+  store_code: string
+  store_name: string
+  currency_code: string
+  period_start: string
+  period_end: string
+  period_boundary?: "[period_start, period_end)" | string
+  period_date_field?: "order.created_at" | string
+  source_split_ids: string[]
+  source_refund_ids: string[]
+  included_splits: IncludedSettlementSplit[]
+  included_refunds: IncludedSettlementRefund[]
+  excluded: SettlementIssue[]
+  blocking_issues: SettlementIssue[]
+  warnings: SettlementIssue[]
+  counts: {
+    included_split_count: number
+    included_order_count: number
+    included_refund_count: number
+    excluded_count: number
+    blocking_issue_count: number
+    warning_count: number
+  }
+  totals: SettlementTotals
+}
+
+export interface SettlementStatement {
+  id: string
+  statement_key: string
+  store_code: string
+  period_start: string
+  period_end: string
+  currency_code: string
+  status: "draft" | "confirmed" | string
+  source_split_ids?: string[] | null
+  line_count?: number | null
+  order_count?: number | null
+  version: number
+  snapshot?: SettlementSnapshot | null
+  created_by?: string | null
+  confirmed_by?: string | null
+  confirmed_at?: string | null
+  metadata?: Record<string, unknown> | null
+  gross_amount?: string | number | null
+  commission_amount?: string | number | null
+  refund_amount?: string | number | null
+  payable_amount?: string | number | null
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+export interface SettlementListResponse {
+  items: SettlementStatement[]
+  count: number
+  limit?: number
+  offset?: number
+}
+
+export interface SettlementGenerateResult {
+  statement: SettlementStatement
+  created?: boolean
+  reused?: boolean
+  regenerated?: boolean
+}
+
+export interface SettlementConfirmResult {
+  statement: SettlementStatement
+  confirmed?: boolean
+  reused?: boolean
+}
+
+export const SETTLEMENT_STATUS_LABEL: Record<string, string> = {
+  draft: "草稿",
+  confirmed: "已确认",
+}
+
+export const SETTLEMENT_STORE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "default", label: "CarpAI 渠道默认店（CNY）" },
+  { value: "carton", label: "纸箱包装店（CNY）" },
+  { value: "cable", label: "工业线缆店（CNY）" },
+  { value: "sensor", label: "传感器店（CNY）" },
+  { value: "steel", label: "钢材供应链店（CNY）" },
+]
+
 export const ORDER_SYNC_STATUS_LABEL: Record<string, string> = {
   pending: "待同步",
   synced: "已同步",

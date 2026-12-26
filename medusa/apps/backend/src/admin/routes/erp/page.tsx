@@ -4,14 +4,16 @@ import { CloudArrowUp } from "@medusajs/icons"
 import { Container, Heading, Text } from "@medusajs/ui"
 import OrderSyncSection from "../../components/erp/order-sync-section"
 import AfterSalesSection from "../../components/erp/after-sales-section"
+import SettlementSection from "../../components/erp/settlement-section"
 import ReconciliationSection from "../../components/erp/reconciliation-section"
 import AuditSection from "../../components/erp/audit-section"
 
-type ErpTab = "orders" | "after-sales" | "reconciliation" | "audit"
+type ErpTab = "orders" | "after-sales" | "settlements" | "reconciliation" | "audit"
 
 const TABS: Array<{ key: ErpTab; label: string }> = [
   { key: "orders", label: "订单同步" },
   { key: "after-sales", label: "售后同步" },
+  { key: "settlements", label: "周期结算" },
   { key: "reconciliation", label: "对账报告" },
   { key: "audit", label: "操作审计" },
 ]
@@ -50,6 +52,7 @@ const ErpConsolePage = () => {
 
         {activeTab === "orders" && <OrderSyncSection />}
         {activeTab === "after-sales" && <AfterSalesSection />}
+        {activeTab === "settlements" && <SettlementSection />}
         {activeTab === "reconciliation" && <ReconciliationSection />}
         {activeTab === "audit" && <AuditSection />}
       </Container>

@@ -1,0 +1,115 @@
+name: Platform M3 Settlement Smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "contracts/errors/error-codes.md"
+      - "contracts/mappings/core-objects.md"
+      - "medusa/apps/backend/src/lib/store-settlement.ts"
+      - "medusa/apps/backend/src/lib/store-settlements.ts"
+      - "medusa/apps/backend/src/lib/__tests__/store-settlement.unit.spec.ts"
+      - "medusa/apps/backend/src/lib/order-store-splits.ts"
+      - "medusa/apps/backend/src/modules/settlement/**"
+      - "medusa/apps/backend/src/api/admin/erp/settlements/**"
+      - "medusa/apps/backend/src/admin/components/erp/settlement-section.tsx"
+      - "medusa/apps/backend/src/admin/components/erp/shared.ts"
+      - "medusa/apps/backend/src/admin/routes/erp/page.tsx"
+      - "plugins/carpai-erp-bridge/smoke/platform-m3-settlement-smoke.cjs"
+      - ".github/workflows/platform-m3-settlement-smoke.yml"
+  pull_request:
+    paths:
+      - "contracts/errors/error-codes.md"
+      - "contracts/mappings/core-objects.md"
+      - "medusa/apps/backend/src/lib/store-settlement.ts"
+      - "medusa/apps/backend/src/lib/store-settlements.ts"
+      - "medusa/apps/backend/src/lib/__tests__/store-settlement.unit.spec.ts"
+      - "medusa/apps/backend/src/lib/order-store-splits.ts"
+      - "medusa/apps/backend/src/modules/settlement/**"
+      - "medusa/apps/backend/src/api/admin/erp/settlements/**"
+      - "medusa/apps/backend/src/admin/components/erp/settlement-section.tsx"
+      - "medusa/apps/backend/src/admin/components/erp/shared.ts"
+      - "medusa/apps/backend/src/admin/routes/erp/page.tsx"
+      - "plugins/carpai-erp-bridge/smoke/platform-m3-settlement-smoke.cjs"
+      - ".github/workflows/platform-m3-settlement-smoke.yml"
+  workflow_dispatch:
+    inputs:
+      run_write_smoke:
+        description: "Run write-enabled M3-S1 settlement smoke against configured environment"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  static-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+      - name: Install Medusa dependencies
+        working-directory: medusa
+        run: npm ci
+      - name: Settlement domain unit tests
+        working-directory: medusa/apps/backend
+        env:
+          TEST_TYPE: unit
+          NODE_OPTIONS: --experimental-vm-modules
+        run: node ../../node_modules/jest/bin/jest.js --config jest.config.js --runInBand --forceExit src/lib/__tests__/store-settlement.unit.spec.ts
+      - name: M3 multi-store regression tests
+        working-directory: medusa/apps/backend
+        env:
+          TEST_TYPE: unit
+          NODE_OPTIONS: --experimental-vm-modules
+        run: node ../../node_modules/jest/bin/jest.js --config jest.config.js --runInBand --forceExit src/lib/__tests__/m3-multi-store.unit.spec.ts
+      - name: Backend typecheck
+        working-directory: medusa/apps/backend
+        run: node ../../node_modules/typescript/bin/tsc --noEmit --pretty false
+      - name: Backend production build
+        working-directory: medusa/apps/backend
+        run: npm run build
+      - name: Storefront typecheck
+        working-directory: medusa/apps/storefront
+        run: npm run typecheck
+      - name: Storefront production build
+        working-directory: medusa/apps/storefront
+        run: npm run build
+      - name: Settlement smoke syntax and dry run
+        run: |
+          node --check plugins/carpai-erp-bridge/smoke/platform-m3-settlement-smoke.cjs
+          node plugins/carpai-erp-bridge/smoke/platform-m3-settlement-smoke.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: OFBiz contract consistency
+        run: python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py
+
+  write-smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_write_smoke }}
+    runs-on: ubuntu-latest
+    needs: static-contract
+    env:
+      SMOKE_ALLOW_WRITES: "1"
+      MEDUSA_BASE_URL: ${{ vars.M3_SETTLEMENT_MEDUSA_BASE_URL || vars.M3_MEDUSA_BASE_URL || 'http://127.0.0.1:9001' }}
+      MEDUSA_ADMIN_EMAIL: ${{ secrets.MEDUSA_ADMIN_EMAIL }}
+      MEDUSA_ADMIN_PASSWORD: ${{ secrets.MEDUSA_ADMIN_PASSWORD }}
+      MEDUSA_DATABASE_URL: ${{ secrets.MEDUSA_DATABASE_URL }}
+      SMOKE_CLEANUP: ${{ vars.M3_SETTLEMENT_SMOKE_CLEANUP || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: medusa/package-lock.json
+      - name: Install Medusa dependencies for optional pg driver
+        working-directory: medusa
+        run: npm ci
+      - name: Run M3-S1 settlement smoke
+        run: node plugins/carpai-erp-bridge/smoke/platform-m3-settlement-smoke.cjs

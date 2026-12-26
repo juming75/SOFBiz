@@ -22,6 +22,8 @@ const ACTION_OPTIONS = [
   { value: "order_sync.retry", label: "订单重试" },
   { value: "after_sale.retry", label: "售后重试" },
   { value: "reconciliation.run", label: "触发对账" },
+  { value: "settlement.generate", label: "生成/重算结算单" },
+  { value: "settlement.confirm", label: "确认结算单" },
 ]
 
 export default function AuditSection() {

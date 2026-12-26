@@ -21,6 +21,7 @@ export interface OrderStoreSplitRecord {
   shipping_amount?: unknown
   tax_amount?: unknown
   discount_amount?: unknown
+  commission_amount?: unknown
   payable_amount?: unknown
   status: string
   sync_status: string
