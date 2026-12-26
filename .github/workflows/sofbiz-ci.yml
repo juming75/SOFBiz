@@ -93,4 +93,4 @@ jobs:
           chmod +x gradlew gradle/init-gradle-wrapper.sh
           ./gradle/init-gradle-wrapper.sh
           ./gradlew --no-daemon compileJava compileGroovy compileTestGroovy \
-            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+            -x npmInstall -x nodeSetup -x prepareDocAssets

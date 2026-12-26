@@ -77,7 +77,6 @@ jobs:
       MEDUSA_DATABASE_URL: postgres://ofbiz:ofbiz@127.0.0.1:5432/medusa_cn
       # 冒烟脚本会写入测试数据：CI 环境为一次性容器，显式允许
       SMOKE_ALLOW_WRITES: '1'
-      SMOKE_ALLOW_WRITES: '1'
 
     steps:
       - name: Check out repository
@@ -105,15 +104,16 @@ jobs:
 
       - name: Load OFBiz seed + live demo data and admin user
         run: |
-          chmod +x gradlew
+          chmod +x gradlew gradle/init-gradle-wrapper.sh
+          ./gradle/init-gradle-wrapper.sh
           ./gradlew --no-daemon "ofbiz --load-data readers=seed,seed-initial,ext" \
-            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
+            -x npmInstall -x nodeSetup -x prepareDocAssets
           ./gradlew --no-daemon loadAdminUserLogin -PuserLoginId=admin
 
       - name: Start OFBiz
         run: |
           nohup ./gradlew --no-daemon ofbiz \
-            -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp > "$RUNNER_TEMP/ofbiz-run.log" 2>&1 &
+            -x npmInstall -x nodeSetup -x prepareDocAssets > "$RUNNER_TEMP/ofbiz-run.log" 2>&1 &
           for i in $(seq 1 90); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8089/accounting || true)
             if [ "$code" = "302" ] || [ "$code" = "200" ]; then
