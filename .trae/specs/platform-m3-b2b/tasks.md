@@ -159,7 +159,7 @@
 
 - **Status**: `in_progress`
 - **Priority**: `high`
-- **Completion Evidence**: 已完成最终 Jest 18/18、后端 `tsc --noEmit` 退出码 0、后端 `medusa build` 成功（仅 15 个既有/新增 warning，0 error）、Storefront 本地 TypeScript 5.9.3 `tsc --noEmit` 与 `next build` 成功、M3/M4 smoke 语法检查、OFBiz 契约 `CONSISTENCY OK`、M3 18/18 与 M4 33 PASS/1 BLOCKED 回归。独立 Review 与遗留项见 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/review.md)。仍保持 `in_progress` 的原因：TR-6.3 的 `/app/erp` 人工浏览器视觉走查、GitHub Actions 首跑和最终精确提交/推送尚未完成；按用户原始提交要求，提交前还需重新核查 Git 状态并精确暂存 M3-A 文件，避免混入并发直播/SSE、审计 Skill、根目录日志和密钥/环境文件。
+- **Completion Evidence**: 已完成最终 Jest 18/18、后端 `tsc --noEmit` 退出码 0、后端 `medusa build` 成功（仅 15 个既有/新增 warning，0 error）、Storefront 本地 TypeScript 5.9.3 `tsc --noEmit` 与 `next build` 成功、M3/M4 smoke 语法检查、OFBiz 契约 `CONSISTENCY OK`、M3 18/18 与 M4 33 PASS/1 BLOCKED 回归。独立 Review 与遗留项见 [review.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/platform-m3-b2b/review.md)。提交与推送已完成：用户确认采用“排除根日志后全量提交”范围，提交 `4b6ccd23250ce70cc7e3446ff2ca06396e0e09af` 已推送 `origin/main`；pre-push 钩子 `checkstyleMain/checkstyleTest/codenarcMain/codenarcTest` BUILD SUCCESSFUL。仍保持 `in_progress` 的原因：TR-6.3 的 `/app/erp` 人工浏览器视觉走查和 GitHub Actions 首跑尚未闭环；15 个根目录本机运行日志按用户选择保留未跟踪，未提交密钥/环境文件。
 - **Depends On**: Task 7
 - **Description**:
   - 运行并记录：M3/Jest 单元测试、后端 `tsc --noEmit`、Storefront typecheck/build、`node --check`、OFBiz 契约检查、M3 冒烟、M4 关键回归和可用的直播/安全冒烟子集。
