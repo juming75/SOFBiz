@@ -68,7 +68,7 @@ GRANT SELECT ON analytics.v_party_contact_masked TO carpai_ro;
 约束：
 
 - 视图不暴露 `contact_number`、`info_string`、`address1/2` 原值（本仓 OFBiz 邮箱在 `contact_mech.info_string`，按 `party_id` 聚合输出掩码值）；
-- 在 `gateway.REGISTRY` 注册该关系（`domain=sales`，`sensitive=∅`，因为已脱敏）；
+- 在 `gateway.REGISTRY` 注册该关系（`domain=sales`，`sensitive=∅`，因为已脱敏）；登记补丁与验收说明见 `docs/security/s3-gateway-registry-patch.md`；
 - 同一视图同时受 T7 的 `carpai.facilities` / `carpai.stores` GUC 约束时，需按订单/门店关联补过滤条件。
 
 ## 4. 审计汇聚与告警
@@ -119,7 +119,9 @@ SELECT filter_hash, count(*) FROM audit.ofbiz_query_log
 - [x] 本机 `ofbiz.env` 注入 `OFBIZ_SCOPE_SECRET`、`OFBIZ_MASK_SALT`、审计目录与只读 DSN；
 - [x] 令牌签发/校验、作用域求交、GUC 过滤实测通过（T7 验收记录）；
 - [x] `v_party_contact_masked` SQL 落库（`plugins/carpai-erp/sql/analytics/47-masked-views.sql`）；
-- [ ] `v_party_contact_masked` 部署上线并登记到网关；
+- [x] 本机 `ofbiz` 库部署验证（2026-12-26：`analytics` schema + `carpai_ro` + 视图；29 行 / 11 手机 / 24 邮箱 / 0 原值泄漏；`carpai_ro` 直读 `public.telecom_number` 返回 `permission denied`）；
+- [ ] 生产/共享环境部署上线（由运维执行并留档；`carpai_ro` 口令不得沿用本地默认值）；
+- [ ] 安全网关 `REGISTRY` 登记（登记补丁与验收说明：`docs/security/s3-gateway-registry-patch.md`，待 `mcp-servers/ofbiz` 维护方合入）；
 - [ ] 审计数据库通道开启并接入 3 条告警；
 - [ ] 双密钥轮换演练（含过期令牌拒绝）；
 - [ ] 90 天热保留 + 归档脚本与锚点校验。
