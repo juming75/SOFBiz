@@ -55,11 +55,11 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
     @Test
     void addProductIsIdempotentUpsert() {
         GenericValue userLogin = getUserLogin('admin')
+        // 不传 livePrice：STL-001 产品价 4.2 即当前进货价基线，任意改价都会触发价格守卫（<=进货价 42236 或 >原价 40002）
         Map result = getDispatcher().runSync('carpaiLiveAddProduct', [
                 userLogin: userLogin,
                 liveSessionId: 'LIVE-SES-9001',
                 productId: 'STL-001',
-                livePrice: 3.50G,
                 stockQuota: 10L])
         assert result.code == 0: ServiceUtil.getErrorMessage(result)
         assert result.data.liveProductId == 'LIVE-LP-9002': "已存在商品应更新原行，实际 ${result.data}"
