@@ -112,6 +112,14 @@ class CarpaiLiveServicesTests implements JupiterTestHelper {
         GenericValue orderHeader = from('OrderHeader').where([orderId: orderId]).queryOne()
         orderHeader.set('externalId', externalId)
         orderHeader.store()
+        // reconcile 口径按归因订单的实际 OrderItem 重算，测试订单需带商品行（干净库下不能依赖历史冒烟订单）
+        getDelegator().create('OrderItem', [
+                orderId: orderId,
+                orderItemSeqId: '00001',
+                productId: 'CTN-001',
+                itemDescription: '直播归因回归商品行',
+                quantity: 2.0G,
+                unitPrice: 3.50G])
 
         GenericValue before = from('CarpaiLiveProduct')
                 .where('liveSessionId', 'LIVE-SES-9001', 'productId', 'CTN-001').queryOne()

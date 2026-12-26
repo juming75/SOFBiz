@@ -77,7 +77,7 @@
 
 1. **OFBiz ext 种子空库外键失败**：`CarpaiErpSeedData.xml` 在 admin 用户创建前插入 `UserLoginSecurityGroup`，`--load-data readers=seed,seed-initial,ext` 报 `user_secgrp_user` 外键错误。已移除种子中两行，改为 `live-api-smoke.yml` 的 grant 步骤与 runbook 显式授予 `REST-API`/`CARPAI_FACTORY`/`CARPAI_PRC_APPROVER`。
 2. **Medusa 履约种子不完整**：`seed-fulfillment.ts` 创建的中国/国际运费选项缺少 `enabled_in_store=true`、`is_return=false` 规则（Store API 不返回无规则选项）；同时 `seed-regions-cny.ts` 将 Europe 区域国家更新为欧元区 6 国，但 Europe 服务区 geo zone 仍为旧 7 国，导致 `country=at` 购物车 `/store/shipping-options` 为空。已补齐默认规则、增加 Europe 计划并幂等同步服务区国家，重复执行输出「已存在，跳过」。
-3. **Groovy 直播测试与价格守卫基线冲突**：干净库下 `CarpaiLiveServicesTests.addProductIsIdempotentUpsert` 传入 `livePrice=3.50`，而 STL-001 产品价（4.2）同时是进货价基线与原价，触发价格守卫 42236。测试改为不传 `livePrice` 仅验证小黄车幂等 upsert（`stockQuota` 更新且行数不变），不削弱价格守卫；`carpailivesvc` 8/8 PASS。
+3. **Groovy 直播测试在干净库下依赖历史数据**：① `addProductIsIdempotentUpsert` 传入 `livePrice=3.50`，而 STL-001 产品价（4.2）同时是进货价基线与原价，触发价格守卫 42236，改为不传 `livePrice` 仅验证小黄车幂等 upsert（`stockQuota` 更新且行数不变）；② `attributionIsIdempotentConflictsAcrossSessionsAndReconciles` 只建 `OrderHeader` 未建 `OrderItem`，本地旧库因历史冒烟订单带商品行而“假通过”，干净库 reconcile 重算全为 0，改为在测试订单内创建 `CTN-001` 商品行（quantity=2、unitPrice=3.50，BigDecimal）。修复后空库 `carpailivesvc` 8/8 PASS，不削弱价格守卫与对账口径。
 
 ## 三、复现命令
 
