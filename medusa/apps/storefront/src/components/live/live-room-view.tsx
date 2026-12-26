@@ -15,7 +15,7 @@ import { rememberLiveAttribution } from "@/lib/live/attribution"
 import { buildLiveShareUrl, readInviteSource, trackLiveEvent } from "@/lib/live/track"
 import { formatPrice } from "@/lib/live/labels"
 import { AiBadge, LiveStatusPill } from "./live-badges"
-import { LiveAvatarStage } from "./live-avatar-stage"
+import { LiveRtcStage } from "./live-rtc-stage"
 import { LiveChat } from "./live-chat"
 import { LiveBagDrawer } from "./live-bag-drawer"
 import { useLiveSpeech } from "./use-live-speech"
@@ -477,7 +477,8 @@ export function LiveRoomView({
               }}
             />
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 pb-14 pt-6">
-              <LiveAvatarStage
+              <LiveRtcStage
+                sessionId={initialState.session.liveSessionId}
                 speaking={Boolean(speech.speakingKey)}
                 live={live}
                 avatarUrl={state.robotConfig?.avatarUrl}

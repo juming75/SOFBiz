@@ -11,12 +11,14 @@
 import Redis from "ioredis"
 import { getLiveSessionState } from "./client"
 import { toPublicLiveState } from "./public-state"
+import type { LiveRtcSignal } from "./rtc-signal"
 import type { LiveMessage, LiveSessionState } from "./types"
 
 export type LiveRealtimeEvent =
   | { type: "message"; sessionId: string; message: LiveMessage; catchUp?: boolean }
   | { type: "state"; sessionId: string; state: LiveSessionState; fingerprint: string }
   | { type: "online"; sessionId: string; onlineCount: number }
+  | { type: "rtc"; sessionId: string; signal: LiveRtcSignal }
 
 type Listener = (event: LiveRealtimeEvent) => void
 
