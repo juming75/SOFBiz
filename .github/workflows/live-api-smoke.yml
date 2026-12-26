@@ -108,7 +108,7 @@ jobs:
           ./gradle/init-gradle-wrapper.sh
           ./gradlew --no-daemon "ofbiz --load-data readers=seed,seed-initial,ext" \
             -x npmInstall -x nodeSetup -x prepareDocAssets
-          ./gradlew --no-daemon loadAdminUserLogin -PuserLoginId=admin
+          ./gradlew --no-daemon loadAdminUserLogin -PuserLoginId=admin -x npmInstall -x nodeSetup -x prepareDocAssets
 
       - name: Start OFBiz
         run: |
