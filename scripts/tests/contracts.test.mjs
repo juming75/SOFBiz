@@ -99,3 +99,24 @@ test("冒烟脚本无内置凭据且要求显式写入确认", () => {
   assert.ok(!/ofbiz:ofbiz|postgres:\/\/postgres@/.test(smoke), "冒烟脚本不得内置带口令的数据库连接串默认值")
   assert.ok(!/sofbiz-dev-123|admin@sofbiz\.local/.test(smoke), "冒烟脚本不得内置本地管理员口令")
 })
+
+test("TR-8.2 故障注入可重放脚本要求显式停/启服命令并已接入 CI", () => {
+  const tr82 = read("plugins/carpai-erp-bridge/smoke/live-tr82-fault-injection.cjs")
+  assert.ok(tr82.includes("SMOKE_ALLOW_WRITES"), "缺少 SMOKE_ALLOW_WRITES 写入确认")
+  assert.ok(tr82.includes("TR82_OFBIZ_STOP_CMD") && tr82.includes("TR82_OFBIZ_START_CMD"), "必须显式提供停服/启服命令")
+  assert.ok(tr82.includes("live_order_attribution") && tr82.includes('status === "failed"'), "应断言失败归因待补偿记录")
+  assert.ok(!/ofbiz:ofbiz|postgres:\/\/postgres@|sofbiz-dev-123|admin@sofbiz\.local/.test(tr82), "故障注入脚本不得内置凭据")
+  const workflow = read(".github/workflows/live-api-smoke.yml")
+  assert.ok(workflow.includes("live-tr82-fault-injection.cjs"), "live smoke 工作流未接入 TR-8.2 故障注入步骤")
+})
+
+test("等保 S3 masked 视图仅输出脱敏字段并仅授权 carpai_ro", () => {
+  const sql = read("plugins/carpai-erp/sql/analytics/47-masked-views.sql")
+  assert.ok(sql.includes("CREATE OR REPLACE VIEW analytics.v_party_contact_masked"), "缺少 masked 视图定义")
+  assert.ok(sql.includes("phone_masked") && sql.includes("email_masked"), "缺少手机号/邮箱掩码列")
+  assert.ok(sql.includes("regexp_replace"), "掩码必须由视图内 regexp_replace 完成")
+  assert.ok(/GRANT SELECT ON analytics\.v_party_contact_masked TO carpai_ro;/.test(sql), "必须仅向 carpai_ro 授权 masked 视图")
+  assert.ok(!/GRANT\s+[^;]*(PUBLIC|ofbiz|ofbizolap)/i.test(sql), "不得向 PUBLIC 或业务账号授权")
+  assert.ok(!/\btn\.contact_number\s+AS\b/i.test(sql), "视图不得直接输出原始 contact_number 列")
+  assert.ok(!/\bcm\.info_string\s+AS\b/i.test(sql), "视图不得直接输出原始邮箱 info_string 列")
+})
