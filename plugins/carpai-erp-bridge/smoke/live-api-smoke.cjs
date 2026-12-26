@@ -394,7 +394,8 @@ async function main() {
     check("POST /store/live/cart/lines 无效购物车返回 404", neg.status === 404 && neg.body?.code === "CART_NOT_FOUND", `HTTP ${neg.status} body=${JSON.stringify(neg.body).slice(0, 200)}`)
 
     const regionRes = await jfetch(`${MEDUSA}/store/regions`, { headers: storeHeaders })
-    const regionId = regionRes.body?.regions?.[0]?.id
+    const liveRegions = regionRes.body?.regions ?? []
+    const regionId = (liveRegions.find((r) => r.currency_code === "cny") ?? liveRegions[0])?.id
     if (!regionId) throw new Error(`未找到 region: HTTP ${regionRes.status} ${JSON.stringify(regionRes.body).slice(0, 200)}`)
     const cartRes = await jfetch(`${MEDUSA}/store/carts`, { method: "POST", headers: storeHeaders, body: JSON.stringify({ region_id: regionId }) })
     const cartId = cartRes.body?.cart?.id
@@ -428,8 +429,9 @@ async function main() {
     try {
       const storeHeaders = { "x-publishable-api-key": pk, "Content-Type": "application/json" }
       const regionRes = await jfetch(`${MEDUSA}/store/regions`, { headers: storeHeaders })
-      const region = regionRes.body?.regions?.[0]
-      const country = region?.countries?.[0]?.iso_2
+      const regions = regionRes.body?.regions ?? []
+      const region = regions.find((r) => r.currency_code === "cny") ?? regions[0]
+      const country = region?.countries?.find((c) => c.iso_2 === "cn")?.iso_2 ?? region?.countries?.[0]?.iso_2
       if (!region?.id || !country) throw new Error("未找到可用 region/country")
 
       const cartRes = await jfetch(`${MEDUSA}/store/carts`, { method: "POST", headers: storeHeaders, body: JSON.stringify({ region_id: region.id }) })
