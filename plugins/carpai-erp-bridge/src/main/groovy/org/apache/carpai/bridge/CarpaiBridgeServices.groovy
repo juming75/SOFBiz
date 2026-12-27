@@ -534,12 +534,16 @@ Map carpaiCreateOrder() {
             if (existingHash == null || requestHash != existingHash.getString('attrValue')) {
                 return fail(409, 40901, '幂等键冲突：相同 channelOrderId 的请求内容不一致')
             }
+            GenericValue existingDeduction = EntityQuery.use(delegator).from('CarpaiSalesDeduction')
+                    .where('orderId', existingOrder.getString('orderId')).queryOne()
             return ok([
-                    ofbizOrderId  : existingOrder.getString('orderId'),
-                    channelOrderId: channelOrderId,
-                    status        : existingOrder.getString('statusId') ?: 'ORDER_CREATED',
-                    acceptedAt    : rfc3339(existingOrder.getTimestamp('orderDate')),
-                    warnings      : []
+                    ofbizOrderId      : existingOrder.getString('orderId'),
+                    channelOrderId    : channelOrderId,
+                    status            : existingOrder.getString('statusId') ?: 'ORDER_CREATED',
+                    acceptedAt        : rfc3339(existingOrder.getTimestamp('orderDate')),
+                    warnings          : [],
+                    inventoryDeduction: existingDeduction == null ? null
+                            : buildSalesDeductionDocument(existingDeduction, true)
             ], 200)
         }
 
@@ -661,6 +665,16 @@ Map carpaiCreateOrder() {
 
         List<String> warnings = []
         persistShippingAddress(orderId, partyId, (Map) parameters.shippingAddress, placedAt)
+
+        // R3 销售出库硬扣减：订单成立时在同一事务内扣减商品仓镜像仓库存（唯一硬扣减点）。
+        // 可用量不足时按可用量扣减并把短缺量登记到 CarpaiSalesDeductionItem，不产生负库存。
+        Map deductionOutcome = deductSalesInventoryForOrder(orderId, userLoginId)
+        Map deductionDoc = (Map) deductionOutcome.doc
+        BigDecimal totalShortage = (BigDecimal) (deductionDoc.get('totalShortage') ?: BigDecimal.ZERO)
+        if (totalShortage.signum() > 0) {
+            warnings.add(("商品仓可用库存不足，短缺 ${totalShortage.stripTrailingZeros().toPlainString()} 已登记到销售出库扣减单").toString())
+        }
+
         // 渠道订单已受理：入队 ORDER_CREATED 推送，后续状态由 changeOrderStatus ECA 驱动。
         Map enqueueResult = dispatcher.runSync('carpaiEnqueueOrderStatusPush', [
                 orderId       : orderId,
@@ -671,11 +685,12 @@ Map carpaiCreateOrder() {
             warnings.add('状态推送入队失败: ' + ServiceUtil.getErrorMessage(enqueueResult))
         }
         return ok([
-                ofbizOrderId  : orderId,
-                channelOrderId: channelOrderId,
-                status        : 'ORDER_CREATED',
-                acceptedAt    : rfc3339(placedAt),
-                warnings      : warnings
+                ofbizOrderId      : orderId,
+                channelOrderId    : channelOrderId,
+                status            : 'ORDER_CREATED',
+                acceptedAt        : rfc3339(placedAt),
+                warnings          : warnings,
+                inventoryDeduction: deductionDoc
         ], 201)
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiBridgeServices')
@@ -689,6 +704,302 @@ Map carpaiCreateOrder() {
         }
         return fail(500, 50001, e.getMessage())
     }
+}
+
+/**
+ * R3 销售出库硬扣减（对已存在订单的幂等补偿/重放入口）。
+ * 订单创建时已在同一事务内自动扣减；本服务用于历史订单补扣或排障重放，
+ * 同一 orderId 只扣减一次（CarpaiSalesDeduction 唯一锚点）。
+ */
+Map carpaiDeductOrderInventory() {
+    try {
+        String orderId = parameters.orderId?.toString()?.trim()
+        if (!orderId) {
+            return fail(422, 42201, 'orderId 不能为空')
+        }
+        GenericValue order = EntityQuery.use(delegator).from('OrderHeader')
+                .where('orderId', orderId).queryOne()
+        if (order == null) {
+            return fail(404, 40401, "订单不存在: ${orderId}")
+        }
+        acquireAdvisoryLock('carpai-deduct-order:' + orderId)
+        String userLoginId = parameters.userLogin?.getString('userLoginId') ?: 'system'
+        Map outcome = deductSalesInventoryForOrder(orderId, userLoginId)
+        Map doc = (Map) outcome.doc
+        return ok(doc, outcome.replay ? 200 : 201)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        try {
+            org.apache.ofbiz.entity.transaction.TransactionUtil.rollback()
+        } catch (Exception ignored) {
+            Debug.logWarning(ignored, 'CarpaiBridgeServices')
+        }
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/** 查询订单销售出库扣减单；订单存在但尚未扣减时返回 DEDUCTION_PENDING 空明细。 */
+Map carpaiGetOrderInventoryDeduction() {
+    try {
+        String orderId = parameters.orderId?.toString()?.trim()
+        if (!orderId) {
+            return fail(422, 42201, 'orderId 不能为空')
+        }
+        GenericValue order = EntityQuery.use(delegator).from('OrderHeader')
+                .where('orderId', orderId).queryOne()
+        if (order == null) {
+            return fail(404, 40401, "订单不存在: ${orderId}")
+        }
+        GenericValue deduction = EntityQuery.use(delegator).from('CarpaiSalesDeduction')
+                .where('orderId', orderId).queryOne()
+        if (deduction == null) {
+            return ok([
+                    orderId       : orderId,
+                    channelOrderId: order.getString('externalId'),
+                    storeId       : order.getString('productStoreId'),
+                    statusId      : 'DEDUCTION_PENDING',
+                    totalRequested: BigDecimal.ZERO,
+                    totalDeducted : BigDecimal.ZERO,
+                    totalShortage : BigDecimal.ZERO,
+                    idempotentReplay: false,
+                    items         : []
+            ], 200)
+        }
+        return ok(buildSalesDeductionDocument(deduction, false), 200)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/**
+ * 订单商品行硬扣减商品仓库存（FEFO：按 datetimeReceived 升序批次扣减）。
+ * 幂等：已存在 CarpaiSalesDeduction(orderId) 时直接返回重放结果，不重复扣减。
+ * 不足策略：按可用 ATP 扣减，短缺量登记到 CarpaiSalesDeductionItem.shortQuantity，
+ * 并写 OrderAttribute CARPAI_INVENTORY_SHORTAGE=Y，不产生负库存。
+ * 调用方必须处于事务中（本方法不自行开事务，失败抛出由外层回滚）。
+ */
+Map deductSalesInventoryForOrder(String orderId, String userLoginId) {
+    GenericValue existing = EntityQuery.use(delegator).from('CarpaiSalesDeduction')
+            .where('orderId', orderId).queryOne()
+    if (existing != null) {
+        return [replay: true, doc: buildSalesDeductionDocument(existing, true)]
+    }
+    GenericValue order = EntityQuery.use(delegator).from('OrderHeader')
+            .where('orderId', orderId).queryOne()
+    if (order == null) {
+        throw new IllegalStateException("订单不存在: ${orderId}")
+    }
+    List<GenericValue> orderItems = EntityQuery.use(delegator).from('OrderItem')
+            .where('orderId', orderId, 'orderItemTypeId', 'PRODUCT_ORDER_ITEM')
+            .orderBy('orderItemSeqId').queryList()
+
+    // 先按 (商品, 商品仓) 排序去重后统一加事务级咨询锁，避免多订单并发扣减同一批次时超扣或死锁。
+    TreeSet<String> lockKeys = new TreeSet<String>()
+    for (GenericValue item : orderItems) {
+        String productId = item.getString('productId')
+        if (!productId) {
+            continue
+        }
+        lockKeys.add("carpai-deduct-stock:${productId}:${resolveSalesDeductionFacility(productId)}".toString())
+        String fallbackFacilityId = resolveFinishedGoodsFacility(productId)
+        if (fallbackFacilityId) {
+            lockKeys.add("carpai-deduct-stock:${productId}:${fallbackFacilityId}".toString())
+        }
+    }
+    for (String lockKey : lockKeys) {
+        acquireAdvisoryLock(lockKey)
+    }
+
+    String deductionId = delegator.getNextSeqId('CarpaiSalesDeduction')
+    Timestamp now = UtilDateTime.nowTimestamp()
+    List<Map> deductionItems = []
+    BigDecimal totalRequested = BigDecimal.ZERO
+    BigDecimal totalDeducted = BigDecimal.ZERO
+    BigDecimal totalShortage = BigDecimal.ZERO
+    for (GenericValue item : orderItems) {
+        String productId = item.getString('productId')
+        BigDecimal requested = item.getBigDecimal('quantity') ?: BigDecimal.ZERO
+        if (!productId || requested.signum() <= 0) {
+            continue
+        }
+        String itemSeqId = item.getString('orderItemSeqId')
+        String facilityId = resolveSalesDeductionFacility(productId)
+        String fallbackFacilityId = resolveFinishedGoodsFacility(productId)
+        BigDecimal remaining = requested
+        String firstItemId = null
+        // 主扣减仓：商品仓镜像仓（GW）
+        Map primaryOutcome = deductFacilityStock(productId, facilityId, remaining, orderId, itemSeqId, deductionId)
+        firstItemId = (String) primaryOutcome.firstInventoryItemId
+        remaining = (BigDecimal) primaryOutcome.remaining
+        // 商品仓可用不足时，从对应成品仓（FG）补扣（硬扣减仍由 OFBiz 唯一执行）
+        BigDecimal fallbackDeducted = BigDecimal.ZERO
+        if (remaining.signum() > 0 && fallbackFacilityId && fallbackFacilityId != facilityId) {
+            Map fallbackOutcome = deductFacilityStock(productId, fallbackFacilityId, remaining, orderId, itemSeqId, deductionId)
+            fallbackDeducted = remaining.subtract((BigDecimal) fallbackOutcome.remaining)
+            if (firstItemId == null) {
+                firstItemId = (String) fallbackOutcome.firstInventoryItemId
+            }
+            remaining = (BigDecimal) fallbackOutcome.remaining
+        }
+        BigDecimal deducted = requested.subtract(remaining)
+        BigDecimal shortQty = remaining
+        totalRequested = totalRequested.add(requested)
+        totalDeducted = totalDeducted.add(deducted)
+        totalShortage = totalShortage.add(shortQty)
+        deductionItems.add([
+                deductionItemId         : delegator.getNextSeqId('CarpaiSalesDeductionItem'),
+                deductionId             : deductionId,
+                orderId                 : orderId,
+                orderItemSeqId          : itemSeqId,
+                productId               : productId,
+                facilityId              : facilityId,
+                requestedQuantity       : requested,
+                deductedQuantity        : deducted,
+                shortQuantity           : shortQty,
+                fallbackFacilityId      : fallbackDeducted.signum() > 0 ? fallbackFacilityId : null,
+                fallbackDeductedQuantity: fallbackDeducted,
+                inventoryItemId         : firstItemId,
+                createdDate             : now
+        ])
+    }
+
+    String statusId = totalShortage.signum() > 0 ? 'DEDUCTION_SHORTAGE' : 'DEDUCTION_COMPLETED'
+    delegator.makeValue('CarpaiSalesDeduction', [
+            deductionId       : deductionId,
+            orderId           : orderId,
+            channelOrderId    : order.getString('externalId'),
+            storeId           : order.getString('productStoreId'),
+            totalRequested    : totalRequested,
+            totalDeducted     : totalDeducted,
+            totalShortage     : totalShortage,
+            statusId          : statusId,
+            createdByUserLogin: userLoginId,
+            createdDate       : now,
+            note              : totalShortage.signum() > 0 ? '部分扣减：商品仓可用库存不足，短缺量登记待补货/对账' : null
+    ]).create()
+    for (Map deductionItem : deductionItems) {
+        delegator.makeValue('CarpaiSalesDeductionItem', deductionItem).create()
+    }
+    if (totalShortage.signum() > 0) {
+        delegator.makeValue('OrderAttribute', [
+                orderId        : orderId,
+                attrName       : 'CARPAI_INVENTORY_SHORTAGE',
+                attrValue      : 'Y',
+                attrDescription: '商品仓可用库存不足，短缺量见 CarpaiSalesDeductionItem.shortQuantity'
+        ]).create()
+    }
+    GenericValue created = EntityQuery.use(delegator).from('CarpaiSalesDeduction')
+            .where('deductionId', deductionId).queryOne()
+    return [replay: false, doc: buildSalesDeductionDocument(created, false)]
+}
+
+/** 商品 -> 商品仓镜像仓映射：按 SKU 前缀分组，其余回落默认渠道商品仓（与退回收货/Medusa 映射同口径）。 */
+String resolveSalesDeductionFacility(String productId) {
+    if (productId && productId.contains('-')) {
+        String prefix = productId.substring(0, productId.indexOf('-')).toUpperCase(Locale.ROOT)
+        if (prefix in ['CTN', 'CBL', 'SEN', 'STL']) {
+            return "CARPAI_FAC_${prefix}_GW".toString()
+        }
+    }
+    return 'CARPAI_FAC_GOODS'
+}
+
+/** 商品 -> 对应成品仓（商品仓可用不足时的补扣来源）；非分组商品返回 null（无成品仓兜底）。 */
+String resolveFinishedGoodsFacility(String productId) {
+    if (productId && productId.contains('-')) {
+        String prefix = productId.substring(0, productId.indexOf('-')).toUpperCase(Locale.ROOT)
+        if (prefix in ['CTN', 'CBL', 'SEN', 'STL']) {
+            return "CARPAI_FAC_${prefix}_FG".toString()
+        }
+    }
+    return null
+}
+
+/**
+ * 从单一仓库按 FEFO（datetimeReceived 升序）扣减商品库存：返回 [firstInventoryItemId, remaining]。
+ * 仅扣减 ATP>0 的批次，不产生负库存；仓库不存在或可用不足时 remaining 保留未扣减量。
+ */
+Map deductFacilityStock(String productId, String facilityId, BigDecimal quantity, String orderId,
+                        String itemSeqId, String deductionId) {
+    BigDecimal remaining = quantity
+    String firstItemId = null
+    if (!facilityId || remaining.signum() <= 0) {
+        return [firstInventoryItemId: null, remaining: remaining]
+    }
+    boolean facilityExists = EntityQuery.use(delegator).from('Facility')
+            .where('facilityId', facilityId).queryOne() != null
+    if (!facilityExists) {
+        return [firstInventoryItemId: null, remaining: remaining]
+    }
+    List<GenericValue> sourceItems = EntityQuery.use(delegator).from('InventoryItem')
+            .where('productId', productId, 'facilityId', facilityId)
+            .orderBy('datetimeReceived')
+            .queryList()
+            .findAll { GenericValue invItem ->
+                (invItem.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO).signum() > 0
+            }
+    for (GenericValue invItem : sourceItems) {
+        if (remaining.signum() <= 0) {
+            break
+        }
+        BigDecimal itemAtp = invItem.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO
+        BigDecimal take = itemAtp.min(remaining)
+        if (take.signum() <= 0) {
+            continue
+        }
+        String inventoryItemId = invItem.getString('inventoryItemId')
+        Map detailResult = dispatcher.runSync('createInventoryItemDetail', [
+                inventoryItemId        : inventoryItemId,
+                quantityOnHandDiff     : take.negate(),
+                availableToPromiseDiff : take.negate(),
+                unitCost               : invItem.getBigDecimal('unitCost'),
+                comments               : "CARPAI_SALES_DEDUCT ${orderId} ${itemSeqId} ${facilityId} ${deductionId}".toString(),
+                userLogin              : parameters.userLogin
+        ])
+        if (ServiceUtil.isError(detailResult)) {
+            throw new IllegalStateException(ServiceUtil.getErrorMessage(detailResult))
+        }
+        if (firstItemId == null) {
+            firstItemId = inventoryItemId
+        }
+        remaining = remaining.subtract(take)
+    }
+    return [firstInventoryItemId: firstItemId, remaining: remaining]
+}
+
+/** 构造销售出库扣减响应文档；重放时从明细表重建，保证同一订单返回一致结果。 */
+Map buildSalesDeductionDocument(GenericValue deduction, boolean replay) {
+    List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiSalesDeductionItem')
+            .where('deductionId', deduction.getString('deductionId'))
+            .orderBy('deductionItemId').queryList()
+    List<Map> items = []
+    for (GenericValue row : rows) {
+        items.add([
+                orderItemSeqId          : row.getString('orderItemSeqId'),
+                productId               : row.getString('productId'),
+                facilityId              : row.getString('facilityId'),
+                requestedQuantity       : row.getBigDecimal('requestedQuantity'),
+                deductedQuantity        : row.getBigDecimal('deductedQuantity'),
+                shortQuantity           : row.getBigDecimal('shortQuantity'),
+                fallbackFacilityId      : row.getString('fallbackFacilityId'),
+                fallbackDeductedQuantity: row.getBigDecimal('fallbackDeductedQuantity') ?: BigDecimal.ZERO,
+                inventoryItemId         : row.getString('inventoryItemId')
+        ])
+    }
+    return [
+            deductionId     : deduction.getString('deductionId'),
+            orderId         : deduction.getString('orderId'),
+            channelOrderId  : deduction.getString('channelOrderId'),
+            storeId         : deduction.getString('storeId'),
+            statusId        : deduction.getString('statusId'),
+            totalRequested  : deduction.getBigDecimal('totalRequested'),
+            totalDeducted   : deduction.getBigDecimal('totalDeducted'),
+            totalShortage   : deduction.getBigDecimal('totalShortage'),
+            createdDate     : rfc3339(deduction.getTimestamp('createdDate')),
+            idempotentReplay: replay,
+            items           : items
+    ]
 }
 
 /**

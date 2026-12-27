@@ -243,6 +243,138 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/orders/{orderId}/inventory-deduct:
+    post:
+      tags: [orders]
+      operationId: deductErpOrderInventory
+      summary: R3 销售出库硬扣减（历史订单补扣/重放，一订单仅扣减一次）
+      description: |
+        订单创建时已在同一事务内自动扣减商品仓镜像仓库存（唯一硬扣减点）；
+        本接口用于历史订单补扣或排障重放：首次执行返回 201，已存在扣减单返回 200 且 `idempotentReplay=true`。
+        可用量不足时按可用量扣减并把短缺量写入扣减明细，不产生负库存。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: M2SO00001
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '201':
+          description: 已执行扣减
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDeductionEnvelope'
+        '200':
+          description: 幂等重放（已存在扣减单）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDeductionEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/orders/{orderId}/inventory-deduction:
+    get:
+      tags: [orders]
+      operationId: getErpOrderInventoryDeduction
+      summary: 查询订单销售出库扣减单（含请求量/实扣量/短缺量与扣减仓库）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: M2SO00001
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 扣减单（未扣减时 statusId=DEDUCTION_PENDING 且 items 为空）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDeductionEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/auth/sso-ticket:
+    post:
+      tags: [orders]
+      operationId: issueErpSsoTicket
+      summary: 统一登录服务端补签一次性换票（Storefront → Medusa Admin SSO）
+      description: |
+        需服务账号 Bearer 鉴权。仅用于已由 Storefront 校验统一会话角色的服务端调用，
+        为 FACTORY/MERCHANT/BUYER 账号重新签发 60s 单次消费换票；账号禁用或无业务角色返回 40303。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SsoTicketRequest'
+      responses:
+        '200':
+          description: 换票已签发
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SsoTicketEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/auth/bind-medusa:
+    post:
+      tags: [orders]
+      operationId: bindErpMedusaIdentity
+      summary: 绑定 OFBiz 统一账号 ↔ Medusa 管理员用户（写 CarpaiIdentityMap.medusaUserId）
+      description: 仅 FACTORY/MERCHANT 且启用账号可绑定；BUYER 或无业务角色返回 40303。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BindMedusaIdentityRequest'
+      responses:
+        '200':
+          description: 绑定成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BindMedusaIdentityEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /carpai/after-sales:
     post:
       tags: [after-sales]
@@ -505,6 +637,12 @@ components:
   responses:
     NotFound:
       description: 对象不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: 账号禁用、无 SOFBiz 业务角色或角色不允许该操作（如 BUYER 绑定商户后台）
       content:
         application/json:
           schema:
@@ -1050,6 +1188,163 @@ components:
           type: array
           items:
             type: string
+        inventoryDeduction:
+          $ref: '#/components/schemas/SalesDeductionDocument'
+
+    SalesDeductionItem:
+      type: object
+      required:
+        - orderItemSeqId
+        - productId
+        - facilityId
+        - requestedQuantity
+        - deductedQuantity
+        - shortQuantity
+      properties:
+        orderItemSeqId:
+          type: string
+        productId:
+          type: string
+          example: CTN-001
+        facilityId:
+          type: string
+          example: CARPAI_FAC_CTN_GW
+        requestedQuantity:
+          type: number
+          example: 2
+        deductedQuantity:
+          type: number
+          example: 2
+        shortQuantity:
+          type: number
+          example: 0
+        fallbackFacilityId:
+          type: string
+          nullable: true
+          description: 备用扣减仓（对应成品仓，商品仓镜像仓可用不足时补扣；未触发补扣时缺省）
+          example: CARPAI_FAC_CTN_FG
+        fallbackDeductedQuantity:
+          type: number
+          description: 从备用成品仓补扣的数量（未补扣为 0）
+          example: 2
+        inventoryItemId:
+          type: string
+
+    SalesDeductionDocument:
+      type: object
+      required:
+        - orderId
+        - statusId
+        - totalRequested
+        - totalDeducted
+        - totalShortage
+        - idempotentReplay
+        - items
+      properties:
+        deductionId:
+          type: string
+        orderId:
+          type: string
+        channelOrderId:
+          type: string
+        storeId:
+          type: string
+        statusId:
+          type: string
+          enum: [DEDUCTION_PENDING, DEDUCTION_COMPLETED, DEDUCTION_SHORTAGE]
+        totalRequested:
+          type: number
+        totalDeducted:
+          type: number
+        totalShortage:
+          type: number
+        createdDate:
+          type: string
+          format: date-time
+        idempotentReplay:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SalesDeductionItem'
+
+    SalesDeductionEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SalesDeductionDocument'
+
+    SsoTicketRequest:
+      type: object
+      required: [userLoginId]
+      properties:
+        userLoginId:
+          type: string
+          example: admin
+
+    SsoTicketResult:
+      type: object
+      required: [userLoginId, roleTypeId, ssoTicket, expiresIn]
+      properties:
+        userLoginId:
+          type: string
+        partyId:
+          type: string
+        roleTypeId:
+          type: string
+          enum: [FACTORY, MERCHANT, BUYER]
+        identityId:
+          type: string
+        ssoTicket:
+          type: string
+        expiresIn:
+          type: integer
+          example: 60
+
+    SsoTicketEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SsoTicketResult'
+
+    BindMedusaIdentityRequest:
+      type: object
+      required: [userLoginId, medusaUserId]
+      properties:
+        userLoginId:
+          type: string
+          example: admin
+        medusaUserId:
+          type: string
+          example: user_01MASNYHS5Q7ZAD76T1EJER42B
+
+    BindMedusaIdentityResult:
+      type: object
+      required: [identityId, userLoginId, roleTypeId, medusaUserId]
+      properties:
+        identityId:
+          type: string
+        userLoginId:
+          type: string
+        partyId:
+          type: string
+        roleTypeId:
+          type: string
+          enum: [FACTORY, MERCHANT]
+        medusaUserId:
+          type: string
+
+    BindMedusaIdentityEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/BindMedusaIdentityResult'
 
     OrderStatusEvent:
       type: object

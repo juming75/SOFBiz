@@ -1,4 +1,5 @@
 import type { SofbizRole } from "./auth-roles"
+import { getOfbizServiceToken } from "./live/ofbiz-token"
 
 /**
  * 服务端调用 OFBiz 统一登录 / 一次性换票（不经浏览器直连）。
@@ -81,6 +82,65 @@ export async function ofbizSsoExchange(ticket: string): Promise<string | null> {
     return null
   } catch {
     return null
+  }
+}
+
+export type OfbizIssueSsoTicketOutcome =
+  | {
+      ok: true
+      ticket: string
+      userLoginId: string
+      roleTypeId?: SofbizRole
+      partyId?: string | null
+    }
+  | { ok: false; code?: number; status?: number; message: string }
+
+/**
+ * Phase 2 统一登录收敛：Storefront 已通过签名 Cookie 校验统一会话后，
+ * 用服务账号令牌向 OFBiz 补签一次性换票（60s 单次消费），供 Medusa Admin SSO 回调兑换会话。
+ */
+export async function ofbizIssueSsoTicket(
+  userLoginId: string
+): Promise<OfbizIssueSsoTicketOutcome> {
+  if (!userLoginId) {
+    return { ok: false, message: "缺少统一会话用户标识" }
+  }
+  try {
+    const token = await getOfbizServiceToken()
+    if (!token) {
+      return { ok: false, message: "OFBiz 服务令牌不可用（检查 OFBIZ_REST_USER/OFBIZ_REST_PASSWORD 或 OFBIZ_SERVICE_TOKEN）" }
+    }
+    const response = await fetch(`${baseUrl()}/auth/sso-ticket`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ userLoginId }),
+      signal: AbortSignal.timeout(6000),
+      cache: "no-store",
+    })
+    const payload = (await response.json().catch(() => null)) as
+      | Envelope<{ ssoTicket?: string; userLoginId?: string; roleTypeId?: SofbizRole; partyId?: string }>
+      | null
+    if (payload?.code === 0 && typeof payload.data?.ssoTicket === "string" && payload.data.ssoTicket) {
+      return {
+        ok: true,
+        ticket: payload.data.ssoTicket,
+        userLoginId: payload.data.userLoginId ?? userLoginId,
+        roleTypeId: payload.data.roleTypeId,
+        partyId: payload.data.partyId ?? null,
+      }
+    }
+    return {
+      ok: false,
+      code: payload?.code,
+      status: response.status,
+      message: payload?.message ?? "OFBiz 补签换票失败",
+    }
+  } catch {
+    return { ok: false, message: "OFBiz 补签换票服务不可用" }
   }
 }
 

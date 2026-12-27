@@ -144,13 +144,104 @@ Map carpaiSsoExchange() {
                 exp: iat + ttlSec
         ], secret)
         recordAuthAudit('SSO_EXCHANGE_SUCCESS', userLoginId, roleTypeId, null, 'success', null)
+        GenericValue identityMap = EntityQuery.use(delegator).from('CarpaiIdentityMap')
+                .where('userLoginId', userLoginId).queryOne()
         return ok([
                 userLoginId: userLoginId,
                 roleTypeId: roleTypeId,
                 partyId: partyId,
+                medusaUserId: identityMap?.getString('medusaUserId'),
+                medusaCustomerId: identityMap?.getString('medusaCustomerId'),
                 token: token,
                 tokenType: 'Bearer',
                 expiresIn: ttlSec
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiAuthServices')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/**
+ * 服务端补签一次性换票（Phase 2 统一登录收敛）。
+ * 调用方为已校验统一会话的可信服务端（Storefront → Medusa Admin SSO 换票），
+ * REST 层要求服务账号 Bearer（不对外匿名开放）；签发前重新校验账号启用状态与业务角色。
+ */
+Map carpaiIssueSsoTicket() {
+    String userLoginId = parameters.userLoginId?.toString()?.trim()
+    try {
+        if (!userLoginId) {
+            return fail(422, 42201, 'userLoginId 不能为空')
+        }
+        GenericValue userLogin = EntityQuery.use(delegator).from('UserLogin')
+                .where('userLoginId', userLoginId).queryOne()
+        if (userLogin == null) {
+            return fail(404, 40401, "用户不存在: ${userLoginId}")
+        }
+        if (userLogin.getString('enabled') == 'N') {
+            return fail(403, 40303, '账号已禁用')
+        }
+        String roleTypeId = resolveBusinessRole(userLoginId)
+        if (!roleTypeId) {
+            return fail(403, 40303, '账号未分配 SOFBiz 业务角色（FACTORY/MERCHANT/BUYER）')
+        }
+        String partyId = userLogin.getString('partyId')
+        String identityId = upsertIdentityMap(userLoginId, partyId, roleTypeId, null, false)
+        String ticket = issueSsoTicket(userLoginId, roleTypeId, partyId)
+        recordAuthAudit('SSO_TICKET_ISSUED', userLoginId, roleTypeId, null, 'success', 'service_issue')
+        return ok([
+                userLoginId: userLoginId,
+                partyId: partyId,
+                roleTypeId: roleTypeId,
+                identityId: identityId,
+                ssoTicket: ticket,
+                expiresIn: 60
+        ])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiAuthServices')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/**
+ * 绑定 OFBiz 账号 ↔ Medusa 管理员用户（写入 CarpaiIdentityMap.medusaUserId）。
+ * 仅允许 FACTORY/MERCHANT 业务角色绑定商户后台；BUYER 拒绝（40303）。
+ */
+Map carpaiBindMedusaIdentity() {
+    String userLoginId = parameters.userLoginId?.toString()?.trim()
+    String medusaUserId = parameters.medusaUserId?.toString()?.trim()
+    try {
+        if (!userLoginId || !medusaUserId) {
+            return fail(422, 42201, 'userLoginId 与 medusaUserId 不能为空')
+        }
+        GenericValue userLogin = EntityQuery.use(delegator).from('UserLogin')
+                .where('userLoginId', userLoginId).queryOne()
+        if (userLogin == null) {
+            return fail(404, 40401, "用户不存在: ${userLoginId}")
+        }
+        String roleTypeId = resolveBusinessRole(userLoginId)
+        if (!roleTypeId || roleTypeId == 'BUYER') {
+            return fail(403, 40303, '仅 FACTORY/MERCHANT 账号可绑定商户后台用户')
+        }
+        if (userLogin.getString('enabled') == 'N') {
+            return fail(403, 40303, '账号已禁用')
+        }
+        String partyId = userLogin.getString('partyId')
+        String identityId = upsertIdentityMap(userLoginId, partyId, roleTypeId, null, false)
+        GenericValue identityMap = EntityQuery.use(delegator).from('CarpaiIdentityMap')
+                .where('identityId', identityId).queryOne()
+        Timestamp now = UtilDateTime.nowTimestamp()
+        identityMap.set('medusaUserId', medusaUserId)
+        identityMap.set('statusId', 'ACTIVE')
+        identityMap.set('updatedDate', now)
+        identityMap.store()
+        recordAuthAudit('IDENTITY_BOUND', userLoginId, roleTypeId, null, 'success', 'medusa_user')
+        return ok([
+                identityId: identityId,
+                userLoginId: userLoginId,
+                partyId: partyId,
+                roleTypeId: roleTypeId,
+                medusaUserId: medusaUserId
         ])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiAuthServices')
@@ -199,14 +290,17 @@ String resolveBusinessRole(String userLoginId) {
     return groupIds.contains('CARPAI_BUYER') ? 'BUYER' : null
 }
 
-String upsertIdentityMap(String userLoginId, String partyId, String roleTypeId, String identifier) {
+String upsertIdentityMap(String userLoginId, String partyId, String roleTypeId, String identifier,
+                         boolean recordLogin = true) {
     Timestamp now = UtilDateTime.nowTimestamp()
     GenericValue existing = EntityQuery.use(delegator).from('CarpaiIdentityMap')
             .where('userLoginId', userLoginId).queryOne()
     if (existing != null) {
         existing.set('partyId', partyId)
         existing.set('roleTypeId', roleTypeId)
-        existing.set('lastLoginAt', now)
+        if (recordLogin) {
+            existing.set('lastLoginAt', now)
+        }
         existing.set('updatedDate', now)
         existing.store()
         return existing.getString('identityId')
@@ -219,7 +313,7 @@ String upsertIdentityMap(String userLoginId, String partyId, String roleTypeId, 
             roleTypeId: roleTypeId,
             emailMasked: maskIdentifier(identifier),
             statusId: 'ACTIVE',
-            lastLoginAt: now,
+            lastLoginAt: recordLogin ? now : null,
             createdDate: now,
             updatedDate: now
     ]).create()

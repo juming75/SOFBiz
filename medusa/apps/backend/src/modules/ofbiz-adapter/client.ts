@@ -15,6 +15,7 @@ import type {
   ErpProductCost,
   ErpReturnReceiptRequest,
   ErpReturnReceiptResult,
+  ErpSalesDeductionDocument,
 } from './types'
 import type {
   LiveCheckoutValidateRequest,
@@ -166,6 +167,40 @@ export class OfbizClient {
   getProduct(productId: string): Promise<ErpProduct> {
     return this.request<ErpProduct>({
       path: `/carpai/products/${encodeURIComponent(productId)}`,
+    })
+  }
+
+  // ── SOFBiz 统一登录收敛（Phase 2）：OFBiz ↔ Medusa 身份绑定 ──
+
+  bindMedusaIdentity(payload: {
+    userLoginId: string
+    medusaUserId: string
+  }): Promise<{
+    identityId: string
+    userLoginId: string
+    partyId?: string
+    roleTypeId: string
+    medusaUserId: string
+  }> {
+    return this.request({
+      method: 'POST',
+      path: '/carpai/auth/bind-medusa',
+      body: payload,
+    })
+  }
+
+  getOrderInventoryDeduction(orderId: string): Promise<ErpSalesDeductionDocument> {
+    return this.request<ErpSalesDeductionDocument>({
+      path: `/carpai/orders/${encodeURIComponent(orderId)}/inventory-deduction`,
+    })
+  }
+
+  deductOrderInventory(orderId: string): Promise<ErpSalesDeductionDocument> {
+    return this.request<ErpSalesDeductionDocument>({
+      method: 'POST',
+      path: `/carpai/orders/${encodeURIComponent(orderId)}/inventory-deduct`,
+      body: {},
+      timeoutMs: 15_000,
     })
   }
 

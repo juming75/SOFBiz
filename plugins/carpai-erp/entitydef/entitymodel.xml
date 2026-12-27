@@ -126,6 +126,54 @@
         </index>
     </entity>
 
+    <!-- 销售出库扣减单：订单成立时按商品行硬扣减商品仓库存的幂等锚点（一销售订单一条） -->
+    <entity entity-name="CarpaiSalesDeduction" package-name="carpai.erp"
+            title="销售出库扣减单">
+        <field name="deductionId" type="id"><description>扣减单主键</description></field>
+        <field name="orderId" type="id"><description>OFBiz 销售订单 OrderHeader.orderId</description></field>
+        <field name="channelOrderId" type="id-long"><description>渠道订单号（OrderHeader.externalId）</description></field>
+        <field name="storeId" type="id"><description>店铺 ProductStore.productStoreId</description></field>
+        <field name="totalRequested" type="fixed-point"><description>订单商品行请求扣减总量</description></field>
+        <field name="totalDeducted" type="fixed-point"><description>实际硬扣减总量</description></field>
+        <field name="totalShortage" type="fixed-point"><description>商品仓可用不足的短缺量（不产生负库存）</description></field>
+        <field name="statusId" type="id"><description>扣减状态：DEDUCTION_COMPLETED 足额扣减 / DEDUCTION_SHORTAGE 部分扣减并登记短缺</description></field>
+        <field name="createdByUserLogin" type="id"><description>操作人</description></field>
+        <field name="createdDate" type="date-time"><description>扣减时间</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <prim-key field="deductionId"/>
+        <index name="CARPAI_SD_ORDER_UQ" unique="true">
+            <index-field name="orderId"/>
+        </index>
+        <index name="CARPAI_SD_CHANNEL" unique="false">
+            <index-field name="channelOrderId"/>
+        </index>
+    </entity>
+
+    <!-- 销售出库扣减明细：逐订单行记录请求量/实扣量/短缺量与批次库存项 -->
+    <entity entity-name="CarpaiSalesDeductionItem" package-name="carpai.erp"
+            title="销售出库扣减明细">
+        <field name="deductionItemId" type="id"><description>明细主键</description></field>
+        <field name="deductionId" type="id"><description>扣减单</description></field>
+        <field name="orderId" type="id"><description>销售订单</description></field>
+        <field name="orderItemSeqId" type="id"><description>订单行序号</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="facilityId" type="id"><description>扣减仓库（商品仓镜像仓）</description></field>
+        <field name="requestedQuantity" type="fixed-point"><description>订单行请求数量</description></field>
+        <field name="deductedQuantity" type="fixed-point"><description>实际扣减数量（商品仓 + 成品仓补扣）</description></field>
+        <field name="shortQuantity" type="fixed-point"><description>短缺数量（商品仓与成品仓可用量均不足时登记，不产生负库存）</description></field>
+        <field name="fallbackFacilityId" type="id"><description>备用扣减仓（对应成品仓，商品仓可用不足时补扣）</description></field>
+        <field name="fallbackDeductedQuantity" type="fixed-point"><description>从备用成品仓补扣的数量</description></field>
+        <field name="inventoryItemId" type="id"><description>扣减批次库存项（首个）</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="deductionItemId"/>
+        <index name="CARPAI_SDI_DEDUCTION" unique="false">
+            <index-field name="deductionId"/>
+        </index>
+        <index name="CARPAI_SDI_ORDER" unique="false">
+            <index-field name="orderId"/>
+        </index>
+    </entity>
+
     <entity entity-name="CarpaiPriceTier" package-name="carpai.erp"
             title="阶梯价格">
         <field name="priceTierId" type="id"><description>主键</description></field>

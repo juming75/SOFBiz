@@ -17,7 +17,33 @@ export type ErpOrderTotals = components['schemas']['OrderTotals']
 export type ErpAddress = components['schemas']['Address']
 export type ErpCustomer = NonNullable<components['schemas']['OrderCreateRequest']['customer']>
 export type ErpOrderCreateRequest = components['schemas']['OrderCreateRequest']
-export type ErpOrderCreateResponse = components['schemas']['OrderCreateResponse']
+export interface ErpSalesDeductionItem {
+  orderItemSeqId: string
+  productId: string
+  facilityId: string
+  requestedQuantity: number
+  deductedQuantity: number
+  shortQuantity: number
+  inventoryItemId?: string
+}
+
+export interface ErpSalesDeductionDocument {
+  deductionId?: string
+  orderId: string
+  channelOrderId?: string
+  storeId?: string
+  statusId: 'DEDUCTION_PENDING' | 'DEDUCTION_COMPLETED' | 'DEDUCTION_SHORTAGE'
+  totalRequested: number
+  totalDeducted: number
+  totalShortage: number
+  createdDate?: string
+  idempotentReplay: boolean
+  items: ErpSalesDeductionItem[]
+}
+
+export type ErpOrderCreateResponse = components['schemas']['OrderCreateResponse'] & {
+  inventoryDeduction?: ErpSalesDeductionDocument
+}
 export type ErpOrderStatusEvent = components['schemas']['OrderStatusEvent']
 export type ErpOrderStatus = ErpOrderStatusEvent['status']
 

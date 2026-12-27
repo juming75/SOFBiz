@@ -98,6 +98,28 @@ under the License.
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
+    <service name="carpaiDeductOrderInventory" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiBridgeServices.groovy"
+            invoke="carpaiDeductOrderInventory">
+        <description>Hard-deducts goods-warehouse stock for an existing sales order (idempotent per orderId).</description>
+        <attribute name="orderId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiGetOrderInventoryDeduction" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiBridgeServices.groovy"
+            invoke="carpaiGetOrderInventoryDeduction">
+        <description>Reads the sales outbound inventory deduction document for an order.</description>
+        <attribute name="orderId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
     <service name="carpaiEnqueueOrderStatusPush" engine="groovy" auth="false" use-transaction="true"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPushServices.groovy"
             invoke="carpaiEnqueueOrderStatusPush">

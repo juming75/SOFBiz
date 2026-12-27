@@ -5,6 +5,7 @@ import QRCode from "qrcode"
 import { LoginPanel } from "@/components/login-panel"
 import { getCustomer } from "@/lib/auth"
 import { listAuthProviders } from "@/lib/data/auth"
+import { getUnifiedSession } from "@/lib/unified-session"
 
 export const dynamic = "force-dynamic"
 
@@ -92,6 +93,17 @@ export default async function LoginPage({
 
   if (await getCustomer()) {
     redirect(target)
+  }
+
+  // 商户后台 SSO 转交：已持有统一会话（FACTORY/MERCHANT）时直接放行，避免重复登录
+  if (
+    redirectTo?.startsWith("/auth/sso/medusa") &&
+    !redirectTo.startsWith("//")
+  ) {
+    const unified = await getUnifiedSession()
+    if (unified) {
+      redirect(target)
+    }
   }
 
   const providers = await listAuthProviders()

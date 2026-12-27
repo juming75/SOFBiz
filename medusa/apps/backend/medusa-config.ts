@@ -30,6 +30,53 @@ if (
   })
 }
 
+/**
+ * SOFBiz 统一登录（Medusa Admin SSO）与独立登录收敛开关：
+ * - SOFBIZ_UNIFIED_LOGIN_URL + OFBIZ_REST_URL/OFBIZ_REST_BASE 同时配置才注册 sofbiz redirect provider；
+ * - SOFBIZ_MEDUSA_LOGIN_CONVERGE=true 时把 user（管理员）actor 的登录方式收敛为仅 sofbiz，
+ *   内置 /auth/user/emailpass 等独立登录接口返回 403，dashboard /app/login 只显示「SOFBiz 统一登录」按钮；
+ *   置为 false 或不配置时保留 emailpass（CI 自动化与回退路径）。
+ */
+const sofbizOfbizRestBase = (
+  process.env.OFBIZ_REST_BASE ||
+  (process.env.OFBIZ_REST_URL
+    ? `${process.env.OFBIZ_REST_URL.replace(/\/+$/, '')}/carpai`
+    : '')
+).replace(/\/+$/, '')
+
+const sofbizUnifiedLoginUrl = process.env.SOFBIZ_UNIFIED_LOGIN_URL?.trim() || ''
+
+const sofbizCallbackOrigins = [
+  ...new Set(
+    (
+      process.env.SOFBIZ_MEDUSA_ALLOWED_CALLBACK_ORIGINS ||
+      'http://127.0.0.1:9000,http://localhost:9000'
+    )
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  ),
+]
+
+const sofbizSsoEnabled = Boolean(sofbizUnifiedLoginUrl && sofbizOfbizRestBase)
+
+if (sofbizSsoEnabled) {
+  authProviders.push({
+    resolve: './src/modules/auth-sofbiz',
+    id: 'sofbiz',
+    options: {
+      unifiedLoginUrl: sofbizUnifiedLoginUrl,
+      storefrontSsoPath: process.env.SOFBIZ_STOREFRONT_SSO_PATH || '/auth/sso/medusa',
+      ofbizRestBase: sofbizOfbizRestBase,
+      allowedCallbackOrigins: sofbizCallbackOrigins,
+      stateTtlSeconds: Number(process.env.SOFBIZ_SSO_STATE_TTL_SECONDS || 300),
+    },
+  })
+}
+
+const convergeAdminLogin =
+  sofbizSsoEnabled && process.env.SOFBIZ_MEDUSA_LOGIN_CONVERGE === 'true'
+
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
@@ -44,6 +91,7 @@ module.exports = defineConfig({
       authCors: process.env.AUTH_CORS!,
       jwtSecret: process.env.JWT_SECRET,
       cookieSecret: process.env.COOKIE_SECRET,
+      ...(convergeAdminLogin ? { authMethodsPerActor: { user: ['sofbiz'] } } : {}),
     }
   },
   modules: [

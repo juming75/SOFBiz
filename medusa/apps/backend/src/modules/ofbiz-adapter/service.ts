@@ -16,6 +16,7 @@ import type {
   ErpProductCost,
   ErpReturnReceiptRequest,
   ErpReturnReceiptResult,
+  ErpSalesDeductionDocument,
 } from "./types"
 import type {
   LiveCheckoutValidateRequest,
@@ -44,6 +45,27 @@ class OfbizAdapterModuleService extends MedusaService({
 
   getProduct(productId: string): Promise<ErpProduct> {
     return this.client.getProduct(productId)
+  }
+
+  bindMedusaIdentity(payload: {
+    userLoginId: string
+    medusaUserId: string
+  }): Promise<{
+    identityId: string
+    userLoginId: string
+    partyId?: string
+    roleTypeId: string
+    medusaUserId: string
+  }> {
+    return this.client.bindMedusaIdentity(payload)
+  }
+
+  getOrderInventoryDeduction(orderId: string): Promise<ErpSalesDeductionDocument> {
+    return this.client.getOrderInventoryDeduction(orderId)
+  }
+
+  deductOrderInventory(orderId: string): Promise<ErpSalesDeductionDocument> {
+    return this.client.deductOrderInventory(orderId)
   }
 
   getInventory(productId: string, facilityId?: string): Promise<ErpInventoryAvailability[]> {

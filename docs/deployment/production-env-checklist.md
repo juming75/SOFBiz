@@ -21,6 +21,8 @@
 | `carpai.debug.log-api-key` | 必填=false | `false` | 否 | 生产必须为 `false`（禁止日志打印 key 片段） |
 | `admin` 管理员口令 / `REST-API` 安全组 | 必填 | 由运维堡垒机初始化 | 是 | 首次部署通过 `loadAdminUserLogin -Ppassword=...` 设置；禁止沿用 `ofbiz` 默认口令 |
 | `OFBIZ_REST_USER` / `OFBIZ_REST_PASSWORD` | 必填 | 服务账号（最小权限） | 是 | 供 Medusa `ofbiz-adapter` 与 storefront 令牌自动续期换取短期 JWT；建议独立服务账号而非 admin |
+| `CARPAI_USER_TOKEN_SECRET` | 必填 | 32+ 位随机串 | 是 | `carpaiSsoExchange` 签发短期用户 JWT 的 HS256 密钥；缺失时换票返回 503/50301 |
+| `SOFBIZ_UNIFIED_LOGIN_URL` | 必填（启用统一登录） | `https://www.example.com/login` | 否 | OFBiz `/webtools/control/login` 未登录 GET 与 Medusa SSO 跳转的统一登录地址；缺失时 OFBiz 登录页保持原生行为 |
 
 > 配置修改后必须同步到 `build/resources/main`（或重新构建）并重启 OFBiz；Groovy 服务不会热加载 `carpai-bridge.properties`。
 
@@ -44,6 +46,12 @@
 | `GROWTH_RFQ_NOTIFY_WEBHOOK` | 可选 | `https://hooks.example.com/rfq` | 是（URL 含 token 时） | RFQ 新线索通知 webhook；失败不阻塞落库 |
 | `GROWTH_CLEANUP_APPLY` / `GROWTH_EVENT_RETENTION_DAYS` / `GROWTH_ASSISTANT_RETENTION_DAYS` | 可选 | `0` / `180` / `90` | 否 | 增长域数据保留清理脚本开关与保留期（默认 dry-run） |
 | `MEDUSA_COOKIE_SECURE` | 禁止设置=false | 不设置 | 否 | 仅本地 HTTP 联调可设 `false`；生产必须保持 Secure Cookie |
+| `OFBIZ_REST_BASE` | 必填（启用 Medusa SSO） | `http://ofbiz:8089/rest/carpai` | 否 | SOFBIZ SSO provider 回调 OFBiz `/carpai/auth/sso-exchange` 的基址；未设置时由 `OFBIZ_REST_URL` + `/carpai` 推导 |
+| `SOFBIZ_UNIFIED_LOGIN_URL` | 必填（启用 Medusa SSO） | `https://www.example.com/login` | 否 | 与 `OFBIZ_REST_BASE`/`OFBIZ_REST_URL` 同时配置才注册 `sofbiz` auth provider |
+| `SOFBIZ_STOREFRONT_SSO_PATH` | 可选 | `/auth/sso/medusa` | 否 | Storefront 转交路由路径（默认 `/auth/sso/medusa`） |
+| `SOFBIZ_MEDUSA_ALLOWED_CALLBACK_ORIGINS` | 必填（多域名） | `https://admin.example.com` | 否 | SSO 回跳 origin 白名单（逗号分隔）；默认仅本地 `http://127.0.0.1:9000,http://localhost:9000` |
+| `SOFBIZ_SSO_STATE_TTL_SECONDS` | 可选 | `300` | 否 | SSO state 有效期（秒）；多实例部署需 Redis cache 模块共享状态 |
+| `SOFBIZ_MEDUSA_LOGIN_CONVERGE` | 可选（收敛开关） | `true`（完成绑定后开启） | 否 | `true` 时把管理员 actor 登录方式收敛为仅 `sofbiz`（`/auth/user/emailpass` 被拒、dashboard 仅显示「SOFBiz 统一登录」）；默认 `false` 保留 emailpass（CI 自动化与回退路径）。**先以 `false` 启动并完成管理员绑定（`POST /admin/erp/sso/bind`）再切 `true` 重启** |
 
 ## 3. Storefront（`medusa/apps/storefront/.env`）
 
@@ -55,6 +63,7 @@
 | `NEXT_PUBLIC_SITE_URL` | 必填 | `https://www.example.com` | 否 | SEO canonical / sitemap / OpenGraph 绝对地址 |
 | `SOFBIZ_SESSION_SECRET` | 必填 | 随机 32+ 位 | 是 | 统一登录会话 HMAC 签名；`NODE_ENV=production` 缺失时拒绝签发会话 |
 | `OFBIZ_REST_BASE` | 必填 | `http://ofbiz:8089/rest/carpai` | 否 | 服务端调用 OFBiz REST 基址（内网） |
+| `SOFBIZ_MEDUSA_ALLOWED_CALLBACK_ORIGINS` | 必填（启用 Medusa SSO） | `https://admin.example.com` | 否 | `/auth/sso/medusa` 回跳 Medusa 回调的 origin 白名单（逗号分隔）；默认仅本地 9000 端口 |
 | `OFBIZ_SERVICE_USER` / `OFBIZ_SERVICE_PASSWORD` | 必填（推荐） | 服务账号 | 是 | **令牌自动续期**：HTTP Basic 调 `/rest/auth/carpai/token` 换 JWT，到期前 60s 刷新，401 自动重试一次；留空回落 `OFBIZ_REST_USER`/`OFBIZ_REST_PASSWORD` |
 | `OFBIZ_SERVICE_TOKEN` | 可选（不推荐） | 短期 JWT | 是 | 静态令牌兼容开关；优先级高于服务账号，**不会自动续期**，仅调试/应急 |
 | `OFBIZ_TOKEN_URL` | 可选 | `https://erp.example.com/rest/auth/carpai/token` | 否 | 显式令牌端点；默认由 `OFBIZ_REST_BASE` 推导同源 `/rest/auth/carpai/token` |
@@ -81,7 +90,7 @@
 | CI Secrets（GitHub Actions） | 必填（如启用发布流水线） | 不使用仓库明文密钥；CI 临时值由 `run_id` 派生；`secret_scan.py` 作为合并门禁 |
 | 日志与脱敏 | 必填 | 禁止打印 Authorization、JWT、口令、完整手机号/邮箱；限流 key 使用 sha256 摘要（`growth:rl:*`） |
 | 密钥轮换 | 必填 | `security.token.key`、`login.secret_key_string`、`SOFBIZ_SESSION_SECRET`、`JWT_SECRET`、`COOKIE_SECRET`、`CARPAI_API_SECRET`、`OFBIZ_WEBHOOK_SECRET` 至少每 90 天轮换；轮换后重启对应服务并复跑冒烟 |
-| 统一登录收敛 | 上线前置 | 生产环境关闭 Medusa/OFBiz 独立登录入口前，确认统一会话密钥已配置、SSO 换票链路可达 |
+| 统一登录收敛 | 上线前置 | ① 配置 `CARPAI_USER_TOKEN_SECRET`、`SOFBIZ_UNIFIED_LOGIN_URL`、`SOFBIZ_MEDUSA_ALLOWED_CALLBACK_ORIGINS`、`SOFBIZ_SESSION_SECRET`、服务账号；② Medusa 先以 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=false` 启动，管理员登录后调用 `POST /admin/erp/sso/bind { userLoginId }` 绑定 OFBiz 账号；③ 切 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=true` 并重启 Medusa，确认 `/auth/user/providers` 仅 `sofbiz`、使用统一账号可进入 `/app`；④ 多实例部署需启用 Medusa Redis cache 模块共享 SSO state；⑤ 8089/9000 仅内网可达，公网只暴露统一域名网关（`/app/*` 经统一登录）；⑥ 异常回退：置 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=false` 重启 Medusa 恢复 emailpass |
 
 ## 5. 上线前验证命令
 

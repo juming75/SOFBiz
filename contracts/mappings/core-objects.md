@@ -9,7 +9,7 @@
 |---|---|---|---|---|---|
 | 商品 Product | OFBiz | Medusa | OFBiz → Medusa | `productId` + `version` | OFBiz 覆盖；Medusa 只改渠道展示字段 |
 | 价格 Price | OFBiz | Medusa | OFBiz → Medusa | `productId` + `currencyUomId` + `fromDate` | OFBiz 覆盖；渠道促销在 Medusa 本地叠加 |
-| 库存 Inventory | OFBiz | Medusa | OFBiz → Medusa（成品仓→商品仓调拨 `POST /carpai/inventory/transfer` 已实现）；销售硬扣减/退货回补仍待实现 | `productId` + `facilityId` + `asOf`；调拨用 `requestId` | 以 OFBiz ATP 为准，Medusa 仅保存快照；调拨按 `requestId` 幂等重放 |
+| 库存 Inventory | OFBiz | Medusa | OFBiz → Medusa（成品仓→商品仓调拨 `POST /carpai/inventory/transfer`、销售出库硬扣减随建单 `POST /carpai/orders` 自动执行、退货回补 `POST /carpai/after-sales/{channelAfterSaleId}/receive` 均已实现） | `productId` + `facilityId` + `asOf`；调拨用 `requestId`；扣减以 `CarpaiSalesDeduction(orderId)` 单次幂等 | 以 OFBiz ATP 为准，Medusa 仅保存快照；调拨按 `requestId` 幂等重放；销售扣减不足按可用量扣减并登记 shortage（不产生负库存） |
 | 订单 Order | Medusa（受理）→ OFBiz（执行） | 双方 | Medusa → OFBiz（创建）；OFBiz → Medusa（状态） | `channelOrderId` | 以 OFBiz 订单状态为准，Medusa 只读 |
 | 客户 Customer | OFBiz（Party 主数据） | Medusa | Medusa → OFBiz（注册/改资料）；OFBiz → Medusa（partyId/信用） | 邮箱 + `partyId` | 以 OFBiz Party 为准 |
 | 结算 Settlement | Medusa（结算单/分账）→ OFBiz（记账） | 双方 | Medusa → OFBiz（结算单/发票）；OFBiz → Medusa（回执） | `settlementId` | 结算单金额以 Medusa 为准；记账/应收以 OFBiz 为准 |
@@ -53,14 +53,19 @@ OFBiz (InventoryItem / 批次 / 库位) → GET /carpai/inventory/{productId}
 成品仓 → 商品仓划拨：POST /carpai/inventory/transfer（requestId 幂等，成品仓 -N / 商品仓 -GW 镜像仓 +N）
                      → Medusa Admin POST /admin/erp/inventory/allocate（按商品仓 onHand 绝对对齐商品仓库存水平）
 Medusa 下单 → 预占（reservation，渠道软占用，不回写库存数）
-订单推送 OFBiz → OFBiz 执行预留/发料/扣减（唯一硬扣减点）【待实现：当前建单未扣减】
+订单推送 OFBiz → OFBiz 执行销售出库硬扣减（唯一硬扣减点，`carpaiCreateOrder` 同事务内完成）：
+         POST /carpai/orders 建单 → 按订单商品行优先扣减商品仓镜像仓（CTN/CBL/SEN/STL→`CARPAI_FAC_<P>_GW`，其余→`CARPAI_FAC_GOODS`），
+         商品仓不足时从对应成品仓 `CARPAI_FAC_<P>_FG` 补扣（fallbackFacilityId / fallbackDeductedQuantity）
+         → CarpaiSalesDeduction / CarpaiSalesDeductionItem（唯一锚点 orderId，FEFO 批次扣减，写 InventoryItemDetail）
+         → 响应新增 inventoryDeduction；仍不足时按可用量扣减并登记 shortQuantity + 订单 CARPAI_INVENTORY_SHORTAGE=Y
+         历史订单补扣/重放 POST /carpai/orders/{orderId}/inventory-deduct；查询 GET /carpai/orders/{orderId}/inventory-deduction
 退货回补：POST /carpai/after-sales/{channelAfterSaleId}/receive（requestId 幂等，商品仓 -N / 售后仓 +N）
          → Medusa Admin POST /admin/erp/after-sales/{id}/receive（编排渠道收货，回写实收数量）
 ```
 
 - 现状：调拨流水 `CarpaiInventoryTransfer` 已实现，写入 `InventoryItemDetail`（ECA 维护 `InventoryItem` 总量）；商品仓可售 ATP 统计仅计成品仓与商品仓镜像仓（排除原料/半成品/售后仓）。
 - 退货回补已实现（F2）：`CarpaiReturnReceipt` / `CarpaiReturnReceiptItem` 为幂等锚点与收货明细，累计回写 `ReturnItem.receivedQuantity`，收齐后 `ReturnHeader.needsInventoryReceive=N`，并追加 `ReturnStatus`；源仓（商品仓镜像仓）ATP 不足返回 `42231`，超收返回 `42233`。
-- OFBiz 是唯一硬扣减方（`issueProductionRunTask`、`receiveInventoryProduct`、发运）；**销售出库硬扣减仍未接入**，属于未完成项（登记于平台蓝图 M4 backlog）。
+- OFBiz 是唯一硬扣减方（`issueProductionRunTask`、`receiveInventoryProduct`、发运、**渠道订单销售出库硬扣减**）：`carpaiCreateOrder` 建单同一事务内调用 `deductSalesInventoryForOrder`，优先扣减商品仓镜像仓可用 ATP（FEFO），不足时从对应成品仓补扣，并落 `CarpaiSalesDeduction`/`CarpaiSalesDeductionItem`（`fallbackFacilityId`/`fallbackDeductedQuantity` 记录补扣来源）；同一 `orderId` 永不重复扣减（重放/补扣返回 `idempotentReplay=true`）；仍不足时不产生负库存，登记在扣减明细 `shortQuantity` 与订单属性 `CARPAI_INVENTORY_SHORTAGE=Y`，由补货调拨/`POST /admin/erp/inventory/allocate` 绝对对齐补偿对账。
 - Medusa 的 `reserved_quantity` 只代表渠道软占用；对账口径：`Medusa 可售 = OFBiz ATP − 渠道未履约占用`。
 - 禁止 Medusa 直接改 OFBiz 库存数量。
 

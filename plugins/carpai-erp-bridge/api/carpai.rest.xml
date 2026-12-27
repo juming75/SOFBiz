@@ -61,6 +61,19 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- R3 销售出库硬扣减：建单时已自动扣减；以下用于历史订单补扣/重放与扣减单查询 -->
+    <resource name="order-inventory-deduct" path="/orders/{orderId}/inventory-deduct">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiDeductOrderInventory"/>
+        </operation>
+    </resource>
+
+    <resource name="order-inventory-deduction" path="/orders/{orderId}/inventory-deduction">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetOrderInventoryDeduction"/>
+        </operation>
+    </resource>
+
     <!-- ========== M4 售后/退货/质量异议与日对账 ========== -->
     <resource name="after-sales" path="/after-sales">
         <operation verb="post" consumes="application/json" produces="application/json">
@@ -131,6 +144,20 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="auth-sso-exchange" path="/auth/sso-exchange">
         <operation verb="post" consumes="application/json" produces="application/json" auth="false">
             <service name="carpaiSsoExchange"/>
+        </operation>
+    </resource>
+
+    <!-- 统一登录收敛（Phase 2）：服务端补签换票，供 Storefront 已验证统一会话后转交 Medusa Admin SSO -->
+    <resource name="auth-sso-ticket" path="/auth/sso-ticket">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIssueSsoTicket"/>
+        </operation>
+    </resource>
+
+    <!-- OFBiz ↔ Medusa 身份绑定（写 CarpaiIdentityMap.medusaUserId） -->
+    <resource name="auth-bind-medusa" path="/auth/bind-medusa">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiBindMedusaIdentity"/>
         </operation>
     </resource>
 
