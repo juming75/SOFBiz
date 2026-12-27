@@ -8,6 +8,7 @@ import {
   sendChannelError,
   sendChannelUnexpected,
 } from "../../../lib/channel-hub/http"
+import { enforceChannelStoreScope } from "../../../lib/authz"
 import {
   CHANNEL_STATUSES,
   PLATFORM_TYPES,
@@ -62,6 +63,15 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
   const input = validation.value
   try {
+    if (input.store_profile_id) {
+      const scope = await enforceChannelStoreScope(req, {
+        store_profile_id: input.store_profile_id,
+      })
+      if (!scope.allowed) {
+        sendChannelError(res, scope.statusCode, scope.code, scope.message)
+        return
+      }
+    }
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
     const existing = await service.findChannelAccountByCode(input.code)
     if (existing) {

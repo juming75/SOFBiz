@@ -40,6 +40,28 @@
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
+    <service name="carpaiListUnifiedAccounts" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiAuthServices.groovy"
+            invoke="carpaiListUnifiedAccounts">
+        <description>Read-only list of OFBiz business accounts for unified identity migration (masked email + sha256 hash).</description>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListAuthAudit" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiAuthServices.groovy"
+            invoke="carpaiListAuthAudit">
+        <description>Read-only auth audit sampling (masked identifiers) for MLPS audit verification.</description>
+        <attribute name="eventType" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
     <service name="carpaiSsoExchange" engine="groovy" auth="false" use-transaction="true"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiAuthServices.groovy"
             invoke="carpaiSsoExchange">

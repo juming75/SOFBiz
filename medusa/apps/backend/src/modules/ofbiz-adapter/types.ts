@@ -155,6 +155,21 @@ export interface ErpChannelReconcileInventory {
   freeToAllocate: number
 }
 
+export interface ErpUnifiedAccount {
+  userLoginId: string
+  roleTypeId: "FACTORY" | "MERCHANT" | "BUYER"
+  partyId?: string | null
+  enabled: boolean
+  emailMasked?: string | null
+  emailHash?: string | null
+  medusaUserId?: string | null
+}
+
+export interface ErpUnifiedAccountsResponse {
+  accounts: ErpUnifiedAccount[]
+  total: number
+}
+
 export interface ErpChannelReconcileResponse {
   channelCode: string
   generatedAt: string

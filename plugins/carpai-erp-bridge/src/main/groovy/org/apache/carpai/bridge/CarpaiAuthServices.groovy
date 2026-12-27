@@ -249,6 +249,114 @@ Map carpaiBindMedusaIdentity() {
     }
 }
 
+/**
+ * Phase 3: 历史账号迁移的 OFBiz 账号清单（只读、服务鉴权）。
+ * 仅返回脱敏邮箱与邮箱哈希（用于与 Medusa 管理员邮箱匹配），不返回密码或明文邮箱。
+ */
+Map carpaiListUnifiedAccounts() {
+    try {
+        List<GenericValue> loginRows = EntityQuery.use(delegator).from('UserLogin')
+                .orderBy('userLoginId').queryList()
+        List<Map> accounts = []
+        for (GenericValue ul : loginRows) {
+            String userLoginId = ul.getString('userLoginId')
+            String roleTypeId = resolveBusinessRole(userLoginId)
+            if (!roleTypeId) {
+                continue
+            }
+            String partyId = ul.getString('partyId')
+            String email = findUnifiedEmail(partyId, userLoginId)
+            String emailNormalized = email ? email.trim().toLowerCase(Locale.ROOT) : null
+            String medusaUserId = null
+            GenericValue identityMap = EntityQuery.use(delegator).from('CarpaiIdentityMap')
+                    .where('userLoginId', userLoginId).queryOne()
+            if (identityMap != null) {
+                medusaUserId = identityMap.getString('medusaUserId')
+            }
+            accounts.add([
+                    userLoginId: userLoginId,
+                    roleTypeId: roleTypeId,
+                    partyId: partyId,
+                    enabled: ul.getString('enabled') != 'N',
+                    emailMasked: emailNormalized ? maskIdentifier(emailNormalized) : null,
+                    emailHash: emailNormalized ? sha256(emailNormalized) : null,
+                    medusaUserId: medusaUserId
+            ])
+        }
+        return ok([accounts: accounts, total: accounts.size()])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiAuthServices')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+String findUnifiedEmail(String partyId, String userLoginId) {
+    if (partyId) {
+        List<GenericValue> contacts = EntityQuery.use(delegator).from('PartyContactMech')
+                .where('partyId', partyId, 'contactMechTypeId', 'EMAIL_ADDRESS')
+                .orderBy('-fromDate').queryList()
+        for (GenericValue contact : contacts) {
+            GenericValue mech = EntityQuery.use(delegator).from('ContactMech')
+                    .where('contactMechId', contact.getString('contactMechId')).queryOne()
+            String info = mech?.getString('infoString')
+            if (info) {
+                return info
+            }
+        }
+    }
+    return userLoginId?.contains('@') ? userLoginId : null
+}
+
+/**
+ * Phase 3: 认证审计抽样查询（等保三级留痕核验，只读、服务鉴权）。
+ */
+Map carpaiListAuthAudit() {
+    try {
+        int limit = 50
+        if (parameters.limit != null) {
+            try {
+                limit = Integer.parseInt(parameters.limit.toString())
+            } catch (NumberFormatException ignored) {
+                limit = 50
+            }
+        }
+        if (limit <= 0) {
+            limit = 50
+        }
+        if (limit > 200) {
+            limit = 200
+        }
+        String eventType = parameters.eventType?.toString()?.trim()?.toUpperCase(Locale.ROOT)
+        List<GenericValue> rows
+        if (eventType) {
+            rows = EntityQuery.use(delegator).from('CarpaiAuthAudit')
+                    .where('eventType', eventType)
+                    .orderBy('-createdDate').queryList()
+        } else {
+            rows = EntityQuery.use(delegator).from('CarpaiAuthAudit')
+                    .orderBy('-createdDate').queryList()
+        }
+        List<Map> items = []
+        for (GenericValue row : rows.take(limit)) {
+            Timestamp created = row.getTimestamp('createdDate')
+            items.add([
+                    auditId: row.getString('auditId'),
+                    eventType: row.getString('eventType'),
+                    userLoginId: row.getString('userLoginId'),
+                    roleTypeId: row.getString('roleTypeId'),
+                    identifierMasked: row.getString('identifierMasked'),
+                    result: row.getString('result'),
+                    reason: row.getString('reason'),
+                    createdDate: created ? created.toInstant().toString() : null
+            ])
+        }
+        return ok([items: items, total: rows.size(), limit: limit, eventType: eventType])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiAuthServices')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
 String resolveUserLoginId(String identifier) {
     GenericValue direct = EntityQuery.use(delegator).from('UserLogin')
             .where('userLoginId', identifier).queryOne()

@@ -628,6 +628,63 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/auth/unified-accounts:
+    get:
+      tags: [orders]
+      operationId: listErpUnifiedAccounts
+      summary: 统一登录历史账号迁移清单（服务鉴权，仅返回脱敏邮箱与邮箱哈希）
+      description: 返回已分配 SOFBiz 业务角色的 OFBiz 账号（含 BUYER 以便迁移脚本输出 excluded_buyer），不返回明文邮箱或密钥。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 账号清单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnifiedAccountsEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/auth/audit-logs:
+    get:
+      tags: [orders]
+      operationId: listErpAuthAuditLogs
+      summary: 统一登录认证审计抽样查询（服务鉴权，脱敏标识）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+          example: LOGIN_SUCCESS
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 认证审计样本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuditListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /carpai/after-sales:
     post:
       tags: [after-sales]
@@ -1925,6 +1982,93 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/BindMedusaIdentityResult'
+
+    UnifiedAccountRecord:
+      type: object
+      required: [userLoginId, roleTypeId, enabled]
+      properties:
+        userLoginId:
+          type: string
+        roleTypeId:
+          type: string
+          enum: [FACTORY, MERCHANT, BUYER]
+        partyId:
+          type: string
+        enabled:
+          type: boolean
+        emailMasked:
+          type: string
+        emailHash:
+          type: string
+          description: 小写邮箱的 SHA-256 hex，用于与 Medusa 管理员邮箱匹配
+        medusaUserId:
+          type: string
+
+    UnifiedAccountsResponse:
+      type: object
+      required: [accounts, total]
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnifiedAccountRecord'
+        total:
+          type: integer
+
+    UnifiedAccountsEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/UnifiedAccountsResponse'
+
+    AuthAuditRecord:
+      type: object
+      required: [auditId, eventType, result, createdDate]
+      properties:
+        auditId:
+          type: string
+        eventType:
+          type: string
+          example: LOGIN_SUCCESS
+        userLoginId:
+          type: string
+        roleTypeId:
+          type: string
+        identifierMasked:
+          type: string
+        result:
+          type: string
+          enum: [success, failure]
+        reason:
+          type: string
+        createdDate:
+          type: string
+          format: date-time
+
+    AuthAuditListResponse:
+      type: object
+      required: [items, total, limit]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthAuditRecord'
+        total:
+          type: integer
+        limit:
+          type: integer
+        eventType:
+          type: string
+
+    AuthAuditListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AuthAuditListResponse'
 
     OrderStatusEvent:
       type: object

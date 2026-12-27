@@ -55,7 +55,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   try {
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
-    const channel = await loadChannelOr404(service, res, id)
+    const channel = await loadChannelOr404(req, service, res, id)
     if (!channel) return
     const channelCode = requireOfbizChannelCode(channel, res)
     if (!channelCode) return
@@ -115,7 +115,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const limit = queryInt(req.query.limit, 50, 1, 200)
   try {
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
-    const channel = await loadChannelOr404(service, res, id)
+    const channel = await loadChannelOr404(req, service, res, id)
     if (!channel) return
     const channelCode = requireOfbizChannelCode(channel, res)
     if (!channelCode) return

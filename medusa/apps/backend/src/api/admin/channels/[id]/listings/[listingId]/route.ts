@@ -7,6 +7,7 @@ import {
   sendChannelError,
   sendChannelUnexpected,
 } from "../../../../../../lib/channel-hub/http"
+import { loadChannelOr404 } from "../../../../../../lib/channel-hub/ofbiz-proxy"
 import type { ChannelHubServiceLike } from "../../../../../../lib/channel-hub/types"
 import { validateListingUpdateInput } from "../../../../../../lib/channel-hub/validation"
 import { outboxListingUpdatedKey } from "../../../../../../lib/channel-hub/publish"
@@ -24,11 +25,8 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
   const listingId = pathParam(req, "listingId")
   try {
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
-    const channel = await service.findChannelAccountById(id)
-    if (!channel) {
-      sendChannelError(res, 404, 40417, `渠道档案不存在: ${id}`)
-      return
-    }
+    const channel = await loadChannelOr404(req, service, res, id)
+    if (!channel) return
     const existing = await service.findChannelListingById(listingId, channel.id)
     if (!existing) {
       sendChannelError(res, 404, 40418, `渠道 Listing 不存在: ${listingId}`)

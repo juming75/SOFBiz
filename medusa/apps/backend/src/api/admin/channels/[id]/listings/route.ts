@@ -9,6 +9,7 @@ import {
   sendChannelError,
   sendChannelUnexpected,
 } from "../../../../../lib/channel-hub/http"
+import { loadChannelOr404 } from "../../../../../lib/channel-hub/ofbiz-proxy"
 import {
   LISTING_STATUSES,
   type ChannelHubServiceLike,
@@ -31,11 +32,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const limit = queryInt(req.query.limit, 20, 1, 100)
   try {
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
-    const channel = await service.findChannelAccountById(id)
-    if (!channel) {
-      sendChannelError(res, 404, 40417, `渠道档案不存在: ${id}`)
-      return
-    }
+    const channel = await loadChannelOr404(req, service, res, id)
+    if (!channel) return
     const filter: Record<string, unknown> = { channel_account_id: channel.id }
     if (status) filter.status = status
     if (variantId) filter.variant_id = variantId
@@ -59,11 +57,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const id = pathParam(req, "id")
   try {
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
-    const channel = await service.findChannelAccountById(id)
-    if (!channel) {
-      sendChannelError(res, 404, 40417, `渠道档案不存在: ${id}`)
-      return
-    }
+    const channel = await loadChannelOr404(req, service, res, id)
+    if (!channel) return
     const validation = validateListingCreateInput(bodyObject(req), channel.config)
     if (!validation.ok) {
       sendChannelError(res, 422, 42242, validation.message, { errors: validation.errors })

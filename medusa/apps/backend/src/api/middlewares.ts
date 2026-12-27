@@ -1,9 +1,14 @@
 import { configureStoreSearch, defineMiddlewares } from '@medusajs/framework/http'
+import { sofbizAdminRoleGuard } from '../lib/authz'
 
 // The product index declares filterable `status` and `sales_channel_ids`, so
 // the route narrows it to published products in the key's sales channels.
 export default defineMiddlewares({
   routes: [
+    {
+      matcher: '/admin/*',
+      middlewares: [sofbizAdminRoleGuard],
+    },
     {
       method: ['POST'],
       matcher: '/store/search',

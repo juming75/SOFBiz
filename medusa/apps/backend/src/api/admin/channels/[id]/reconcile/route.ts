@@ -24,7 +24,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const productId = queryString(req.query.productId) ?? queryString(req.query.product_id)
   try {
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
-    const channel = await loadChannelOr404(service, res, id)
+    const channel = await loadChannelOr404(req, service, res, id)
     if (!channel) return
     const channelCode = requireOfbizChannelCode(channel, res)
     if (!channelCode) return

@@ -190,6 +190,20 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 统一登录 Phase 3：历史账号迁移账号清单（服务鉴权，脱敏邮箱 + 邮箱哈希） -->
+    <resource name="auth-unified-accounts" path="/auth/unified-accounts">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListUnifiedAccounts"/>
+        </operation>
+    </resource>
+
+    <!-- 统一登录 Phase 3：认证审计抽样（服务鉴权，脱敏标识） -->
+    <resource name="auth-audit-logs" path="/auth/audit-logs">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListAuthAudit"/>
+        </operation>
+    </resource>
+
     <!-- ========== SOFBiz ↔ 园区平台 对接端点 (4 个新增 + token) ========== -->
 
     <!-- 0. 园区平台换 JWT: API key/secret → HS256 自签 token

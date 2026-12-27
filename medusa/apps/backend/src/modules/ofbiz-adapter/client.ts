@@ -6,6 +6,7 @@ import type {
   ErpChannelAllocationReleaseRequest,
   ErpChannelInventoryResponse,
   ErpChannelReconcileResponse,
+  ErpUnifiedAccountsResponse,
   ErpEnvelope,
   ErpInventoryAvailability,
   ErpInventoryTransferRequest,
@@ -298,6 +299,12 @@ export class OfbizClient {
       body: payload,
       idempotencyKey: payload.requestId,
       timeoutMs: 15_000,
+    })
+  }
+
+  listUnifiedAccounts(): Promise<ErpUnifiedAccountsResponse> {
+    return this.request<ErpUnifiedAccountsResponse>({
+      path: "/carpai/auth/unified-accounts",
     })
   }
 

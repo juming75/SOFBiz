@@ -7,6 +7,8 @@ import {
   sendChannelError,
   sendChannelUnexpected,
 } from "../../../../lib/channel-hub/http"
+import { enforceChannelStoreScope } from "../../../../lib/authz"
+import { loadChannelOr404 } from "../../../../lib/channel-hub/ofbiz-proxy"
 import type { ChannelHubServiceLike } from "../../../../lib/channel-hub/types"
 import { validateChannelAccountUpdate } from "../../../../lib/channel-hub/validation"
 
@@ -18,11 +20,8 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
   const id = pathParam(req, "id")
   try {
     const service = req.scope.resolve(CHANNEL_HUB_MODULE) as unknown as ChannelHubServiceLike
-    const existing = await service.findChannelAccountById(id)
-    if (!existing) {
-      sendChannelError(res, 404, 40417, `渠道档案不存在: ${id}`)
-      return
-    }
+    const existing = await loadChannelOr404(req, service, res, id)
+    if (!existing) return
     const validation = validateChannelAccountUpdate(existing, bodyObject(req))
     if (!validation.ok) {
       sendChannelError(res, 422, validation.code, validation.message, { errors: validation.errors })
@@ -32,6 +31,18 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
     if (Object.keys(updates).length === 0) {
       res.json({ channel: existing })
       return
+    }
+    if (
+      typeof (updates as Record<string, unknown>).store_profile_id === "string" &&
+      (updates as Record<string, unknown>).store_profile_id !== existing.store_profile_id
+    ) {
+      const scope = await enforceChannelStoreScope(req, {
+        store_profile_id: (updates as Record<string, unknown>).store_profile_id as string,
+      })
+      if (!scope.allowed) {
+        sendChannelError(res, scope.statusCode, scope.code, scope.message)
+        return
+      }
     }
     const channel = await service.updateChannelAccounts({ id, ...updates })
     res.json({ channel })

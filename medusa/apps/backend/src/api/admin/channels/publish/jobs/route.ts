@@ -16,6 +16,7 @@ import {
   type PublishJobRequest,
 } from "../../../../../lib/channel-hub/publish"
 import { enqueueOutbox } from "../../../../../lib/channel-hub/publish-engine"
+import { enforceChannelStoreScope } from "../../../../../lib/authz"
 import { planPublishTasks } from "../../../../../lib/channel-hub/rules"
 import type {
   ChannelAccountRecord,
@@ -56,11 +57,25 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       const map = new Map<string, ChannelAccountRecord>()
       for (const id of request.channelAccountIds ?? []) {
         const account = await service.findChannelAccountById(id)
-        if (account) map.set(account.id, account)
+        if (account) {
+          const scope = await enforceChannelStoreScope(req, account)
+          if (!scope.allowed) {
+            sendChannelError(res, scope.statusCode, scope.code, scope.message)
+            return
+          }
+          map.set(account.id, account)
+        }
       }
       for (const code of request.channelCodes ?? []) {
         const account = await service.findChannelAccountByCode(code)
-        if (account) map.set(account.id, account)
+        if (account) {
+          const scope = await enforceChannelStoreScope(req, account)
+          if (!scope.allowed) {
+            sendChannelError(res, scope.statusCode, scope.code, scope.message)
+            return
+          }
+          map.set(account.id, account)
+        }
       }
       selectedAccounts = [...map.values()]
     }
@@ -103,7 +118,14 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     for (const listing of uniqueListings) {
       if (!accountById.has(listing.channel_account_id)) {
         const account = await service.findChannelAccountById(listing.channel_account_id)
-        if (account) accountById.set(account.id, account)
+        if (account) {
+          const scope = await enforceChannelStoreScope(req, account)
+          if (!scope.allowed) {
+            sendChannelError(res, scope.statusCode, scope.code, scope.message)
+            return
+          }
+          accountById.set(account.id, account)
+        }
       }
     }
     const channelAccounts = uniqueListings

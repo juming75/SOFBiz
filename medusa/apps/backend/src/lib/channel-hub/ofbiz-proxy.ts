@@ -9,6 +9,7 @@ import type {
   ErpChannelInventoryResponse,
   ErpChannelReconcileResponse,
 } from "../../modules/ofbiz-adapter/types"
+import { enforceChannelStoreScope } from "../authz"
 import { sendChannelError } from "./http"
 import type { ChannelAccountRecord, ChannelHubServiceLike } from "./types"
 
@@ -65,6 +66,7 @@ export function sendOfbizProxyError(res: MedusaResponse, error: unknown, fallbac
 }
 
 export async function loadChannelOr404(
+  req: MedusaRequest,
   service: ChannelHubServiceLike,
   res: MedusaResponse,
   id: string
@@ -72,6 +74,11 @@ export async function loadChannelOr404(
   const channel = await service.findChannelAccountById(id)
   if (!channel) {
     sendChannelError(res, 404, 40417, `渠道档案不存在: ${id}`)
+    return null
+  }
+  const scope = await enforceChannelStoreScope(req, channel)
+  if (!scope.allowed) {
+    sendChannelError(res, scope.statusCode, scope.code, scope.message)
     return null
   }
   return channel
