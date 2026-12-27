@@ -101,12 +101,23 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
     const existing = await service.findWebhookInboxByEvent(channel.code, event.eventId)
     if (existing) {
+      let attempts = Number(existing.attempts ?? 0)
+      try {
+        const updated = await service.updateChannelWebhookInboxes({
+          id: existing.id,
+          attempts: attempts + 1,
+        })
+        attempts = Number(updated.attempts ?? attempts + 1)
+      } catch {
+        // 重复事件观测计数失败不影响幂等返回
+      }
       res.status(200).json({
         ignored: true,
         duplicate: true,
         eventId: event.eventId,
         inboxId: existing.id,
         status: existing.status,
+        attempts,
       })
       return
     }
@@ -128,6 +139,16 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     } catch (error) {
       if (isUniqueViolation(error)) {
         const raced = await service.findWebhookInboxByEvent(channel.code, event.eventId)
+        if (raced) {
+          try {
+            await service.updateChannelWebhookInboxes({
+              id: raced.id,
+              attempts: Number(raced.attempts ?? 0) + 1,
+            })
+          } catch {
+            // ignore observability failure
+          }
+        }
         res.status(200).json({
           ignored: true,
           duplicate: true,

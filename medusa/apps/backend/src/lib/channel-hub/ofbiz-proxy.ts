@@ -7,6 +7,7 @@ import type {
   ErpChannelAllocationList,
   ErpChannelAllocationReleaseRequest,
   ErpChannelInventoryResponse,
+  ErpChannelReconcileResponse,
 } from "../../modules/ofbiz-adapter/types"
 import { sendChannelError } from "./http"
 import type { ChannelAccountRecord, ChannelHubServiceLike } from "./types"
@@ -30,6 +31,10 @@ export interface OfbizChannelProxyLike {
     allocationId: string,
     payload: ErpChannelAllocationReleaseRequest
   ) => Promise<ErpChannelAllocationDocument>
+  reconcileChannel: (
+    channelCode: string,
+    params?: { productId?: string }
+  ) => Promise<ErpChannelReconcileResponse>
 }
 
 export function resolveOfbizProxy(req: MedusaRequest): OfbizChannelProxyLike {

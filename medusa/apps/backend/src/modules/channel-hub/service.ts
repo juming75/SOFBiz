@@ -12,6 +12,7 @@ import type {
   ChannelOutboxRecord,
   ChannelPublishJobRecord,
   ChannelPublishTaskRecord,
+  ChannelStockSyncStateRecord,
   ChannelWebhookInboxRecord,
 } from "../../lib/channel-hub/types"
 
@@ -206,6 +207,62 @@ class ChannelHubModuleService extends MedusaService({
       { take: 1 }
     )
     return (item as unknown as ChannelWebhookInboxRecord) ?? null
+  }
+
+  // -------------------------------------------------------------------------
+  // 渠道库存同步状态（Task 6）
+  // -------------------------------------------------------------------------
+
+  async findChannelStockSyncState(
+    channelAccountId: string,
+    variantId: string
+  ): Promise<ChannelStockSyncStateRecord | null> {
+    if (!channelAccountId || !variantId) return null
+    const [row] = await this.listChannelStockSyncStates(
+      { channel_account_id: channelAccountId, variant_id: variantId },
+      { take: 1 }
+    )
+    return (row as unknown as ChannelStockSyncStateRecord) ?? null
+  }
+
+  async upsertChannelStockSyncState(input: {
+    channelAccountId: string
+    variantId: string
+    data: Record<string, unknown>
+  }): Promise<ChannelStockSyncStateRecord> {
+    const existing = await this.findChannelStockSyncState(input.channelAccountId, input.variantId)
+    if (existing) {
+      const updated = await this.updateChannelStockSyncStates({
+        id: existing.id,
+        ...input.data,
+      } as never)
+      return firstRow(updated as unknown as ChannelStockSyncStateRecord | ChannelStockSyncStateRecord[]) as ChannelStockSyncStateRecord
+    }
+    try {
+      const created = await this.createChannelStockSyncStates({
+        channel_account_id: input.channelAccountId,
+        variant_id: input.variantId,
+        last_pushed_qty: null,
+        last_pushed_version: 0,
+        platform_reported_qty: null,
+        status: "PENDING",
+        last_error: null,
+        last_pushed_at: null,
+        last_reported_at: null,
+        ...input.data,
+      } as never)
+      return created as unknown as ChannelStockSyncStateRecord
+    } catch (error) {
+      const raced = await this.findChannelStockSyncState(input.channelAccountId, input.variantId)
+      if (raced) {
+        const updated = await this.updateChannelStockSyncStates({
+          id: raced.id,
+          ...input.data,
+        } as never)
+        return firstRow(updated as unknown as ChannelStockSyncStateRecord | ChannelStockSyncStateRecord[]) as ChannelStockSyncStateRecord
+      }
+      throw error
+    }
   }
 }
 

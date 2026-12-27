@@ -117,6 +117,53 @@ export interface ErpChannelInventoryResponse {
   facilities: ErpChannelInventoryFacility[]
 }
 
+export interface ErpChannelReconcileEntry {
+  entryId: string
+  allocationId: string
+  channelCode: string
+  productId: string
+  facilityId: string
+  entryType: string
+  quantity: number
+  orderId?: string | null
+  orderItemSeqId?: string | null
+  requestId?: string | null
+  idempotencyKey: string
+  createdDate: string
+}
+
+export interface ErpChannelReconcileDeduction {
+  orderId: string
+  deductionId?: string | null
+  orderItemSeqId?: string | null
+  productId: string
+  facilityId?: string | null
+  requestedQuantity?: number
+  deductedQuantity: number
+  shortQuantity?: number
+  deductionStatusId?: string | null
+  missingDeduction?: boolean
+}
+
+export interface ErpChannelReconcileInventory {
+  productId: string
+  facilityId: string
+  onHand: number
+  atp: number
+  allocatedRemaining: number
+  otherAllocated: number
+  freeToAllocate: number
+}
+
+export interface ErpChannelReconcileResponse {
+  channelCode: string
+  generatedAt: string
+  allocations: ErpChannelAllocationDocument[]
+  entries: ErpChannelReconcileEntry[]
+  deductions: ErpChannelReconcileDeduction[]
+  inventory: ErpChannelReconcileInventory[]
+}
+
 export type ErpOrderCreateResponse = components['schemas']['OrderCreateResponse'] & {
   inventoryDeduction?: ErpSalesDeductionDocument
 }

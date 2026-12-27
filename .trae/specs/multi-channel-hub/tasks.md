@@ -126,7 +126,7 @@
 
 ## Task 6: 渠道可售同步状态、三方对账与并发回归（步骤 4 前收口）
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `medium`
 - **Depends On**: Task 3, Task 5
 - **Description**:
@@ -139,6 +139,13 @@
   - `rule` TR-6.1: 对账平衡数据集差异为 0；人为构造差异可被分类识别；脚本不自动改账。
   - `rule` TR-6.2: 推送失败不伪造 `SYNCED`；版本单调且回退有审计；外部数据不可用时明确 `blocked`。
   - `rule` TR-6.3: 并发与重放冒烟全部通过，既有库存/销售/售后冒烟无回归。
+- **Completion Evidence (2026-12-27)**:
+  - 推送状态机：`src/lib/channel-hub/stock-sync.ts` 实现 `computeChannelSellable`（DEDICATED 聚合分配余量、SHARED 聚合自由可分配，按 buffer 计算并透传 `resolveSellableQty` 负数异常）、`nextPushVersion`（仅成功递增）、`isQuantityRollback`、`toStockSyncStateView`；`channel-hub/service.ts` 新增 `findChannelStockSyncState`/`upsertChannelStockSyncState`。
+  - Admin API：新增 `POST/GET /admin/channels/[id]/stock-sync`（按 OFBiz O4 快照计算可售并调用适配器 `pushStock`；成功写 SYNCED + 单调版本；失败返回 502/50203 且保留 FAILED/last_error、版本不变；数量回退写 `stock.qty.rollback` 审计并记录 `channel.stock_sync.push`）；A16 `GET /admin/channels/[id]/inventory/[productId]` 保存 `platform_reported_qty/last_reported_at` 快照并实现 OFBiz 不可达回退最近快照 `stale=true`（无快照时返回错误，不伪造）；`/hooks/channels/[channelCode]` 对重复 eventId 递增 `attempts` 供对账观测。
+  - 只读对账：OFBiz 新增 `carpaiReconcileChannel`（O6 `GET /carpai/channels/{channelCode}/reconcile`，只读聚合分配头/流水、DEDICATED 销售扣减与相关库存余额；同步 `servicedef/services.xml`、`carpai.rest.xml`、OpenAPI、ofbiz-adapter 与 `ofbiz-proxy`）；Medusa 新增纯函数 `src/lib/channel-hub/reconcile.ts` 的 `reconcileSummary`（6 类差异与 blocked 输出）与 `GET /admin/channels/[id]/reconcile`（平台订单侧未接入标记 `platform.status=blocked`，不伪造平台数据；写 `channel.reconcile.read` 审计）。
+  - 单测：`src/lib/__tests__/channel-reconcile.unit.spec.ts` 新增对账 9 项 + 库存同步 5 项；与 Task 3 单测合计 **3 suites / 84 tests passed**（覆盖 6 类差异分类与平台订单不可用 blocked）。
+  - 实机验证：OFBiz `compileGroovy` 通过并重启（O6 实查返回 200 空快照结构正确）；Medusa 重新 build 并重启 :9000；`channel-reconcile-smoke.cjs` 实机 **21 passed / 0 failed / 1 blocked**（平衡数据集差异 0；DEDICATED+buffer 推送 9/v1、回退 6/v2 且审计可查；A16 fresh 快照落库；推送失败保持 FAILED/v0 且恢复后重试 v1；重复 Webhook attempts=2 且对账分类 `DUPLICATE_WEBHOOK`；失败态分类 `STOCK_PUSH_LAG`；并发两单各 2 件 + 释放 1 件不超分配、余量与流水/扣减一致；平台订单 `platform.status=blocked`）。
+  - 回归：`channel-hub-smoke.cjs` **42 passed / 0 failed / 2 blocked**、`channel-allocation-smoke.cjs` **31 passed / 0 failed**、`channel-dedicated-order-smoke.cjs` **15 passed / 0 failed**、`channel-admin-proxy-smoke.cjs` **19 passed / 0 failed**、`sales-deduction-smoke.cjs` **12 passed / 0 failed**、`warehouse-pricing-smoke.cjs` **22 passed / 0 failed**；`check_consistency.py` 与 `secret_scan.py` 通过。说明：A16 的 `stale=true` 回退路径已实现但本轮未做停机演练（仅验证 fresh 快照与选路代码）；外部平台订单 API 未接入项按 `blocked` 列示。
 
 ## Task 7: 文档回填、全量门禁与精确提交
 

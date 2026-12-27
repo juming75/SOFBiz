@@ -5,6 +5,7 @@ import type {
   ErpChannelAllocationList,
   ErpChannelAllocationReleaseRequest,
   ErpChannelInventoryResponse,
+  ErpChannelReconcileResponse,
   ErpEnvelope,
   ErpInventoryAvailability,
   ErpInventoryTransferRequest,
@@ -297,6 +298,18 @@ export class OfbizClient {
       body: payload,
       idempotencyKey: payload.requestId,
       timeoutMs: 15_000,
+    })
+  }
+
+  reconcileChannel(
+    channelCode: string,
+    params: { productId?: string } = {}
+  ): Promise<ErpChannelReconcileResponse> {
+    const search = new URLSearchParams()
+    if (params.productId) search.set('productId', params.productId)
+    const query = search.toString() ? `?${search.toString()}` : ''
+    return this.request<ErpChannelReconcileResponse>({
+      path: `/carpai/channels/${encodeURIComponent(channelCode)}/reconcile${query}`,
     })
   }
 

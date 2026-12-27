@@ -7,6 +7,7 @@ import type {
   ErpChannelAllocationList,
   ErpChannelAllocationReleaseRequest,
   ErpChannelInventoryResponse,
+  ErpChannelReconcileResponse,
   ErpInventoryAvailability,
   ErpInventoryTransferRequest,
   ErpInventoryTransferResult,
@@ -113,6 +114,13 @@ class OfbizAdapterModuleService extends MedusaService({
     payload: ErpChannelAllocationReleaseRequest
   ): Promise<ErpChannelAllocationDocument> {
     return this.client.releaseChannelAllocation(channelCode, allocationId, payload)
+  }
+
+  reconcileChannel(
+    channelCode: string,
+    params: { productId?: string } = {}
+  ): Promise<ErpChannelReconcileResponse> {
+    return this.client.reconcileChannel(channelCode, params)
   }
 
   createOrder(payload: ErpOrderCreateRequest): Promise<ErpOrderCreateResponse> {

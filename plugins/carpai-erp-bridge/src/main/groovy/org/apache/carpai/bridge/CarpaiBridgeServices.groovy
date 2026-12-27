@@ -1880,6 +1880,169 @@ Map carpaiGetChannelInventory() {
     }
 }
 
+/**
+ * O6: 渠道只读对账快照（Task 6）。返回分配头/流水、DEDICATED 订单销售扣减与相关库存余额，
+ * 不做任何写操作；差异分类在 Medusa 侧 reconcileSummary 纯函数中完成。
+ */
+Map carpaiReconcileChannel() {
+    try {
+        String channelCode = normalizeChannelCode(parameters.channelCode)
+        if (!channelCode) {
+            return fail(422, 42243, '渠道码非法（需 1-20 位大写字母/数字/下划线/连字符）')
+        }
+        String productFilter = parameters.productId?.toString()?.trim()
+        Timestamp now = UtilDateTime.nowTimestamp()
+
+        List<GenericValue> allocationRows = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+                .where('channelCode', channelCode)
+                .orderBy('createdDate', 'allocationId')
+                .queryList()
+                .findAll { GenericValue row ->
+                    !productFilter || row.getString('productId') == productFilter
+                }
+        Set<String> allocationIds = new TreeSet<String>()
+        List<Map> allocations = []
+        for (GenericValue row : allocationRows) {
+            allocationIds.add(row.getString('allocationId'))
+            allocations.add(buildChannelAllocationDocument(row, false))
+        }
+
+        List<GenericValue> entryRows = EntityQuery.use(delegator).from('CarpaiChannelAllocationEntry')
+                .where('channelCode', channelCode)
+                .orderBy('createdDate', 'entryId')
+                .queryList()
+        List<Map> entries = []
+        for (GenericValue entry : entryRows) {
+            if (!allocationIds.contains(entry.getString('allocationId'))) {
+                continue
+            }
+            entries.add([
+                    entryId       : entry.getString('entryId'),
+                    allocationId  : entry.getString('allocationId'),
+                    channelCode   : entry.getString('channelCode'),
+                    productId     : entry.getString('productId'),
+                    facilityId    : entry.getString('facilityId'),
+                    entryType     : entry.getString('entryType'),
+                    quantity      : entry.getBigDecimal('quantity'),
+                    orderId       : entry.getString('orderId'),
+                    orderItemSeqId: entry.getString('orderItemSeqId'),
+                    requestId     : entry.getString('requestId'),
+                    idempotencyKey: entry.getString('idempotencyKey'),
+                    createdDate   : rfc3339(entry.getTimestamp('createdDate'))
+            ])
+        }
+
+        List<GenericValue> channelOrderAttrs = EntityQuery.use(delegator).from('OrderAttribute')
+                .where('attrName', 'CARPAI_CHANNEL_CODE', 'attrValue', channelCode)
+                .queryList()
+        List<Map> deductions = []
+        for (GenericValue attr : channelOrderAttrs) {
+            String orderId = attr.getString('orderId')
+            if (!orderId || getOrderAttributeValue(orderId, 'CARPAI_INVENTORY_MODE') != 'DEDICATED') {
+                continue
+            }
+            GenericValue deduction = EntityQuery.use(delegator).from('CarpaiSalesDeduction')
+                    .where('orderId', orderId).queryOne()
+            if (deduction == null) {
+                List<GenericValue> orderItems = EntityQuery.use(delegator).from('OrderItem')
+                        .where('orderId', orderId, 'orderItemTypeId', 'PRODUCT_ORDER_ITEM')
+                        .orderBy('orderItemSeqId').queryList()
+                for (GenericValue orderItem : orderItems) {
+                    String productId = orderItem.getString('productId')
+                    if (productFilter && productId != productFilter) {
+                        continue
+                    }
+                    BigDecimal requested = orderItem.getBigDecimal('quantity') ?: BigDecimal.ZERO
+                    deductions.add([
+                            orderId         : orderId,
+                            orderItemSeqId  : orderItem.getString('orderItemSeqId'),
+                            productId       : productId,
+                            facilityId      : resolveSalesDeductionFacility(productId),
+                            requestedQuantity: requested,
+                            deductedQuantity: BigDecimal.ZERO,
+                            shortQuantity   : requested,
+                            missingDeduction: true
+                    ])
+                }
+                continue
+            }
+            List<GenericValue> deductionItems = EntityQuery.use(delegator).from('CarpaiSalesDeductionItem')
+                    .where('deductionId', deduction.getString('deductionId'))
+                    .orderBy('deductionItemId').queryList()
+            for (GenericValue item : deductionItems) {
+                String productId = item.getString('productId')
+                if (productFilter && productId != productFilter) {
+                    continue
+                }
+                deductions.add([
+                        orderId          : orderId,
+                        deductionId      : deduction.getString('deductionId'),
+                        orderItemSeqId   : item.getString('orderItemSeqId'),
+                        productId        : productId,
+                        facilityId       : item.getString('facilityId'),
+                        requestedQuantity: item.getBigDecimal('requestedQuantity'),
+                        deductedQuantity : item.getBigDecimal('deductedQuantity'),
+                        shortQuantity    : item.getBigDecimal('shortQuantity'),
+                        deductionStatusId: deduction.getString('statusId')
+                ])
+            }
+        }
+
+        TreeSet<String> pairKeys = new TreeSet<String>()
+        Map<String, List<String>> pairs = [:]
+        for (Map allocation : allocations) {
+            String key = "${allocation.productId}|${allocation.facilityId}".toString()
+            if (!pairs.containsKey(key)) {
+                pairs.put(key, [allocation.productId as String, allocation.facilityId as String])
+            }
+        }
+        for (Map deduction : deductions) {
+            String productId = deduction.productId as String
+            String facilityId = deduction.facilityId as String
+            if (productId && facilityId) {
+                String key = "${productId}|${facilityId}".toString()
+                if (!pairs.containsKey(key)) {
+                    pairs.put(key, [productId, facilityId])
+                }
+            }
+        }
+        pairKeys.addAll(pairs.keySet())
+        List<Map> inventory = []
+        for (String key : pairKeys) {
+            List<String> pair = pairs.get(key)
+            String productId = pair[0]
+            String facilityId = pair[1]
+            Map balance = facilityBalance(productId, facilityId)
+            BigDecimal onHand = (BigDecimal) (balance.get('onHand') ?: BigDecimal.ZERO)
+            BigDecimal atp = (BigDecimal) (balance.get('availableToPromise') ?: BigDecimal.ZERO)
+            BigDecimal allocatedRemaining = sumAllocatedRemaining(productId, facilityId, channelCode)
+            BigDecimal allocatedAll = sumAllocatedRemaining(productId, facilityId, null)
+            BigDecimal freeToAllocate = atp.subtract(allocatedAll)
+            inventory.add([
+                    productId         : productId,
+                    facilityId        : facilityId,
+                    onHand            : onHand,
+                    atp               : atp,
+                    allocatedRemaining: allocatedRemaining,
+                    otherAllocated    : allocatedAll.subtract(allocatedRemaining),
+                    freeToAllocate    : freeToAllocate
+            ])
+        }
+
+        return ok([
+                channelCode: channelCode,
+                generatedAt: rfc3339(now),
+                allocations: allocations,
+                entries    : entries,
+                deductions : deductions,
+                inventory  : inventory
+        ], 200)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
 Map ok(Object data, int httpStatus = 200) {
     return [code: 0, message: 'ok', httpResponseStatus: httpStatus, data: compact(data)]
 }

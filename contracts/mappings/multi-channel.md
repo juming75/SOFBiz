@@ -401,6 +401,8 @@ export interface ChannelAdapter {
 
 差异输出字段：`channelCode`, `productId`, `facilityId`, `date`, `diffType`（`PLATFORM_NOT_POSTED`/`ALLOCATION_LEDGER_MISMATCH`/`DEDUCTION_MISMATCH`/`DUPLICATE_WEBHOOK`/`STOCK_PUSH_LAG`/`NEGATIVE_FREE_STOCK`）, `expected`, `actual`, `suggestion`（可重放修复入口）。对账只读，不自动改账；修复必须通过幂等 API 显式执行并留痕。
 
+> Task 6 实现补充：OFBiz O6 `GET /carpai/channels/{channelCode}/reconcile?productId=` 提供只读快照（`allocations/entries/deductions/inventory`），Medusa `GET /admin/channels/[id]/reconcile` 合并 WebhookInbox/库存同步状态后调用纯函数 `reconcileSummary`；`reconcile` 输出 `balanced/platformBlocked/diffs/blocked/summary.diffByType`，平台订单不可用时固定输出 `platform={status:"blocked"}` 与 `blocked[source=platform_orders]`。重复 Webhook 以“同 payload_hash 多条或同 eventId 重复投递 attempts>1”识别，重复投递只递增 attempts 不重复副作用。库存同步 `POST /admin/channels/[id]/stock-sync` 的可售量：DEDICATED 为分配仓 `allocatedRemaining` 合计、SHARED 为 `freeToAllocate` 合计，统一减 buffer 下限 0；失败保持 `FAILED` 且版本不递增，仅在成功时写 `last_pushed_version=+1`，数量回退写 `stock.qty.rollback` 审计。A16 `GET .../inventory/{productId}` 每次 fresh 读取保存 `platform_reported_qty/last_reported_at`，OFBiz 不可达时回退最近快照并置 `stale=true/source=snapshot`。
+
 ## 11. 纯函数与测试映射（Task 2–6 实现清单）
 
 | 纯函数/规则 | 用例要点 | 目标任务 |
@@ -417,4 +419,7 @@ export interface ChannelAdapter {
 冒烟与回归：
 - `channel-hub-smoke.cjs`（新）：渠道创建、Listing 校验、发布任务创建/处理/失败重试、Outbox/Webhook 幂等、渠道分配代理（试点适配器）。
 - `channel-allocation-smoke.cjs`（新）：OFBiz 分配创建/重放/释放/可分配不足（42244）/释放超额（42245）、并发分配与 DEDICATED 订单消耗、短缺不超卖、SHARED 回归。
-- 回归：`sales-deduction-smoke.cjs`（12 项保持通过）、`warehouse-pricing-smoke.cjs`、`unified-auth-sso-smoke.cjs`（不受影响）、`check_consistency.py`、`secret_scan.py`。
+- `channel-dedicated-order-smoke.cjs`（新）：DEDICATED 订单 FEFO 消耗、部分短缺不回退、重放/冲突、并发消耗不超分配、SHARED 兼容。
+- `channel-admin-proxy-smoke.cjs`（新）：Admin A13–A16 代理、未映射 42241、幂等冲突 42202、释放状态错误 42245/40909/40420、审计可查。
+- `channel-reconcile-smoke.cjs`（新）：库存推送版本/回退审计/失败重试、A16 快照、平衡差异 0、重复 Webhook/推送滞后分类、并发 DEDICATED 订单 + 释放、平台订单 blocked。
+- 回归：`sales-deduction-smoke.cjs`（12 项保持通过）、`warehouse-pricing-smoke.cjs`（22 项）、`unified-auth-sso-smoke.cjs`（不受影响）、`check_consistency.py`、`secret_scan.py`。

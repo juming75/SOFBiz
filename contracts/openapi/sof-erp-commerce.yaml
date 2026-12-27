@@ -369,6 +369,42 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/channels/{channelCode}/reconcile:
+    get:
+      tags: [channels]
+      operationId: reconcileChannel
+      summary: 只读渠道对账快照（分配头/流水、DEDICATED 扣减、相关库存余额）
+      description: |
+        只读聚合，不做任何写入；差异分类与平台侧 blocked 标注由 Medusa 侧 reconcileSummary 完成。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: channelCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: PARK
+        - name: productId
+          in: query
+          required: false
+          description: 可选；仅返回指定 OFBiz 商品的相关分配/扣减/库存
+          schema:
+            type: string
+          example: CBL-001
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 渠道只读对账快照
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelReconcileEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /carpai/prices/{productId}:
     get:
       tags: [pricing]
@@ -1681,6 +1717,115 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/ChannelInventoryResponse'
+
+    ChannelReconcileEntry:
+      type: object
+      required: [entryId, allocationId, channelCode, productId, facilityId, entryType, quantity, idempotencyKey, createdDate]
+      properties:
+        entryId:
+          type: string
+        allocationId:
+          type: string
+        channelCode:
+          type: string
+        productId:
+          type: string
+        facilityId:
+          type: string
+        entryType:
+          type: string
+          enum: [ALLOCATE, CONSUME, RELEASE, RETURN]
+        quantity:
+          type: number
+        orderId:
+          type: string
+        orderItemSeqId:
+          type: string
+        requestId:
+          type: string
+        idempotencyKey:
+          type: string
+        createdDate:
+          type: string
+          format: date-time
+
+    ChannelReconcileDeduction:
+      type: object
+      required: [orderId, productId, deductedQuantity]
+      properties:
+        orderId:
+          type: string
+        deductionId:
+          type: string
+        orderItemSeqId:
+          type: string
+        productId:
+          type: string
+        facilityId:
+          type: string
+        requestedQuantity:
+          type: number
+        deductedQuantity:
+          type: number
+        shortQuantity:
+          type: number
+        deductionStatusId:
+          type: string
+        missingDeduction:
+          type: boolean
+
+    ChannelReconcileInventory:
+      type: object
+      required: [productId, facilityId, onHand, atp, allocatedRemaining, otherAllocated, freeToAllocate]
+      properties:
+        productId:
+          type: string
+        facilityId:
+          type: string
+        onHand:
+          type: number
+        atp:
+          type: number
+        allocatedRemaining:
+          type: number
+        otherAllocated:
+          type: number
+        freeToAllocate:
+          type: number
+
+    ChannelReconcileResponse:
+      type: object
+      required: [channelCode, generatedAt, allocations, entries, deductions, inventory]
+      properties:
+        channelCode:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelAllocationDocument'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelReconcileEntry'
+        deductions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelReconcileDeduction'
+        inventory:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelReconcileInventory'
+
+    ChannelReconcileEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ChannelReconcileResponse'
 
     OrderChannelAllocationConsumption:
       type: object

@@ -96,6 +96,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 渠道只读对账快照（分配头/流水、DEDICATED 扣减、相关库存余额） -->
+    <resource name="channel-reconcile" path="/channels/{channelCode}/reconcile">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiReconcileChannel"/>
+        </operation>
+    </resource>
+
     <!-- ========== M4 售后/退货/质量异议与日对账 ========== -->
     <resource name="after-sales" path="/after-sales">
         <operation verb="post" consumes="application/json" produces="application/json">

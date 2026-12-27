@@ -194,6 +194,19 @@ export interface ChannelOutboxRecord {
   updated_at: Date | string
 }
 
+export interface ChannelStockSyncStateRecord {
+  id: string
+  channel_account_id: string
+  variant_id: string
+  last_pushed_qty: number | string | null
+  last_pushed_version: number
+  platform_reported_qty: number | string | null
+  status: string
+  last_error: string | null
+  last_pushed_at: Date | string | null
+  last_reported_at: Date | string | null
+}
+
 export interface ChannelWebhookInboxRecord {
   id: string
   channel_code: string
@@ -409,6 +422,23 @@ export interface ChannelHubServiceLike {
     filter: Record<string, unknown>,
     config?: Record<string, unknown>
   ): Promise<[ChannelWebhookInboxRecord[], number]>
+
+  // 库存同步状态（Task 6）
+  findChannelStockSyncState(
+    channelAccountId: string,
+    variantId: string
+  ): Promise<ChannelStockSyncStateRecord | null>
+  listChannelStockSyncStates(
+    filter: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ): Promise<ChannelStockSyncStateRecord[]>
+  createChannelStockSyncStates(input: Record<string, unknown>): Promise<ChannelStockSyncStateRecord>
+  updateChannelStockSyncStates(input: Record<string, unknown>): Promise<ChannelStockSyncStateRecord>
+  upsertChannelStockSyncState(input: {
+    channelAccountId: string
+    variantId: string
+    data: Record<string, unknown>
+  }): Promise<ChannelStockSyncStateRecord>
 }
 
 export function accountToSnapshot(account: ChannelAccountRecord): ChannelAccountSnapshot {
