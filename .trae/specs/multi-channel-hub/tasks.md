@@ -40,7 +40,7 @@
 
 ## Task 2: Medusa `channel-hub` 模块、迁移与适配器抽象（步骤 2 上半）
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 1
 - **Description**:
@@ -54,6 +54,12 @@
   - `rule` TR-2.1: 迁移仅 CREATE 新表/索引，`down` 仅删除本模块表；既有订单/库存/增长表不受影响。
   - `rule` TR-2.2: 重复 `POST` 渠道/Listing 返回 40908；覆盖基础价/成本/库存/非法 URL/缺必填返回 42242；未认证 401/403。
   - `rule` TR-2.3: 纯函数 unit spec 覆盖 §11 全部边界；`tsc --noEmit` 通过。
+- **Completion Evidence (2026-12-27)**:
+  - 新增模块：`medusa/apps/backend/src/modules/channel-hub/`（`index.ts`、`service.ts`、`models/`×7、`migrations/Migration20261227120000.ts` 仅 CREATE 7 表/索引，`down()` 仅 DROP 本模块表）；`medusa-config.ts` 仅新增 `{ resolve: "./src/modules/channel-hub" }`（模块名 `channel_hub`）。
+  - 纯函数/适配器/种子：`src/lib/channel-hub/{types,rules,validation,adapters,http,seed-accounts}.ts`（`resolveSellableQty`/`planPublishTasks`/`validateListingSnapshot`/`deriveTaskIdempotencyKey`/`deriveConsumeKey`/`deriveReleaseKey`、`self-site`/`mock` 适配器、`park` 未配置占位返回失败不伪造成功、禁止 config 明文密钥、禁止覆盖基础价/成本/库存）；`src/scripts/seed-channel-accounts.ts`（`STOREFRONT` SHARED / `PARK` DEDICATED，幂等）。
+  - Admin API A1–A7：`src/api/admin/channels/route.ts`、`[id]/route.ts`、`[id]/listings/route.ts`、`[id]/listings/[listingId]/route.ts`、`[id]/listings/[listingId]/validate/route.ts`（错误码 40417/40418/40908/42201/42241/42242，预检返回 `errors`）。
+  - 验证：`tsc -p . --noEmit` 退出码 0；`TEST_TYPE=unit jest src/lib/__tests__/channel-hub.unit.spec.ts` => 1 suite passed / **57 tests passed**（覆盖可售计算、任务拆分、幂等键、URL 白名单、覆盖字段拦截、config secret 拦截、适配器与种子）。
+  - 说明：`channel_stock_sync_state` 因 Medusa `model.bigNumber()` 额外包含 `raw_last_pushed_qty`/`raw_platform_reported_qty` 两列，已回填到 mapping §2.7；`PARK` 真实预检/发布与 A8–A16 留待 Task 3/5。
 
 ## Task 3: 一键发布编排、Outbox/WebhookInbox 与试点冒烟（步骤 2 下半）
 

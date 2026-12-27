@@ -144,9 +144,9 @@
 | `id` | text PK | |
 | `channel_account_id` | text | 逻辑关联渠道账号 |
 | `variant_id` | text | Medusa 变体 |
-| `last_pushed_qty` | numeric nullable | 最近成功推送数量 |
+| `last_pushed_qty` | numeric nullable | 最近成功推送数量（Medusa `model.bigNumber()` 会同时生成兜底列 `raw_last_pushed_qty`，实现阶段保留） |
 | `last_pushed_version` | integer default 0 | 单调递增推送版本；回退需新版本并审计 |
-| `platform_reported_qty` | numeric nullable | 平台回传/拉取的可售数量 |
+| `platform_reported_qty` | numeric nullable | 平台回传/拉取的可售数量（`model.bigNumber()` 伴随列 `raw_platform_reported_qty` 同保留） |
 | `status` | text default `PENDING` | `PENDING/SYNCED/FAILED` |
 | `last_error` | text nullable | |
 | `last_pushed_at/last_reported_at` | timestamptz nullable | |

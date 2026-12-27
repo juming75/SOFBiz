@@ -100,6 +100,7 @@ module.exports = defineConfig({
     { resolve: "./src/modules/ofbiz-adapter" },
     { resolve: "./src/modules/live-attribution" },
     { resolve: "./src/modules/growth" },
+    { resolve: "./src/modules/channel-hub" },
     { resolve: "./src/modules/erp-integration" },
     {
       resolve: "@medusajs/medusa/auth",
