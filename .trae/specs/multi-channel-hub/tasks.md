@@ -163,7 +163,7 @@
 
 ## Task 8: 外部平台适配调研与准入清单（步骤 4）
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `medium`
 - **Depends On**: Task 1
 - **Description**:
@@ -174,3 +174,7 @@
 - **Test Requirements**:
   - `rule` TR-8.1: 每个外部平台至少有授权/发布/库存/订单/售后/限制六项结论并标注来源与日期。
   - `rule` TR-8.2: 明确首发园区平台 + 自营站仍需补齐的对接资料/凭据；未获取项标记 `blocked`。
+- **Completion Evidence (2026-12-27)**:
+  - 新增 `docs/research/multi-channel-platforms.md`，核查日期 2026-12-27，覆盖园区平台、自营站、抖音商城（抖店）、淘宝/天猫、京东（JD）、Google Merchant 六平台；每平台均给出授权/发布/库存/订单/售后/限制（含费用与准入）六项结论并附官方来源链接。
+  - 首发试点：园区平台列出接口基址/Token/Webhook 密钥/接口清单/沙箱等 `blocked` 清单与验证计划；自营站列出生产 SSO/会话密钥/域名/库存投影等 `blocked` 配置清单。
+  - 差距与下期：记录当前无真实外部适配器、无统一 OAuth/Token 管理、无平台订单/售后拉取、无限流配额治理等差距，并给出 P0–P2 下期范围建议；明确本轮未调用真实外部平台接口，外部平台与园区真实接口全部标记 `blocked`，不伪造“已接入”。
