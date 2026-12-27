@@ -508,7 +508,28 @@ Map carpaiCreateOrder() {
             return fail(422, 42201, 'placedAt 不是合法的 RFC 3339 时间')
         }
 
-        String requestHash = sha256(canonical([
+        String channelCode = null
+        String channelCodeRaw = parameters.channelCode?.toString()?.trim()
+        if (channelCodeRaw) {
+            channelCode = normalizeChannelCode(channelCodeRaw)
+            if (!channelCode) {
+                return fail(422, 42243, 'channelCode 非法（需 1-20 位大写字母/数字/下划线/连字符）')
+            }
+        }
+        String inventoryModeRaw = parameters.inventoryMode?.toString()?.trim()
+        String inventoryMode = null
+        if (inventoryModeRaw) {
+            inventoryMode = inventoryModeRaw.toUpperCase(Locale.ROOT)
+            if (!(inventoryMode in ['SHARED', 'DEDICATED'])) {
+                return fail(422, 42201, 'inventoryMode 必须为 SHARED 或 DEDICATED')
+            }
+        }
+        if (inventoryMode == 'DEDICATED' && !channelCode) {
+            return fail(422, 42243, 'inventoryMode=DEDICATED 时必须提供 channelCode')
+        }
+        String effectiveInventoryMode = channelCode ? (inventoryMode ?: 'SHARED') : inventoryMode
+
+        Map hashPayload = [
                 channelOrderId : channelOrderId,
                 storeId        : parameters.storeId,
                 customer       : parameters.customer,
@@ -518,7 +539,14 @@ Map carpaiCreateOrder() {
                 shippingAddress: parameters.shippingAddress,
                 placedAt       : parameters.placedAt,
                 note           : parameters.note
-        ]))
+        ]
+        if (channelCode) {
+            hashPayload.put('channelCode', channelCode)
+        }
+        if (inventoryMode) {
+            hashPayload.put('inventoryMode', inventoryMode)
+        }
+        String requestHash = sha256(canonical(hashPayload))
 
         // OrderHeader.externalId 没有核心唯一约束，客户端超时重试或两个订阅器并发时，
         // check-then-create 会在第一个事务提交前往数据库插入重复渠道单。
@@ -662,6 +690,22 @@ Map carpaiCreateOrder() {
                 attrValue      : requestHash,
                 attrDescription: 'CarpAI channel order request fingerprint'
         ]).create()
+        if (channelCode) {
+            delegator.makeValue('OrderAttribute', [
+                    orderId        : orderId,
+                    attrName       : 'CARPAI_CHANNEL_CODE',
+                    attrValue      : channelCode,
+                    attrDescription: 'CarpAI channel short code'
+            ]).create()
+        }
+        if (effectiveInventoryMode) {
+            delegator.makeValue('OrderAttribute', [
+                    orderId        : orderId,
+                    attrName       : 'CARPAI_INVENTORY_MODE',
+                    attrValue      : effectiveInventoryMode,
+                    attrDescription: 'CarpAI inventory consumption mode'
+            ]).create()
+        }
 
         List<String> warnings = []
         persistShippingAddress(orderId, partyId, (Map) parameters.shippingAddress, placedAt)
@@ -794,20 +838,36 @@ Map deductSalesInventoryForOrder(String orderId, String userLoginId) {
             .where('orderId', orderId, 'orderItemTypeId', 'PRODUCT_ORDER_ITEM')
             .orderBy('orderItemSeqId').queryList()
 
-    // 先按 (商品, 商品仓) 排序去重后统一加事务级咨询锁，避免多订单并发扣减同一批次时超扣或死锁。
-    TreeSet<String> lockKeys = new TreeSet<String>()
+    // 先按 (商品, 仓) 排序去重后统一加事务级咨询锁，避免多订单并发扣减同一批次时超扣或死锁。
+    // DEDICATED 模式只锁分配涉及的 (商品, 分配仓)，顺序固定为先库存锁、再分配桶锁。
+    String channelCode = getOrderAttributeValue(orderId, 'CARPAI_CHANNEL_CODE')
+    String inventoryMode = getOrderAttributeValue(orderId, 'CARPAI_INVENTORY_MODE') ?: 'SHARED'
+    boolean dedicated = inventoryMode == 'DEDICATED'
+    TreeSet<String> stockLockKeys = new TreeSet<String>()
+    TreeSet<String> allocLockKeys = new TreeSet<String>()
     for (GenericValue item : orderItems) {
         String productId = item.getString('productId')
         if (!productId) {
             continue
         }
-        lockKeys.add("carpai-deduct-stock:${productId}:${resolveSalesDeductionFacility(productId)}".toString())
+        if (dedicated && channelCode) {
+            for (GenericValue allocation : listDedicatedAllocations(channelCode, productId)) {
+                String allocFacilityId = allocation.getString('facilityId')
+                stockLockKeys.add("carpai-deduct-stock:${productId}:${allocFacilityId}".toString())
+                allocLockKeys.add("carpai-channel-alloc:${productId}:${allocFacilityId}".toString())
+            }
+            continue
+        }
+        stockLockKeys.add("carpai-deduct-stock:${productId}:${resolveSalesDeductionFacility(productId)}".toString())
         String fallbackFacilityId = resolveFinishedGoodsFacility(productId)
         if (fallbackFacilityId) {
-            lockKeys.add("carpai-deduct-stock:${productId}:${fallbackFacilityId}".toString())
+            stockLockKeys.add("carpai-deduct-stock:${productId}:${fallbackFacilityId}".toString())
         }
     }
-    for (String lockKey : lockKeys) {
+    for (String lockKey : stockLockKeys) {
+        acquireAdvisoryLock(lockKey)
+    }
+    for (String lockKey : allocLockKeys) {
         acquireAdvisoryLock(lockKey)
     }
 
@@ -824,26 +884,91 @@ Map deductSalesInventoryForOrder(String orderId, String userLoginId) {
             continue
         }
         String itemSeqId = item.getString('orderItemSeqId')
-        String facilityId = resolveSalesDeductionFacility(productId)
-        String fallbackFacilityId = resolveFinishedGoodsFacility(productId)
-        BigDecimal remaining = requested
-        String firstItemId = null
-        // 主扣减仓：商品仓镜像仓（GW）
-        Map primaryOutcome = deductFacilityStock(productId, facilityId, remaining, orderId, itemSeqId, deductionId)
-        firstItemId = (String) primaryOutcome.firstInventoryItemId
-        remaining = (BigDecimal) primaryOutcome.remaining
-        // 商品仓可用不足时，从对应成品仓（FG）补扣（硬扣减仍由 OFBiz 唯一执行）
+        String facilityId
+        String fallbackFacilityId = null
         BigDecimal fallbackDeducted = BigDecimal.ZERO
-        if (remaining.signum() > 0 && fallbackFacilityId && fallbackFacilityId != facilityId) {
-            Map fallbackOutcome = deductFacilityStock(productId, fallbackFacilityId, remaining, orderId, itemSeqId, deductionId)
-            fallbackDeducted = remaining.subtract((BigDecimal) fallbackOutcome.remaining)
-            if (firstItemId == null) {
-                firstItemId = (String) fallbackOutcome.firstInventoryItemId
+        BigDecimal deducted
+        BigDecimal shortQty
+        String firstItemId = null
+        if (dedicated) {
+            // DEDICATED：仅按 FEFO 消耗匹配渠道的 ACTIVE 分配，仅从分配仓物理扣减，不回退 FG/无分配库存
+            facilityId = resolveSalesDeductionFacility(productId)
+            boolean facilityAssigned = false
+            BigDecimal remaining = requested
+            List<GenericValue> allocations = channelCode ? listDedicatedAllocations(channelCode, productId) : []
+            for (GenericValue allocation : allocations) {
+                if (remaining.signum() <= 0) {
+                    break
+                }
+                String allocationId = allocation.getString('allocationId')
+                String allocFacilityId = allocation.getString('facilityId')
+                BigDecimal allocRemaining = allocationRemaining(allocation)
+                if (allocRemaining.signum() <= 0) {
+                    continue
+                }
+                BigDecimal want = remaining.min(allocRemaining)
+                Map outcome = deductFacilityStock(productId, allocFacilityId, want, orderId, itemSeqId, deductionId)
+                BigDecimal taken = want.subtract((BigDecimal) outcome.remaining)
+                if (taken.signum() <= 0) {
+                    continue
+                }
+                if (firstItemId == null) {
+                    firstItemId = (String) outcome.firstInventoryItemId
+                }
+                if (!facilityAssigned) {
+                    facilityId = allocFacilityId
+                    facilityAssigned = true
+                }
+                String consumeKey = "${orderId}:${itemSeqId}:${allocationId}".toString()
+                GenericValue existingConsume = EntityQuery.use(delegator).from('CarpaiChannelAllocationEntry')
+                        .where('idempotencyKey', consumeKey).queryOne()
+                if (existingConsume == null) {
+                    BigDecimal newConsumed = (allocation.getBigDecimal('consumedQuantity') ?: BigDecimal.ZERO).add(taken)
+                    BigDecimal newAllocRemaining = allocRemaining.subtract(taken)
+                    allocation.set('consumedQuantity', newConsumed)
+                    allocation.set('statusId', newAllocRemaining.signum() <= 0 ? 'CLOSED' : 'ACTIVE')
+                    allocation.set('updatedDate', now)
+                    allocation.store()
+                    delegator.makeValue('CarpaiChannelAllocationEntry', [
+                            entryId       : delegator.getNextSeqId('CarpaiChannelAllocationEntry'),
+                            allocationId  : allocationId,
+                            channelCode   : channelCode,
+                            productId     : productId,
+                            facilityId    : allocFacilityId,
+                            entryType     : 'CONSUME',
+                            quantity      : taken,
+                            orderId       : orderId,
+                            orderItemSeqId: itemSeqId,
+                            requestId     : consumeKey,
+                            idempotencyKey: consumeKey,
+                            note          : "DEDICATED order consumption ${orderId}",
+                            createdDate   : now
+                    ]).create()
+                }
+                remaining = remaining.subtract(taken)
             }
-            remaining = (BigDecimal) fallbackOutcome.remaining
+            deducted = requested.subtract(remaining)
+            shortQty = remaining
+        } else {
+            facilityId = resolveSalesDeductionFacility(productId)
+            fallbackFacilityId = resolveFinishedGoodsFacility(productId)
+            BigDecimal remaining = requested
+            // 主扣减仓：商品仓镜像仓（GW）
+            Map primaryOutcome = deductFacilityStock(productId, facilityId, remaining, orderId, itemSeqId, deductionId)
+            firstItemId = (String) primaryOutcome.firstInventoryItemId
+            remaining = (BigDecimal) primaryOutcome.remaining
+            // 商品仓可用不足时，从对应成品仓（FG）补扣（硬扣减仍由 OFBiz 唯一执行）
+            if (remaining.signum() > 0 && fallbackFacilityId && fallbackFacilityId != facilityId) {
+                Map fallbackOutcome = deductFacilityStock(productId, fallbackFacilityId, remaining, orderId, itemSeqId, deductionId)
+                fallbackDeducted = remaining.subtract((BigDecimal) fallbackOutcome.remaining)
+                if (firstItemId == null) {
+                    firstItemId = (String) fallbackOutcome.firstInventoryItemId
+                }
+                remaining = (BigDecimal) fallbackOutcome.remaining
+            }
+            deducted = requested.subtract(remaining)
+            shortQty = remaining
         }
-        BigDecimal deducted = requested.subtract(remaining)
-        BigDecimal shortQty = remaining
         totalRequested = totalRequested.add(requested)
         totalDeducted = totalDeducted.add(deducted)
         totalShortage = totalShortage.add(shortQty)
@@ -968,6 +1093,79 @@ Map deductFacilityStock(String productId, String facilityId, BigDecimal quantity
     return [firstInventoryItemId: firstItemId, remaining: remaining]
 }
 
+String getOrderAttributeValue(String orderId, String attrName) {
+    GenericValue attr = EntityQuery.use(delegator).from('OrderAttribute')
+            .where('orderId', orderId, 'attrName', attrName).queryOne()
+    return attr?.getString('attrValue')
+}
+
+/** DEDICATED 消耗候选批次：仅匹配渠道 + 商品的 ACTIVE 批次，按 createdDate、allocationId 升序（FEFO）。 */
+List<GenericValue> listDedicatedAllocations(String channelCode, String productId) {
+    List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+            .where('channelCode', channelCode, 'productId', productId).queryList()
+            .findAll { GenericValue row ->
+                row.getString('statusId') == 'ACTIVE' && allocationRemaining(row).signum() > 0
+            }
+    rows.sort { GenericValue a, GenericValue b ->
+        def ta = a.getTimestamp('createdDate')
+        def tb = b.getTimestamp('createdDate')
+        long ca = ta == null ? 0L : ta.getTime()
+        long cb = tb == null ? 0L : tb.getTime()
+        if (ca != cb) {
+            return ca < cb ? -1 : 1
+        }
+        String ia = a.getString('allocationId') ?: ''
+        String ib = b.getString('allocationId') ?: ''
+        if (ia == ib) {
+            return 0
+        }
+        if (ia.isLong() && ib.isLong()) {
+            return Long.compare(Long.parseLong(ia), Long.parseLong(ib))
+        }
+        return ia.compareTo(ib)
+    }
+    return rows
+}
+
+/** 重建 DEDICATED 订单的渠道分配消耗摘要（CONSUME 流水聚合）；SHARED 订单返回 null。 */
+Map buildOrderChannelAllocationSummary(GenericValue deduction) {
+    String orderId = deduction.getString('orderId')
+    String mode = getOrderAttributeValue(orderId, 'CARPAI_INVENTORY_MODE')
+    if (mode != 'DEDICATED') {
+        return null
+    }
+    String channelCode = getOrderAttributeValue(orderId, 'CARPAI_CHANNEL_CODE')
+    if (!channelCode) {
+        return null
+    }
+    List<GenericValue> entries = EntityQuery.use(delegator).from('CarpaiChannelAllocationEntry')
+            .where('orderId', orderId, 'entryType', 'CONSUME').queryList()
+    Map<String, Map> byAllocation = new TreeMap<String, Map>()
+    BigDecimal consumedTotal = BigDecimal.ZERO
+    for (GenericValue entry : entries) {
+        String allocationId = entry.getString('allocationId')
+        BigDecimal qty = entry.getBigDecimal('quantity') ?: BigDecimal.ZERO
+        Map bucket = byAllocation.get(allocationId)
+        if (bucket == null) {
+            bucket = [
+                    allocationId    : allocationId,
+                    facilityId      : entry.getString('facilityId'),
+                    consumedQuantity: BigDecimal.ZERO
+            ]
+            byAllocation.put(allocationId, bucket)
+        }
+        bucket.consumedQuantity = ((BigDecimal) bucket.consumedQuantity).add(qty)
+        consumedTotal = consumedTotal.add(qty)
+    }
+    return [
+            channelCode     : channelCode,
+            inventoryMode   : 'DEDICATED',
+            consumedTotal   : consumedTotal,
+            shortageQuantity: deduction.getBigDecimal('totalShortage') ?: BigDecimal.ZERO,
+            allocations     : new ArrayList<Map>(byAllocation.values())
+    ]
+}
+
 /** 构造销售出库扣减响应文档；重放时从明细表重建，保证同一订单返回一致结果。 */
 Map buildSalesDeductionDocument(GenericValue deduction, boolean replay) {
     List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiSalesDeductionItem')
@@ -987,7 +1185,7 @@ Map buildSalesDeductionDocument(GenericValue deduction, boolean replay) {
                 inventoryItemId         : row.getString('inventoryItemId')
         ])
     }
-    return [
+    Map doc = [
             deductionId     : deduction.getString('deductionId'),
             orderId         : deduction.getString('orderId'),
             channelOrderId  : deduction.getString('channelOrderId'),
@@ -1000,6 +1198,11 @@ Map buildSalesDeductionDocument(GenericValue deduction, boolean replay) {
             idempotentReplay: replay,
             items           : items
     ]
+    Map channelAllocation = buildOrderChannelAllocationSummary(deduction)
+    if (channelAllocation != null) {
+        doc.put('channelAllocation', channelAllocation)
+    }
+    return doc
 }
 
 /**
@@ -1222,6 +1425,459 @@ String resolveCustomerPartyId(Map customer) {
             .where('contactMechId', emailAddress.getString('contactMechId'))
             .orderBy('-fromDate').queryFirst()
     return contactMech?.getString('partyId')
+}
+
+// ===================== Task 4: 渠道库存分配桶（CarpaiChannelAllocation / Entry） =====================
+
+String normalizeChannelCode(Object raw) {
+    if (raw == null) {
+        return null
+    }
+    String code = raw.toString().trim().toUpperCase(Locale.ROOT)
+    if (!(code ==~ /^[A-Z0-9][A-Z0-9_-]{0,19}$/)) {
+        return null
+    }
+    return code
+}
+
+BigDecimal parseAllocationQuantity(Object raw) {
+    if (raw == null) {
+        return null
+    }
+    String text = raw.toString().trim()
+    if (!text) {
+        return null
+    }
+    try {
+        return new BigDecimal(text)
+    } catch (Exception ignored) {
+        return null
+    }
+}
+
+BigDecimal allocationRemaining(GenericValue allocation) {
+    BigDecimal quantity = allocation.getBigDecimal('quantity') ?: BigDecimal.ZERO
+    BigDecimal consumed = allocation.getBigDecimal('consumedQuantity') ?: BigDecimal.ZERO
+    BigDecimal released = allocation.getBigDecimal('releasedQuantity') ?: BigDecimal.ZERO
+    return quantity.subtract(consumed).subtract(released)
+}
+
+/** 汇总某商品+仓的有效分配余量；channelCode 为空时汇总所有渠道。 */
+BigDecimal sumAllocatedRemaining(String productId, String facilityId, String channelCode) {
+    List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+            .where('productId', productId, 'facilityId', facilityId)
+            .queryList()
+    BigDecimal sum = BigDecimal.ZERO
+    for (GenericValue row : rows) {
+        if (row.getString('statusId') != 'ACTIVE') {
+            continue
+        }
+        if (channelCode && row.getString('channelCode') != channelCode) {
+            continue
+        }
+        BigDecimal remaining = allocationRemaining(row)
+        if (remaining.signum() > 0) {
+            sum = sum.add(remaining)
+        }
+    }
+    return sum
+}
+
+Map buildChannelAllocationDocument(GenericValue allocation, boolean replay) {
+    return [
+            allocationId     : allocation.getString('allocationId'),
+            requestId        : allocation.getString('requestId'),
+            channelCode      : allocation.getString('channelCode'),
+            productId        : allocation.getString('productId'),
+            facilityId       : allocation.getString('facilityId'),
+            quantity         : allocation.getBigDecimal('quantity'),
+            consumedQuantity : allocation.getBigDecimal('consumedQuantity') ?: BigDecimal.ZERO,
+            releasedQuantity : allocation.getBigDecimal('releasedQuantity') ?: BigDecimal.ZERO,
+            remainingQuantity: allocationRemaining(allocation),
+            statusId         : allocation.getString('statusId'),
+            note             : allocation.getString('note'),
+            createdDate      : rfc3339(allocation.getTimestamp('createdDate')),
+            idempotentReplay : replay
+    ]
+}
+
+/** O1: 创建渠道库存分配（不改变物理 onHand；自由可分配 = facilityAtp - 所有渠道 ACTIVE 余量）。 */
+Map carpaiCreateChannelAllocation() {
+    try {
+        String channelCode = normalizeChannelCode(parameters.channelCode)
+        if (!channelCode) {
+            return fail(422, 42243, '渠道码非法（需 1-20 位大写字母/数字/下划线/连字符）')
+        }
+        String headerKey = parameters.get('Idempotency-Key')?.toString()?.trim()
+        String requestId = parameters.requestId?.toString()?.trim() ?: headerKey
+        if (!requestId) {
+            return fail(422, 42201, 'requestId 不能为空（幂等键）')
+        }
+        if (headerKey && requestId != headerKey) {
+            return fail(422, 42202, 'Idempotency-Key 与 requestId 不一致')
+        }
+        if (requestId.length() > 80) {
+            return fail(422, 42243, 'requestId 长度不能超过 80')
+        }
+        String productId = parameters.productId?.toString()?.trim()
+        if (!productId) {
+            return fail(422, 42201, 'productId 不能为空')
+        }
+        BigDecimal quantity = parseAllocationQuantity(parameters.quantity)
+        if (quantity == null || quantity.signum() <= 0) {
+            return fail(422, 42243, 'quantity 必须为大于 0 的数字')
+        }
+        String facilityId = parameters.facilityId?.toString()?.trim() ?: resolveSalesDeductionFacility(productId)
+        if (facilityId.length() > 20) {
+            return fail(422, 42243, "facilityId 非法: ${facilityId}")
+        }
+
+        // 幂等重放优先于库存校验（历史已分配记录即使当前 ATP 变化也可重放）
+        acquireAdvisoryLock('carpai-channel-req:' + requestId)
+        GenericValue existing = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+                .where('requestId', requestId).queryOne()
+        if (existing != null) {
+            boolean same = existing.getString('channelCode') == channelCode
+                    && existing.getString('productId') == productId
+                    && existing.getString('facilityId') == facilityId
+                    && existing.getBigDecimal('quantity').compareTo(quantity) == 0
+            if (!same) {
+                return fail(409, 40901, "幂等键冲突：requestId=${requestId} 的分配内容不一致")
+            }
+            return ok(buildChannelAllocationDocument(existing, true), 200)
+        }
+
+        if (!EntityQuery.use(delegator).from('Product').where('productId', productId).queryOne()) {
+            return fail(422, 42243, "商品不存在: ${productId}")
+        }
+        if (!EntityQuery.use(delegator).from('Facility').where('facilityId', facilityId).queryOne()) {
+            return fail(422, 42243, "仓库不存在: ${facilityId}")
+        }
+
+        // 固定锁顺序：先仓库存锁，再分配桶锁（与销售扣减/DEDICATED 消耗一致，防死锁）
+        acquireAdvisoryLock("carpai-deduct-stock:${productId}:${facilityId}")
+        acquireAdvisoryLock("carpai-channel-alloc:${productId}:${facilityId}")
+
+        Map invResult = dispatcher.runSync('getInventoryAvailableByFacility', [
+                productId : productId,
+                facilityId: facilityId,
+                userLogin : parameters.userLogin
+        ])
+        if (ServiceUtil.isError(invResult)) {
+            return fail(500, 50001, ServiceUtil.getErrorMessage(invResult))
+        }
+        BigDecimal facilityAtp = (BigDecimal) (invResult.get('availableToPromiseTotal') ?: BigDecimal.ZERO)
+        BigDecimal allocatedAll = sumAllocatedRemaining(productId, facilityId, null)
+        BigDecimal freeToAllocate = facilityAtp.subtract(allocatedAll)
+        if (freeToAllocate.signum() < 0) {
+            return fail(422, 42244,
+                    "自由可分配库存为负（数据异常）：facilityId=${facilityId}，ATP ${facilityAtp.stripTrailingZeros().toPlainString()}，已分配 ${allocatedAll.stripTrailingZeros().toPlainString()}")
+        }
+        if (freeToAllocate < quantity) {
+            return fail(422, 42244,
+                    "渠道可分配库存不足：facilityId=${facilityId}，自由可分配 ${freeToAllocate.stripTrailingZeros().toPlainString()}，请求 ${quantity.stripTrailingZeros().toPlainString()}")
+        }
+
+        Timestamp now = UtilDateTime.nowTimestamp()
+        String userLoginId = parameters.userLogin?.getString('userLoginId') ?: 'system'
+        String allocationId = delegator.getNextSeqId('CarpaiChannelAllocation')
+        delegator.makeValue('CarpaiChannelAllocation', [
+                allocationId      : allocationId,
+                requestId         : requestId,
+                channelCode       : channelCode,
+                productId         : productId,
+                facilityId        : facilityId,
+                quantity          : quantity,
+                consumedQuantity  : BigDecimal.ZERO,
+                releasedQuantity  : BigDecimal.ZERO,
+                statusId          : 'ACTIVE',
+                note              : parameters.note?.toString(),
+                createdByUserLogin: userLoginId,
+                createdDate       : now,
+                updatedDate       : now
+        ]).create()
+        delegator.makeValue('CarpaiChannelAllocationEntry', [
+                entryId       : delegator.getNextSeqId('CarpaiChannelAllocationEntry'),
+                allocationId  : allocationId,
+                channelCode   : channelCode,
+                productId     : productId,
+                facilityId    : facilityId,
+                entryType     : 'ALLOCATE',
+                quantity      : quantity,
+                requestId     : requestId,
+                idempotencyKey: "allocate:${requestId}".toString(),
+                note          : parameters.note?.toString(),
+                createdDate   : now
+        ]).create()
+        GenericValue created = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+                .where('allocationId', allocationId).queryOne()
+        return ok(buildChannelAllocationDocument(created, false), 201)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        try {
+            org.apache.ofbiz.entity.transaction.TransactionUtil.rollback()
+        } catch (Exception ignored) {
+            Debug.logWarning(ignored, 'CarpaiBridgeServices')
+        }
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/** O2: 查询渠道分配列表（按 channelCode + 可选 productId/facilityId/statusId 过滤，limit 默认 50 最大 200）。 */
+Map carpaiListChannelAllocations() {
+    try {
+        String channelCode = normalizeChannelCode(parameters.channelCode)
+        if (!channelCode) {
+            return fail(422, 42243, '渠道码非法（需 1-20 位大写字母/数字/下划线/连字符）')
+        }
+        String statusId = parameters.statusId?.toString()?.trim()
+        if (statusId && !(statusId in ['ACTIVE', 'CLOSED'])) {
+            return fail(422, 42243, 'statusId 必须为 ACTIVE/CLOSED')
+        }
+        int limit = 50
+        String limitRaw = parameters.limit?.toString()?.trim()
+        if (limitRaw) {
+            try {
+                limit = Integer.parseInt(limitRaw)
+            } catch (Exception ignored) {
+                return fail(422, 42243, 'limit 必须为 1-200 的整数')
+            }
+            if (limit < 1 || limit > 200) {
+                return fail(422, 42243, 'limit 必须为 1-200 的整数')
+            }
+        }
+        String productId = parameters.productId?.toString()?.trim()
+        String facilityId = parameters.facilityId?.toString()?.trim()
+        List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+                .where('channelCode', channelCode)
+                .orderBy('createdDate', 'allocationId')
+                .queryList()
+                .findAll { GenericValue row ->
+                    (!productId || row.getString('productId') == productId)
+                            && (!facilityId || row.getString('facilityId') == facilityId)
+                            && (!statusId || row.getString('statusId') == statusId)
+                }
+        int total = rows.size()
+        List<Map> items = []
+        for (GenericValue row : rows.take(limit)) {
+            items.add(buildChannelAllocationDocument(row, false))
+        }
+        return ok([items: items, total: total], 200)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/** O3: 释放渠道库存分配（幂等键 release:allocationId:requestId；余量归零置 CLOSED）。 */
+Map carpaiReleaseChannelAllocation() {
+    try {
+        String channelCode = normalizeChannelCode(parameters.channelCode)
+        if (!channelCode) {
+            return fail(422, 42243, '渠道码非法（需 1-20 位大写字母/数字/下划线/连字符）')
+        }
+        String allocationId = parameters.allocationId?.toString()?.trim()
+        if (!allocationId) {
+            return fail(422, 42201, 'allocationId 不能为空')
+        }
+        String headerKey = parameters.get('Idempotency-Key')?.toString()?.trim()
+        String requestId = parameters.requestId?.toString()?.trim() ?: headerKey
+        if (!requestId) {
+            return fail(422, 42201, 'requestId 不能为空（幂等键）')
+        }
+        if (headerKey && requestId != headerKey) {
+            return fail(422, 42202, 'Idempotency-Key 与 requestId 不一致')
+        }
+        if (requestId.length() > 80) {
+            return fail(422, 42243, 'requestId 长度不能超过 80')
+        }
+        boolean quantityProvided = parameters.quantity != null && parameters.quantity.toString().trim()
+        BigDecimal requestedQty = null
+        if (quantityProvided) {
+            requestedQty = parseAllocationQuantity(parameters.quantity)
+            if (requestedQty == null || requestedQty.signum() <= 0) {
+                return fail(422, 42243, 'quantity 必须为大于 0 的数字')
+            }
+        }
+
+        acquireAdvisoryLock('carpai-channel-req:' + requestId)
+        GenericValue allocation = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+                .where('allocationId', allocationId).queryOne()
+        if (allocation == null || allocation.getString('channelCode') != channelCode) {
+            return fail(404, 40420, "渠道库存分配批次不存在: ${allocationId}")
+        }
+        String productId = allocation.getString('productId')
+        String facilityId = allocation.getString('facilityId')
+        String idempotencyKey = "release:${allocationId}:${requestId}".toString()
+        GenericValue existingEntry = EntityQuery.use(delegator).from('CarpaiChannelAllocationEntry')
+                .where('idempotencyKey', idempotencyKey).queryOne()
+        if (existingEntry != null) {
+            boolean same = existingEntry.getString('allocationId') == allocationId
+                    && existingEntry.getString('channelCode') == channelCode
+                    && existingEntry.getString('productId') == productId
+                    && existingEntry.getString('facilityId') == facilityId
+                    && (!quantityProvided || existingEntry.getBigDecimal('quantity').compareTo(requestedQty) == 0)
+            if (!same) {
+                return fail(409, 40901, "幂等键冲突：requestId=${requestId} 的释放内容不一致")
+            }
+            return ok(buildChannelAllocationDocument(allocation, true), 200)
+        }
+
+        // 固定锁顺序：先仓库存锁，再分配桶锁
+        acquireAdvisoryLock("carpai-deduct-stock:${productId}:${facilityId}")
+        acquireAdvisoryLock("carpai-channel-alloc:${productId}:${facilityId}")
+        allocation = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+                .where('allocationId', allocationId).queryOne()
+        if (allocation == null || allocation.getString('channelCode') != channelCode) {
+            return fail(404, 40420, "渠道库存分配批次不存在: ${allocationId}")
+        }
+        if (allocation.getString('statusId') == 'CLOSED') {
+            return fail(409, 40909, "分配批次已关闭，不允许释放: ${allocationId}")
+        }
+        BigDecimal remaining = allocationRemaining(allocation)
+        if (remaining.signum() <= 0) {
+            return fail(409, 40909, "分配批次无可释放余量: ${allocationId}")
+        }
+        BigDecimal releaseQty = requestedQty ?: remaining
+        if (releaseQty > remaining) {
+            return fail(422, 42245,
+                    "释放数量超过可释放余量：剩余 ${remaining.stripTrailingZeros().toPlainString()}，请求 ${releaseQty.stripTrailingZeros().toPlainString()}")
+        }
+
+        Timestamp now = UtilDateTime.nowTimestamp()
+        BigDecimal newReleased = (allocation.getBigDecimal('releasedQuantity') ?: BigDecimal.ZERO).add(releaseQty)
+        BigDecimal newRemaining = remaining.subtract(releaseQty)
+        allocation.set('releasedQuantity', newReleased)
+        allocation.set('statusId', newRemaining.signum() <= 0 ? 'CLOSED' : 'ACTIVE')
+        allocation.set('updatedDate', now)
+        allocation.store()
+
+        delegator.makeValue('CarpaiChannelAllocationEntry', [
+                entryId       : delegator.getNextSeqId('CarpaiChannelAllocationEntry'),
+                allocationId  : allocationId,
+                channelCode   : channelCode,
+                productId     : productId,
+                facilityId    : facilityId,
+                entryType     : 'RELEASE',
+                quantity      : releaseQty,
+                requestId     : requestId,
+                idempotencyKey: idempotencyKey,
+                note          : parameters.note?.toString(),
+                createdDate   : now
+        ]).create()
+        return ok(buildChannelAllocationDocument(allocation, false), 201)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        try {
+            org.apache.ofbiz.entity.transaction.TransactionUtil.rollback()
+        } catch (Exception ignored) {
+            Debug.logWarning(ignored, 'CarpaiBridgeServices')
+        }
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/** O4: 渠道分仓库存/可售快照（自由可分配 = atp - 所有渠道 ACTIVE 余量；sellable 按模式与缓冲）。 */
+Map carpaiGetChannelInventory() {
+    try {
+        String channelCode = normalizeChannelCode(parameters.channelCode)
+        if (!channelCode) {
+            return fail(422, 42243, '渠道码非法（需 1-20 位大写字母/数字/下划线/连字符）')
+        }
+        String productId = parameters.productId?.toString()?.trim()
+        if (!productId) {
+            return fail(422, 42201, 'productId 不能为空')
+        }
+        if (!EntityQuery.use(delegator).from('Product').where('productId', productId).queryOne()) {
+            return fail(404, 40401, "商品不存在: ${productId}")
+        }
+        BigDecimal buffer = BigDecimal.ZERO
+        String bufferRaw = parameters.buffer?.toString()?.trim()
+        if (bufferRaw) {
+            buffer = parseAllocationQuantity(parameters.buffer)
+            if (buffer == null || buffer.signum() < 0) {
+                return fail(422, 42243, 'buffer 必须为不小于 0 的数字')
+            }
+        }
+        String requestedMode = parameters.inventoryMode?.toString()?.trim()?.toUpperCase(Locale.ROOT)
+        if (requestedMode && !(requestedMode in ['SHARED', 'DEDICATED'])) {
+            return fail(422, 42243, 'inventoryMode 必须为 SHARED/DEDICATED')
+        }
+        List<GenericValue> channelAllocations = EntityQuery.use(delegator).from('CarpaiChannelAllocation')
+                .where('channelCode', channelCode, 'productId', productId)
+                .queryList()
+        boolean hasChannelAllocation = channelAllocations.any { GenericValue row ->
+            row.getString('statusId') == 'ACTIVE' && allocationRemaining(row).signum() > 0
+        }
+        String modeHint = requestedMode ?: (hasChannelAllocation ? 'DEDICATED' : 'SHARED')
+
+        String requestedFacility = parameters.facilityId?.toString()?.trim()
+        List<String> facilities = []
+        if (requestedFacility) {
+            if (!EntityQuery.use(delegator).from('Facility').where('facilityId', requestedFacility).queryOne()) {
+                return fail(422, 42243, "仓库不存在: ${requestedFacility}")
+            }
+            facilities.add(requestedFacility)
+        } else {
+            String goodsFacility = resolveSalesDeductionFacility(productId)
+            if (goodsFacility) {
+                facilities.add(goodsFacility)
+            }
+            String fgFacility = resolveFinishedGoodsFacility(productId)
+            if (fgFacility && !facilities.contains(fgFacility)) {
+                facilities.add(fgFacility)
+            }
+            for (GenericValue allocation : channelAllocations) {
+                String fid = allocation.getString('facilityId')
+                if (fid && !facilities.contains(fid)) {
+                    facilities.add(fid)
+                }
+            }
+            List<GenericValue> invItems = EntityQuery.use(delegator).from('InventoryItem')
+                    .where('productId', productId).queryList()
+            for (GenericValue invItem : invItems) {
+                String fid = invItem.getString('facilityId')
+                if (fid && !facilities.contains(fid)) {
+                    facilities.add(fid)
+                }
+            }
+        }
+
+        List<Map> rows = []
+        for (String facilityId : facilities) {
+            Map balance = facilityBalance(productId, facilityId)
+            BigDecimal onHand = (BigDecimal) (balance.get('onHand') ?: BigDecimal.ZERO)
+            BigDecimal atp = (BigDecimal) (balance.get('availableToPromise') ?: BigDecimal.ZERO)
+            BigDecimal allocatedRemaining = sumAllocatedRemaining(productId, facilityId, channelCode)
+            BigDecimal allocatedAll = sumAllocatedRemaining(productId, facilityId, null)
+            BigDecimal otherAllocated = allocatedAll.subtract(allocatedRemaining)
+            BigDecimal freeToAllocate = atp.subtract(allocatedAll)
+            BigDecimal sellableBase = modeHint == 'DEDICATED' ? allocatedRemaining : freeToAllocate
+            BigDecimal sellable = sellableBase.subtract(buffer)
+            if (sellable.signum() < 0) {
+                sellable = BigDecimal.ZERO
+            }
+            rows.add([
+                    facilityId       : facilityId,
+                    onHand           : onHand,
+                    atp              : atp,
+                    allocatedRemaining: allocatedRemaining,
+                    otherAllocated   : otherAllocated,
+                    freeToAllocate   : freeToAllocate,
+                    sellable         : sellable
+            ])
+        }
+        return ok([
+                channelCode      : channelCode,
+                productId        : productId,
+                inventoryModeHint: modeHint,
+                buffer           : buffer,
+                facilities       : rows
+        ], 200)
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiBridgeServices')
+        return fail(500, 50001, e.getMessage())
+    }
 }
 
 Map ok(Object data, int httpStatus = 200) {

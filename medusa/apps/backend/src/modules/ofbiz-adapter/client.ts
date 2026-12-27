@@ -1,5 +1,10 @@
 import { randomUUID } from 'crypto'
 import type {
+  ErpChannelAllocationCreateRequest,
+  ErpChannelAllocationDocument,
+  ErpChannelAllocationList,
+  ErpChannelAllocationReleaseRequest,
+  ErpChannelInventoryResponse,
   ErpEnvelope,
   ErpInventoryAvailability,
   ErpInventoryTransferRequest,
@@ -231,6 +236,67 @@ export class OfbizClient {
     const query = search.toString() ? `?${search.toString()}` : ''
     return this.request<ErpPriceQuote>({
       path: `/carpai/prices/${encodeURIComponent(productId)}${query}`,
+    })
+  }
+
+  // ── 多渠道协同（Task 4/5）：渠道库存分配桶与可售快照 ──
+
+  getChannelInventory(
+    channelCode: string,
+    productId: string,
+    params: { facilityId?: string; buffer?: number; inventoryMode?: string } = {}
+  ): Promise<ErpChannelInventoryResponse> {
+    const search = new URLSearchParams()
+    if (params.facilityId) search.set('facilityId', params.facilityId)
+    if (params.buffer !== undefined && Number.isFinite(params.buffer)) {
+      search.set('buffer', String(params.buffer))
+    }
+    if (params.inventoryMode) search.set('inventoryMode', params.inventoryMode)
+    const query = search.toString() ? `?${search.toString()}` : ''
+    return this.request<ErpChannelInventoryResponse>({
+      path: `/carpai/channels/${encodeURIComponent(channelCode)}/inventory/${encodeURIComponent(productId)}${query}`,
+    })
+  }
+
+  listChannelAllocations(
+    channelCode: string,
+    params: { productId?: string; facilityId?: string; statusId?: string; limit?: number } = {}
+  ): Promise<ErpChannelAllocationList> {
+    const search = new URLSearchParams()
+    if (params.productId) search.set('productId', params.productId)
+    if (params.facilityId) search.set('facilityId', params.facilityId)
+    if (params.statusId) search.set('statusId', params.statusId)
+    if (params.limit !== undefined) search.set('limit', String(params.limit))
+    const query = search.toString() ? `?${search.toString()}` : ''
+    return this.request<ErpChannelAllocationList>({
+      path: `/carpai/channels/${encodeURIComponent(channelCode)}/allocations${query}`,
+    })
+  }
+
+  createChannelAllocation(
+    channelCode: string,
+    payload: ErpChannelAllocationCreateRequest
+  ): Promise<ErpChannelAllocationDocument> {
+    return this.request<ErpChannelAllocationDocument>({
+      method: 'POST',
+      path: `/carpai/channels/${encodeURIComponent(channelCode)}/allocations`,
+      body: payload,
+      idempotencyKey: payload.requestId,
+      timeoutMs: 15_000,
+    })
+  }
+
+  releaseChannelAllocation(
+    channelCode: string,
+    allocationId: string,
+    payload: ErpChannelAllocationReleaseRequest
+  ): Promise<ErpChannelAllocationDocument> {
+    return this.request<ErpChannelAllocationDocument>({
+      method: 'POST',
+      path: `/carpai/channels/${encodeURIComponent(channelCode)}/allocations/${encodeURIComponent(allocationId)}/release`,
+      body: payload,
+      idempotencyKey: payload.requestId,
+      timeoutMs: 15_000,
     })
   }
 

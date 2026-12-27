@@ -53,6 +53,8 @@ tags:
     description: 日对账快照与差异核对
   - name: callbacks
     description: OFBiz → Medusa 状态回传
+  - name: channels
+    description: 渠道库存分配桶与渠道可售库存（多渠道协同）
 
 paths:
   /carpai/products/{productId}:
@@ -147,6 +149,221 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/channels/{channelCode}/allocations:
+    post:
+      tags: [channels]
+      operationId: createChannelAllocation
+      summary: 创建渠道库存分配批次（不改变物理 onHand，自由可分配校验 + requestId 幂等）
+      description: |
+        自由可分配 = 仓物理 ATP - 所有渠道 ACTIVE 分配余量；不足返回 422/42244。
+        同 requestId 同内容返回 200 且 `idempotentReplay=true`；同 requestId 不同内容返回 409/40901。
+        每笔写操作写入 `CarpaiChannelAllocationEntry(entryType=ALLOCATE)` 流水。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: channelCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: PARK
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: 如提供必须与 body.requestId 一致
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelAllocationCreateRequest'
+      responses:
+        '201':
+          description: 分配创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelAllocationEnvelope'
+        '200':
+          description: 幂等重放（同 requestId 同内容）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelAllocationEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    get:
+      tags: [channels]
+      operationId: listChannelAllocations
+      summary: 查询渠道库存分配列表
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: channelCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: PARK
+        - name: productId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: facilityId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: statusId
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ACTIVE, CLOSED]
+        - name: limit
+          in: query
+          required: false
+          description: 默认 50，范围 1-200
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 分配列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelAllocationListEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/channels/{channelCode}/allocations/{allocationId}/release:
+    post:
+      tags: [channels]
+      operationId: releaseChannelAllocation
+      summary: 释放渠道库存分配余量（幂等键 release:allocationId:requestId）
+      description: |
+        quantity 省略时释放全部剩余量；超过剩余可释放量返回 422/42245；
+        批次已关闭返回 409/40909；不存在或跨渠道返回 404/40420。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: channelCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: PARK
+        - name: allocationId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: '10001'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: 如提供必须与 body.requestId 一致
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelAllocationReleaseRequest'
+      responses:
+        '201':
+          description: 释放成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelAllocationEnvelope'
+        '200':
+          description: 幂等重放（同 release 幂等键）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelAllocationEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/channels/{channelCode}/inventory/{productId}:
+    get:
+      tags: [channels]
+      operationId: getChannelInventory
+      summary: 查询渠道分仓库存与可售快照
+      description: |
+        freeToAllocate = atp - 所有渠道 ACTIVE 分配余量；
+        DEDICATED 卖可售 = max(0, 本渠道 allocatedRemaining - buffer)；
+        SHARED 可售 = max(0, freeToAllocate - buffer)。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: channelCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: PARK
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: CTN-001
+        - name: facilityId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: buffer
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 0
+        - name: inventoryMode
+          in: query
+          required: false
+          description: 可选；缺省按该渠道是否存在有效分配推断 DEDICATED/SHARED
+          schema:
+            type: string
+            enum: [SHARED, DEDICATED]
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 渠道分仓库存与可售快照
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelInventoryEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
@@ -1097,6 +1314,16 @@ components:
           format: date-time
         note:
           type: string
+        channelCode:
+          type: string
+          maxLength: 20
+          description: 可选渠道短码；写入 OrderAttribute CARPAI_CHANNEL_CODE
+          example: PARK
+        inventoryMode:
+          type: string
+          enum: [SHARED, DEDICATED]
+          default: SHARED
+          description: DEDICATED 仅消耗匹配渠道分配且只从有分配仓扣减；SHARED 保持原行为
 
     OrderLine:
       type: object
@@ -1263,6 +1490,8 @@ components:
           format: date-time
         idempotentReplay:
           type: boolean
+        channelAllocation:
+          $ref: '#/components/schemas/OrderChannelAllocationSummary'
         items:
           type: array
           items:
@@ -1275,6 +1504,212 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/SalesDeductionDocument'
+
+    ChannelAllocationCreateRequest:
+      type: object
+      required: [requestId, productId, quantity]
+      properties:
+        requestId:
+          type: string
+          maxLength: 80
+          description: 分配创建幂等键；与 Idempotency-Key 同时提供时必须一致
+          example: ALLOC-PARK-20261227-001
+        productId:
+          type: string
+          example: CTN-001
+        facilityId:
+          type: string
+          description: 缺省为商品默认商品仓（CARPAI_FAC_<SKU前缀>_GW 或 CARPAI_FAC_GOODS）
+          example: CARPAI_FAC_CTN_GW
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          example: 20
+        note:
+          type: string
+
+    ChannelAllocationReleaseRequest:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          maxLength: 80
+          description: 释放幂等键（流水键 release:allocationId:requestId）
+          example: REL-PARK-20261227-001
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          description: 省略时释放全部剩余量
+          example: 5
+        note:
+          type: string
+
+    ChannelAllocationDocument:
+      type: object
+      required:
+        - allocationId
+        - requestId
+        - channelCode
+        - productId
+        - facilityId
+        - quantity
+        - consumedQuantity
+        - releasedQuantity
+        - remainingQuantity
+        - statusId
+        - idempotentReplay
+        - createdDate
+      properties:
+        allocationId:
+          type: string
+          example: '10001'
+        requestId:
+          type: string
+        channelCode:
+          type: string
+          example: PARK
+        productId:
+          type: string
+          example: CTN-001
+        facilityId:
+          type: string
+          example: CARPAI_FAC_CTN_GW
+        quantity:
+          type: number
+          example: 20
+        consumedQuantity:
+          type: number
+          example: 0
+        releasedQuantity:
+          type: number
+          example: 0
+        remainingQuantity:
+          type: number
+          example: 20
+        statusId:
+          type: string
+          enum: [ACTIVE, CLOSED]
+        note:
+          type: string
+        createdDate:
+          type: string
+          format: date-time
+        idempotentReplay:
+          type: boolean
+
+    ChannelAllocationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ChannelAllocationDocument'
+
+    ChannelAllocationList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelAllocationDocument'
+        total:
+          type: integer
+
+    ChannelAllocationListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ChannelAllocationList'
+
+    ChannelInventoryFacility:
+      type: object
+      required:
+        - facilityId
+        - onHand
+        - atp
+        - allocatedRemaining
+        - otherAllocated
+        - freeToAllocate
+        - sellable
+      properties:
+        facilityId:
+          type: string
+          example: CARPAI_FAC_CTN_GW
+        onHand:
+          type: number
+        atp:
+          type: number
+        allocatedRemaining:
+          type: number
+          description: 本渠道该仓 ACTIVE 分配余量
+        otherAllocated:
+          type: number
+          description: 其他渠道该仓 ACTIVE 分配余量
+        freeToAllocate:
+          type: number
+          description: facilityAtp - 所有渠道 ACTIVE 分配余量
+        sellable:
+          type: number
+          description: DEDICATED=max(0, allocatedRemaining-buffer)；SHARED=max(0, freeToAllocate-buffer)
+
+    ChannelInventoryResponse:
+      type: object
+      required: [channelCode, productId, facilities]
+      properties:
+        channelCode:
+          type: string
+        productId:
+          type: string
+        inventoryModeHint:
+          type: string
+          enum: [SHARED, DEDICATED]
+        buffer:
+          type: number
+        facilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelInventoryFacility'
+
+    ChannelInventoryEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ChannelInventoryResponse'
+
+    OrderChannelAllocationConsumption:
+      type: object
+      required: [allocationId, facilityId, consumedQuantity]
+      properties:
+        allocationId:
+          type: string
+        facilityId:
+          type: string
+        consumedQuantity:
+          type: number
+
+    OrderChannelAllocationSummary:
+      type: object
+      required: [channelCode, inventoryMode, consumedTotal, shortageQuantity, allocations]
+      properties:
+        channelCode:
+          type: string
+        inventoryMode:
+          type: string
+          enum: [SHARED, DEDICATED]
+        consumedTotal:
+          type: number
+        shortageQuantity:
+          type: number
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderChannelAllocationConsumption'
 
     SsoTicketRequest:
       type: object

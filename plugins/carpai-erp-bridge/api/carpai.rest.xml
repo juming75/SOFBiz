@@ -74,6 +74,28 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ========== 多渠道协同：渠道库存分配桶（Task 4：O1-O4） ========== -->
+    <resource name="channel-allocations" path="/channels/{channelCode}/allocations">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateChannelAllocation"/>
+        </operation>
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListChannelAllocations"/>
+        </operation>
+    </resource>
+
+    <resource name="channel-allocation-release" path="/channels/{channelCode}/allocations/{allocationId}/release">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiReleaseChannelAllocation"/>
+        </operation>
+    </resource>
+
+    <resource name="channel-inventory" path="/channels/{channelCode}/inventory/{productId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetChannelInventory"/>
+        </operation>
+    </resource>
+
     <!-- ========== M4 售后/退货/质量异议与日对账 ========== -->
     <resource name="after-sales" path="/after-sales">
         <operation verb="post" consumes="application/json" produces="application/json">

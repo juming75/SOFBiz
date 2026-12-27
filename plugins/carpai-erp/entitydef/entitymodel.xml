@@ -174,6 +174,67 @@
         </index>
     </entity>
 
+    <!-- 渠道库存分配头表：将某仓可用 ATP 划拨给渠道（不改变物理 onHand），requestId 幂等 -->
+    <entity entity-name="CarpaiChannelAllocation" package-name="carpai.erp"
+            title="渠道库存分配批次">
+        <field name="allocationId" type="id-vlong"><description>分配批次主键</description></field>
+        <field name="requestId" type="long-varchar"><description>创建请求幂等键（全局唯一）</description></field>
+        <field name="channelCode" type="id"><description>渠道短码（如 PARK/STOREFRONT）</description></field>
+        <field name="productId" type="id-vlong"><description>OFBiz 商品 ID</description></field>
+        <field name="facilityId" type="id-vlong"><description>分配所属仓库</description></field>
+        <field name="quantity" type="fixed-point"><description>分配数量（&gt;0）</description></field>
+        <field name="consumedQuantity" type="fixed-point"><description>已由渠道订单消耗数量</description></field>
+        <field name="releasedQuantity" type="fixed-point"><description>已释放/回收数量</description></field>
+        <field name="statusId" type="id"><description>ACTIVE 有余量 / CLOSED 余量为 0</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id"><description>操作人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="updatedDate" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="allocationId"/>
+        <index name="CARPAI_CA_REQ_UQ" unique="true">
+            <index-field name="requestId"/>
+        </index>
+        <index name="CARPAI_CA_SCOPE" unique="false">
+            <index-field name="channelCode"/>
+            <index-field name="productId"/>
+            <index-field name="facilityId"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 渠道库存分配流水（Append-Only）：ALLOCATE/CONSUME/RELEASE/RETURN -->
+    <entity entity-name="CarpaiChannelAllocationEntry" package-name="carpai.erp"
+            title="渠道库存分配流水">
+        <field name="entryId" type="id-vlong"><description>流水主键</description></field>
+        <field name="allocationId" type="id-vlong"><description>归属分配批次</description></field>
+        <field name="channelCode" type="id"><description>渠道短码（冗余便于对账）</description></field>
+        <field name="productId" type="id-vlong"><description>商品（冗余便于对账）</description></field>
+        <field name="facilityId" type="id-vlong"><description>仓库（冗余便于对账）</description></field>
+        <field name="entryType" type="id"><description>ALLOCATE / CONSUME / RELEASE / RETURN</description></field>
+        <field name="quantity" type="fixed-point"><description>数量（正数，方向由 entryType 决定）</description></field>
+        <field name="orderId" type="id-vlong"><description>CONSUME 关联订单</description></field>
+        <field name="orderItemSeqId" type="id-vlong"><description>CONSUME 关联订单行</description></field>
+        <field name="requestId" type="long-varchar"><description>原始请求幂等键（CONSUME 填 orderId:itemSeq）</description></field>
+        <field name="idempotencyKey" type="long-varchar"><description>流水幂等键（全局唯一）</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间（Append-Only，不更新/不删除）</description></field>
+        <prim-key field="entryId"/>
+        <index name="CARPAI_CAE_IDEM_UQ" unique="true">
+            <index-field name="idempotencyKey"/>
+        </index>
+        <index name="CARPAI_CAE_ALLOC" unique="false">
+            <index-field name="allocationId"/>
+        </index>
+        <index name="CARPAI_CAE_CHANNEL_PRODUCT" unique="false">
+            <index-field name="channelCode"/>
+            <index-field name="productId"/>
+            <index-field name="createdDate"/>
+        </index>
+        <index name="CARPAI_CAE_ORDER" unique="false">
+            <index-field name="orderId"/>
+        </index>
+    </entity>
+
     <entity entity-name="CarpaiPriceTier" package-name="carpai.erp"
             title="阶梯价格">
         <field name="priceTierId" type="id"><description>主键</description></field>

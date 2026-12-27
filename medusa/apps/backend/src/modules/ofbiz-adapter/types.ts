@@ -16,7 +16,14 @@ export type ErpOrderLine = components['schemas']['OrderLine']
 export type ErpOrderTotals = components['schemas']['OrderTotals']
 export type ErpAddress = components['schemas']['Address']
 export type ErpCustomer = NonNullable<components['schemas']['OrderCreateRequest']['customer']>
-export type ErpOrderCreateRequest = components['schemas']['OrderCreateRequest']
+export type ErpChannelInventoryMode = 'SHARED' | 'DEDICATED'
+
+export type ErpOrderCreateRequest = components['schemas']['OrderCreateRequest'] & {
+  /** 渠道短码（写入 OFBiz OrderAttribute CARPAI_CHANNEL_CODE） */
+  channelCode?: string
+  /** DEDICATED 仅消耗匹配渠道分配桶；缺省 SHARED */
+  inventoryMode?: ErpChannelInventoryMode
+}
 export interface ErpSalesDeductionItem {
   orderItemSeqId: string
   productId: string
@@ -25,6 +32,20 @@ export interface ErpSalesDeductionItem {
   deductedQuantity: number
   shortQuantity: number
   inventoryItemId?: string
+}
+
+export interface ErpOrderChannelAllocationConsumption {
+  allocationId: string
+  facilityId: string
+  consumedQuantity: number
+}
+
+export interface ErpOrderChannelAllocationSummary {
+  channelCode: string
+  inventoryMode: ErpChannelInventoryMode
+  consumedTotal: number
+  shortageQuantity: number
+  allocations: ErpOrderChannelAllocationConsumption[]
 }
 
 export interface ErpSalesDeductionDocument {
@@ -38,7 +59,62 @@ export interface ErpSalesDeductionDocument {
   totalShortage: number
   createdDate?: string
   idempotentReplay: boolean
+  /** DEDICATED 订单的渠道分配消耗摘要（SHARED 不返回） */
+  channelAllocation?: ErpOrderChannelAllocationSummary
   items: ErpSalesDeductionItem[]
+}
+
+export interface ErpChannelAllocationCreateRequest {
+  requestId: string
+  productId: string
+  facilityId?: string
+  quantity: number
+  note?: string
+}
+
+export interface ErpChannelAllocationReleaseRequest {
+  requestId: string
+  quantity?: number
+  note?: string
+}
+
+export interface ErpChannelAllocationDocument {
+  allocationId: string
+  requestId: string
+  channelCode: string
+  productId: string
+  facilityId: string
+  quantity: number
+  consumedQuantity: number
+  releasedQuantity: number
+  remainingQuantity: number
+  statusId: 'ACTIVE' | 'CLOSED'
+  note?: string | null
+  createdDate?: string
+  idempotentReplay: boolean
+}
+
+export interface ErpChannelAllocationList {
+  items: ErpChannelAllocationDocument[]
+  total: number
+}
+
+export interface ErpChannelInventoryFacility {
+  facilityId: string
+  onHand: number
+  atp: number
+  allocatedRemaining: number
+  otherAllocated: number
+  freeToAllocate: number
+  sellable: number
+}
+
+export interface ErpChannelInventoryResponse {
+  channelCode: string
+  productId: string
+  inventoryModeHint?: ErpChannelInventoryMode
+  buffer?: number
+  facilities: ErpChannelInventoryFacility[]
 }
 
 export type ErpOrderCreateResponse = components['schemas']['OrderCreateResponse'] & {

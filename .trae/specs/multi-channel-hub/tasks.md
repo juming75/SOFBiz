@@ -85,7 +85,7 @@
 
 ## Task 4: OFBiz 渠道库存分配桶实体/服务/契约（步骤 3 上半）
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 1
 - **Description**:
@@ -98,10 +98,15 @@
   - `rule` TR-4.1: 分配创建不改变物理 `onHand`；`freeToAllocate = facilityAtp - allocatedRemainingAllChannels` 校验严格；负数/超分配拒绝。
   - `rule` TR-4.2: 每笔写操作都有对应 `CarpaiChannelAllocationEntry`；头表余量 = 流水派生余量（对账可重放）。
   - `rule` TR-4.3: 并发相同/不同 `requestId` 与释放并发实测无重复占用/超释放；`check_consistency.py`、`compileGroovy`、`codenarcMain` 通过。
+- **Completion Evidence (2026-12-27)**:
+  - 实体：`plugins/carpai-erp/entitydef/entitymodel.xml` 新增 `CarpaiChannelAllocation`（`requestId` 唯一 `CARPAI_CA_REQ_UQ`）与 `CarpaiChannelAllocationEntry`（`idempotencyKey` 唯一 `CARPAI_CAE_IDEM_UQ`，ALLOC/CHANNEL_PRODUCT/ORDER 索引）；执行 `gradlew.bat --no-daemon "ofbiz --load-data readers=seed,seed-initial,ext" ...` 建表并重启 OFBiz，DB 实查两表与索引生效。
+  - 服务/REST：`CarpaiBridgeServices.groovy` 新增 `carpaiCreateChannelAllocation`（O1）/`carpaiListChannelAllocations`（O2）/`carpaiReleaseChannelAllocation`（O3）/`carpaiGetChannelInventory`（O4），`servicedef/services.xml` 注册（`quantity`/`buffer` 为 `java.math.BigDecimal`），`api/carpai.rest.xml` 新增 4 个资源；`contracts/openapi/sof-erp-commerce.yaml` 同步 4 个 path 与 schema；`check_consistency.py` 通过。
+  - 约束实现：创建按 `facilityAtp - allocatedRemainingAllChannels` 严格校验自由可分配；锁顺序固定为 `carpai-channel-req:<requestId>` → `carpai-deduct-stock:<product>:<facility>` → `carpai-channel-alloc:<product>:<facility>`；每笔写操作写 `ALLOCATE/RELEASE` 流水；`facilityId` 缺省按 `resolveSalesDeductionFacility` 取商品仓镜像仓（本地 GW 无库存种子，冒烟显式传 FG 仓验证）。
+  - 验证：`compileGroovy` 通过；`channel-allocation-smoke.cjs` 实机 **31 passed / 0 failed**（含非法参数 42243/42201/42202、创建/重放 200、同键异体 40901、可分配不足 42244、部分/全部释放与重放、超额 42245、关闭 40909、陌生/跨渠道 40420、O4 快照口径与缓冲、并发同键单分配、并发不同键不超分配）；DB 实查头表 `consumed/released/remaining` 与流水一致。
 
 ## Task 5: 订单按渠道消耗分配 + Medusa 管理端代理（步骤 3 下半）
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 4
 - **Description**:
@@ -114,6 +119,10 @@
   - `rule` TR-5.1: DEDICATED 订单绝不从无分配库存扣减；`shortQuantity` 与分配消耗一致；`inventoryDeduction.channelAllocation` 字段与分配流水一致。
   - `rule` TR-5.2: 失败回滚整体撤销物理扣减与分配消耗；重放幂等由 `CarpaiSalesDeduction(orderId)` + 流水唯一键双重保证。
   - `rule` TR-5.3: 既有无 `channelCode` 调用方行为不变；`sales-deduction-smoke.cjs`、`warehouse-pricing-smoke.cjs` 回归通过。
+- **Completion Evidence (2026-12-27)**:
+  - OFBiz 订单扩展：`CarpaiBridgeServices.groovy` 的 `carpaiCreateOrder` 支持可选 `channelCode`/`inventoryMode`（写 `CARPAI_CHANNEL_CODE`/`CARPAI_INVENTORY_MODE` 属性，缺省不传保持旧哈希）；`deductSalesInventoryForOrder` 新增 DEDICATED 分支按匹配渠道 ACTIVE 分配 FEFO 只从分配仓扣减、不回退 FG/无分配库存、短缺登记，写 `CONSUME` 流水（幂等键 `orderId:itemSeq:allocationId`）并同步更新分配头 `consumedQuantity/statusId`；`buildSalesDeductionDocument` 附 `channelAllocation` 摘要。
+  - Medusa 链路：`ofbiz-adapter` 新增渠道分配/释放/渠道库存类型与客户端方法；`src/lib/channel-hub/ofbiz-proxy.ts` 与 A13–A16 路由（`/admin/channels/[id]/inventory/allocations`、`.../[allocationId]/release`、`.../[productId]`）实现代理、缺 `ofbizChannelCode` 返回 42241、幂等头/体冲突 42202 与 `recordErpAdminAudit` 审计；`src/lib/erp-order-sync.ts` 从订单 metadata 透传 `channelCode/inventoryMode`。
+  - 验证：Medusa 重新 `build --no-lint` 并重启 :9000；`channel-dedicated-order-smoke.cjs` 实机 **15 passed / 0 failed**（参数校验、无分配短缺不回退、FEFO 多批消耗、部分短缺、订单重放、同单异模式 40901、并发 DEDICATED 总消耗不超分配、SHARED 兼容）；`channel-admin-proxy-smoke.cjs` 实机 **19 passed / 0 failed**（未认证拒绝、未映射 42241、A13 创建/重放/42202、A14 列表、A16 fresh 快照与 DEDICATED+buffer 可售、A15 42245/部分释放/重放/全部释放 CLOSED/40909/40420、三类审计可查）；回归 `sales-deduction-smoke.cjs` **12 passed / 0 failed**、`warehouse-pricing-smoke.cjs`（显式 FG/AS 仓与退货收货设施）**22 passed / 0 failed**；DB 实查 DEDICATED CONSUME 流水与分配头一致。
 
 ## Task 6: 渠道可售同步状态、三方对账与并发回归（步骤 4 前收口）
 

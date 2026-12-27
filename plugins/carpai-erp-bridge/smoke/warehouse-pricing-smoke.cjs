@@ -210,6 +210,8 @@ async function main() {
   const receiptRequestId = `SMOKE-RCPT-${Date.now()}`
   const receipt = await call('POST', `/carpai/after-sales/${encodeURIComponent(caseId)}/receive`, {
     requestId: receiptRequestId,
+    fromFacilityId: goodsFacility,
+    toFacilityId: afterSaleFacility,
     items: [{ productId, quantity: 1 }],
   })
   check('return.receipt.created', receipt.status === 201 && receipt.payload?.code === 0, receipt)
@@ -228,6 +230,8 @@ async function main() {
 
   const replay = await call('POST', `/carpai/after-sales/${encodeURIComponent(caseId)}/receive`, {
     requestId: receiptRequestId,
+    fromFacilityId: goodsFacility,
+    toFacilityId: afterSaleFacility,
     items: [{ productId, quantity: 1 }],
   })
   const goodsAfterReplay = await facilityOnHand(productId, goodsFacility)

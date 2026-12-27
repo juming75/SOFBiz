@@ -237,6 +237,18 @@ function buildOfbizOrderRequestFromSnapshot(
     ? getM3StoreDefinition(split.store_code).ofbizStoreId
     : process.env.OFBIZ_DEFAULT_STORE_ID || "9000"
 
+  // 多渠道透传：订单 metadata 显式提供 channel_code/channelCode 与 inventory_mode/inventoryMode 时
+  // 一并传给 OFBiz，由 OFBiz 校验并写入 OrderAttribute（缺省不传，保持既有 SHARED 行为与旧哈希兼容）。
+  const metadata = (order.metadata ?? {}) as Record<string, unknown>
+  const rawChannelCode = metadata.channel_code ?? metadata.channelCode
+  const rawInventoryMode = metadata.inventory_mode ?? metadata.inventoryMode
+  const channelCode =
+    typeof rawChannelCode === 'string' && rawChannelCode.trim() ? rawChannelCode.trim() : undefined
+  const inventoryMode =
+    typeof rawInventoryMode === 'string' && rawInventoryMode.trim()
+      ? (rawInventoryMode.trim().toUpperCase() as 'SHARED' | 'DEDICATED')
+      : undefined
+
   return {
     channelOrderId: split?.channel_order_id || toOfbizChannelOrderId(order.id),
     storeId,
@@ -276,6 +288,8 @@ function buildOfbizOrderRequestFromSnapshot(
     note: split
       ? `Medusa order ${order.id}; M3 store ${split.store_code}; split ${split.split_key}`
       : `Medusa order ${order.id}`,
+    ...(channelCode ? { channelCode } : {}),
+    ...(inventoryMode ? { inventoryMode } : {}),
   }
 }
 

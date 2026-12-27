@@ -2,6 +2,11 @@ import { MedusaService } from "@medusajs/framework/utils"
 import { OfbizClient } from "./client"
 import OfbizOrderStatusEvent from "./models/ofbiz-order-status-event"
 import type {
+  ErpChannelAllocationCreateRequest,
+  ErpChannelAllocationDocument,
+  ErpChannelAllocationList,
+  ErpChannelAllocationReleaseRequest,
+  ErpChannelInventoryResponse,
   ErpInventoryAvailability,
   ErpInventoryTransferRequest,
   ErpInventoryTransferResult,
@@ -78,6 +83,36 @@ class OfbizAdapterModuleService extends MedusaService({
 
   getPrice(productId: string, params: { partyId?: string; quantity?: number } = {}): Promise<ErpPriceQuote> {
     return this.client.getPrice(productId, params)
+  }
+
+  getChannelInventory(
+    channelCode: string,
+    productId: string,
+    params: { facilityId?: string; buffer?: number; inventoryMode?: string } = {}
+  ): Promise<ErpChannelInventoryResponse> {
+    return this.client.getChannelInventory(channelCode, productId, params)
+  }
+
+  listChannelAllocations(
+    channelCode: string,
+    params: { productId?: string; facilityId?: string; statusId?: string; limit?: number } = {}
+  ): Promise<ErpChannelAllocationList> {
+    return this.client.listChannelAllocations(channelCode, params)
+  }
+
+  createChannelAllocation(
+    channelCode: string,
+    payload: ErpChannelAllocationCreateRequest
+  ): Promise<ErpChannelAllocationDocument> {
+    return this.client.createChannelAllocation(channelCode, payload)
+  }
+
+  releaseChannelAllocation(
+    channelCode: string,
+    allocationId: string,
+    payload: ErpChannelAllocationReleaseRequest
+  ): Promise<ErpChannelAllocationDocument> {
+    return this.client.releaseChannelAllocation(channelCode, allocationId, payload)
   }
 
   createOrder(payload: ErpOrderCreateRequest): Promise<ErpOrderCreateResponse> {

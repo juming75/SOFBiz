@@ -260,6 +260,8 @@
 | O4 | `GET /channels/{channelCode}/inventory/{productId}` | query：`facilityId?`, `buffer?` | `{channelCode, productId, inventoryModeHint?, facilities: [{facilityId, onHand, atp, allocatedRemaining, otherAllocated, freeToAllocate, sellable}]}` |
 | O5 | `POST /orders`（扩展既有契约） | 新增可选 `channelCode`, `inventoryMode` | 现有 `OrderCreateResponse` + `inventoryDeduction.channelAllocation?` |
 
+> Task 4–5 实现补充：`facilityId` 缺省由 OFBiz `resolveSalesDeductionFacility(productId)` 解析为商品仓镜像仓（`CARPAI_FAC_<P>_GW`），本地演示种子库存位于成品仓（`CARPAI_FAC_<P>_FG`）时由调用方显式传 `facilityId`；`carpaiCreateOrder` 的 `channelCode/inventoryMode` 仅在显式提供时参与请求指纹，缺省保持既有 SHARED 行为与旧哈希兼容；DEDICATED 订单不跨仓回退，`inventoryDeduction.channelAllocation.shortageQuantity` 与 `CarpaiSalesDeductionItem.shortQuantity`、`CONSUME` 流水一致。
+
 `ChannelAllocationDocument`：
 ```json
 {
