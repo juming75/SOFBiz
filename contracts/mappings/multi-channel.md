@@ -233,6 +233,12 @@
 | A11 | `POST /admin/channels/outbox/process` | 显式驱动 Outbox/发布任务处理器（本地/CI 冒烟用），返回处理计数 | 管理员鉴权；处理幂等 |
 | A12 | `POST /hooks/channels/{channelCode}` | 渠道回调入口（平台适配器验签后写入 WebhookInbox） | 验签失败 401/`40101`；重复 `eventId` `200` 幂等 `ignored=true` |
 
+> Task 3 实现补充（不改变既有契约语义）：
+> - 可观测查询端点：`GET /admin/channels/outbox?status=&eventType=&aggregateId=`（含 `FAILED/DEAD` 死信查询）、`GET /admin/channels/webhooks?channelCode=&status=&eventId=`；
+> - Webhook 验签失败审计：以 `event_id=invalid:<payload_hash>` 写入 `signature_valid=false, status=IGNORED`，不执行业务副作用且不占用合法 `eventId` 幂等键；
+> - `park` 适配器按 env `CHANNEL_PARK_API_BASE`/`CHANNEL_PARK_API_TOKEN`（或 `credentialsRef`+`API_BASE`/`API_TOKEN`）发起真实 HTTP，未配置或不可达返回 `50203` 不伪造成功；
+> - A8 同 `idempotency_key` 同请求 200 `idempotentReplay=true`、不同请求 409 `40901`；A10 重置 `FAILED/REJECTED` 子任务为 `PENDING` 并写 `publish.job.retry` Outbox，由 A11 执行（`SUCCEEDED/SKIPPED` 不重跑）；A6 可发布字段变更写 `listing.updated` Outbox，`autoPublishUpdates=false` 时处理为 `DONE` 且不触发外部推送。
+
 ### 4.3 Admin 渠道分配代理（Task 5）
 
 | # | Method & Path | 转发/说明 | 错误 |

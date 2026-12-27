@@ -929,8 +929,13 @@ describe("park 适配器占位", () => {
     expect(publish.errorCode).toBe(50203)
   })
 
-  it("即使配置了基址也不伪造真实发布成功", async () => {
-    const adapter = createParkAdapter({ env: { CHANNEL_PARK_API_BASE: "https://park.example.com" } })
+  it("配置基址但园区接口不可达时失败，不伪造成功", async () => {
+    const adapter = createParkAdapter({
+      env: { CHANNEL_PARK_API_BASE: "https://park.example.com" },
+      fetchImpl: (async () => {
+        throw new Error("connect ECONNREFUSED")
+      }) as unknown as typeof fetch,
+    })
     const publish = await adapter.publishListing({
       action: "PUBLISH",
       idempotencyKey: "j:l:PUBLISH:1",
@@ -949,7 +954,62 @@ describe("park 适配器占位", () => {
       listing: baseSnapshot(),
     })
     expect(publish.ok).toBe(false)
-    expect(publish.errorMessage).toContain("Task 3")
+    expect(publish.errorCode).toBe(50203)
+    expect(publish.errorMessage).toContain("不可达")
+  })
+
+  it("园区接口可达时按响应映射成功/拒绝，不臆造结果", async () => {
+    const account = {
+      id: "chacc_park",
+      code: "PARK",
+      platformType: "PARK_PLATFORM",
+      adapterKey: "park",
+      status: "ACTIVE",
+      salesChannelId: null,
+      ofbizChannelCode: "PARK",
+      inventoryMode: "DEDICATED",
+      config: null,
+      credentialsRef: "CHANNEL_PARK_",
+    }
+    const success = createParkAdapter({
+      env: { CHANNEL_PARK_API_BASE: "https://park.example.com" },
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            externalProductId: "park_prod_1",
+            externalTaskId: "park_task_1",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )) as unknown as typeof fetch,
+    })
+    const okResult = await success.publishListing({
+      action: "PUBLISH",
+      idempotencyKey: "j:l:PUBLISH:2",
+      channelAccount: account,
+      listing: baseSnapshot(),
+    })
+    expect(okResult.ok).toBe(true)
+    expect(okResult.externalProductId).toBe("park_prod_1")
+    expect(okResult.externalTaskId).toBe("park_task_1")
+
+    const rejected = createParkAdapter({
+      env: { CHANNEL_PARK_API_BASE: "https://park.example.com" },
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ ok: false, rejected: true, message: "类目不匹配" }), {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        })) as unknown as typeof fetch,
+    })
+    const rejectResult = await rejected.publishListing({
+      action: "PUBLISH",
+      idempotencyKey: "j:l:PUBLISH:3",
+      channelAccount: account,
+      listing: baseSnapshot(),
+    })
+    expect(rejectResult.ok).toBe(false)
+    expect(rejectResult.rejected).toBe(true)
+    expect(rejectResult.errorMessage).toContain("类目不匹配")
   })
 
   it("webhook 验签：缺密钥失败，正确 HMAC 通过，错误签名失败", async () => {

@@ -63,7 +63,7 @@
 
 ## Task 3: 一键发布编排、Outbox/WebhookInbox 与试点冒烟（步骤 2 下半）
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 2
 - **Description**:
@@ -76,6 +76,12 @@
   - `rule` TR-3.1: 同 `idempotency_key` 重放返回同 job，不重复调用适配器；重试不重跑 `SUCCEEDED` 任务。
   - `rule` TR-3.2: 未验签/重复 Webhook 不产生副作用；外部失败不标记 `ONLINE`；所有错误码已登记。
   - `rule` TR-3.3: `channel-hub-smoke.cjs` 实机运行并记录通过/`blocked` 证据。
+- **Completion Evidence (2026-12-27)**:
+  - 迁移与重启：`medusa db:migrate` 执行 `Migration20261227120000`（channel_hub 7 表建立，DB 实查 7 张 `channel_*` 表存在）；`medusa build` 后重启 :9000，`/health` 200。
+  - 新增纯规则/处理器：`src/lib/channel-hub/publish.ts`（A8 校验、Job 汇总状态机、请求指纹、Outbox/幂等键）、`src/lib/channel-hub/publish-engine.ts`（Outbox 消费、Job/Task 状态机执行、失败不置 ONLINE、旧版本 SKIPPED、重试仅失败任务、autoPublishUpdates=false 不自动推外部）；`park` 适配器实现真实 env HTTP 调用（未配置/不可达失败 50203，不伪造成功）。
+  - Admin API：`POST/GET`（A8/A9）`/admin/channels/publish/jobs`、`/admin/channels/publish/jobs/[id]`、`[id]/retry`（A10）、`POST /admin/channels/outbox/process`（A11）、`GET /admin/channels/outbox`（含 DEAD 死信查询）、`GET /admin/channels/webhooks`（WebhookInbox 查询）、`POST /hooks/channels/[channelCode]`（A12 验签→40101/验签失败仅 IGNORED 审计→重复 eventId 200 ignored=true）；A6 Listing 变更写入 `listing.updated` Outbox。
+  - 验证：`tsc -p . --noEmit` 0；unit `channel-hub.unit.spec.ts` + `channel-hub-publish.unit.spec.ts` => 2 suites / **71 tests passed**；`channel-hub-smoke.cjs` 实机 => **44 passed / 0 failed / 1 blocked**（blocked：园区真实接口未配置 `CHANNEL_PARK_API_BASE`，mock 仅模拟结果，不冒充真实对接）；`secret_scan.py` SECRET SCAN OK；`check_consistency.py` 合规。
+  - 说明：本地后端 `.env`（未跟踪）临时配置 `CHANNEL_MOCK_ALLOW_PRODUCTION=true` 供 mock 模拟园区成功/拒绝/失败用例；Webhook HMAC 复用 `OFBIZ_WEBHOOK_SECRET`/`CHANNEL_PARK_WEBHOOK_SECRET`。
 
 ## Task 4: OFBiz 渠道库存分配桶实体/服务/契约（步骤 3 上半）
 

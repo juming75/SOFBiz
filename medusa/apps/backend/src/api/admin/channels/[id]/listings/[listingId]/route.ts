@@ -9,6 +9,8 @@ import {
 } from "../../../../../../lib/channel-hub/http"
 import type { ChannelHubServiceLike } from "../../../../../../lib/channel-hub/types"
 import { validateListingUpdateInput } from "../../../../../../lib/channel-hub/validation"
+import { outboxListingUpdatedKey } from "../../../../../../lib/channel-hub/publish"
+import { enqueueOutbox } from "../../../../../../lib/channel-hub/publish-engine"
 
 /**
  * A6: PATCH /admin/channels/[id]/listings/[listingId]
@@ -78,7 +80,24 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
       sendChannelError(res, 409, 40908, "Listing 版本乐观锁不符，请刷新最新数据后重试")
       return
     }
-    res.json({ listing: result.listing })
+    let outboxId: string | null = null
+    if (plan.publishableChanged) {
+      const outbox = await enqueueOutbox(service, {
+        aggregateType: "listing",
+        aggregateId: result.listing.id,
+        eventType: "listing.updated",
+        payload: {
+          listingId: result.listing.id,
+          channelAccountId: channel.id,
+          listingVersion: result.listing.listing_version,
+          productId: result.listing.product_id,
+          variantId: result.listing.variant_id,
+        },
+        idempotencyKey: outboxListingUpdatedKey(result.listing.id, result.listing.listing_version),
+      })
+      outboxId = outbox.outbox.id
+    }
+    res.json({ listing: result.listing, outboxId })
   } catch (error) {
     if (isUniqueViolation(error)) {
       sendChannelError(res, 409, 40908, "渠道 Listing 唯一约束冲突（externalSku 已存在）")

@@ -140,6 +140,76 @@ export interface ChannelListingRecord {
   deleted_at?: Date | string | null
 }
 
+export interface ChannelPublishJobRecord {
+  id: string
+  channel_account_id: string | null
+  action: string
+  scope: string
+  status: string
+  idempotency_key: string
+  total_count: number
+  succeeded_count: number
+  failed_count: number
+  requested_by: string | null
+  error_summary: string | null
+  started_at: Date | string | null
+  finished_at: Date | string | null
+  created_at: Date | string
+  updated_at: Date | string
+}
+
+export interface ChannelPublishTaskRecord {
+  id: string
+  job_id: string
+  listing_id: string
+  channel_account_id: string
+  action: string
+  status: string
+  attempt_count: number
+  listing_version: number
+  idempotency_key: string
+  external_task_id: string | null
+  request_payload: unknown
+  response_payload: unknown
+  last_error: string | null
+  next_retry_at: Date | string | null
+  created_at: Date | string
+  updated_at: Date | string
+}
+
+export interface ChannelOutboxRecord {
+  id: string
+  aggregate_type: string
+  aggregate_id: string
+  event_type: string
+  payload: Record<string, unknown>
+  status: string
+  attempts: number
+  idempotency_key: string
+  available_at: Date | string
+  locked_at: Date | string | null
+  processed_at: Date | string | null
+  last_error: string | null
+  created_at: Date | string
+  updated_at: Date | string
+}
+
+export interface ChannelWebhookInboxRecord {
+  id: string
+  channel_code: string
+  event_id: string
+  event_type: string
+  payload_hash: string
+  signature_valid: boolean
+  status: string
+  attempts: number
+  error: string | null
+  received_at: Date | string
+  processed_at: Date | string | null
+  created_at: Date | string
+  updated_at: Date | string
+}
+
 /** 渠道档案快照（适配器输入，不含任何明文密钥） */
 export interface ChannelAccountSnapshot {
   id: string
@@ -277,6 +347,68 @@ export interface ChannelHubServiceLike {
     | { ok: true; listing: ChannelListingRecord }
     | { ok: false; reason: "not_found" | "version_conflict" }
   >
+  updateChannelListings(input: Record<string, unknown>): Promise<ChannelListingRecord>
+  updateChannelAccounts(input: Record<string, unknown>): Promise<ChannelAccountRecord>
+
+  // 发布任务 / Outbox / WebhookInbox（Task 3）
+  findChannelPublishJobById(id: string): Promise<ChannelPublishJobRecord | null>
+  findChannelPublishJobByIdempotencyKey(key: string): Promise<ChannelPublishJobRecord | null>
+  createChannelPublishJobs(input: Record<string, unknown>): Promise<ChannelPublishJobRecord>
+  updateChannelPublishJobs(input: Record<string, unknown>): Promise<ChannelPublishJobRecord>
+  updatePublishJobGuarded(input: {
+    id: string
+    fromStatuses: string[]
+    data: Record<string, unknown>
+  }): Promise<ChannelPublishJobRecord | null>
+  listAndCountChannelPublishJobs(
+    filter: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ): Promise<[ChannelPublishJobRecord[], number]>
+
+  findChannelPublishTaskByKey(key: string): Promise<ChannelPublishTaskRecord | null>
+  listChannelPublishTasks(
+    filter: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ): Promise<ChannelPublishTaskRecord[]>
+  createChannelPublishTasks(input: Record<string, unknown>): Promise<ChannelPublishTaskRecord>
+  updateChannelPublishTasks(input: Record<string, unknown>): Promise<ChannelPublishTaskRecord>
+  updatePublishTaskGuarded(input: {
+    id: string
+    fromStatuses: string[]
+    data: Record<string, unknown>
+  }): Promise<ChannelPublishTaskRecord | null>
+
+  findOutboxByIdempotencyKey(key: string): Promise<ChannelOutboxRecord | null>
+  createChannelOutboxes(input: Record<string, unknown>): Promise<ChannelOutboxRecord>
+  updateChannelOutboxes(input: Record<string, unknown>): Promise<ChannelOutboxRecord>
+  listChannelOutboxes(
+    filter: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ): Promise<ChannelOutboxRecord[]>
+  listAndCountChannelOutboxes(
+    filter: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ): Promise<[ChannelOutboxRecord[], number]>
+  updateOutboxGuarded(input: {
+    id: string
+    fromStatuses: string[]
+    data: Record<string, unknown>
+  }): Promise<ChannelOutboxRecord | null>
+
+  findWebhookInboxByEvent(
+    channelCode: string,
+    eventId: string
+  ): Promise<ChannelWebhookInboxRecord | null>
+  createChannelWebhookInboxes(input: Record<string, unknown>): Promise<ChannelWebhookInboxRecord>
+  updateChannelWebhookInboxes(input: Record<string, unknown>): Promise<ChannelWebhookInboxRecord>
+  listChannelWebhookInboxes(
+    filter: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ): Promise<ChannelWebhookInboxRecord[]>
+  listAndCountChannelWebhookInboxes(
+    filter: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ): Promise<[ChannelWebhookInboxRecord[], number]>
 }
 
 export function accountToSnapshot(account: ChannelAccountRecord): ChannelAccountSnapshot {

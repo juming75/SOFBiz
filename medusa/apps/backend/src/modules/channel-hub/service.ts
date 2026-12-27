@@ -6,7 +6,19 @@ import ChannelPublishTask from "./models/channel-publish-task"
 import ChannelOutbox from "./models/channel-outbox"
 import ChannelWebhookInbox from "./models/channel-webhook-inbox"
 import ChannelStockSyncState from "./models/channel-stock-sync-state"
-import type { ChannelAccountRecord, ChannelListingRecord } from "../../lib/channel-hub/types"
+import type {
+  ChannelAccountRecord,
+  ChannelListingRecord,
+  ChannelOutboxRecord,
+  ChannelPublishJobRecord,
+  ChannelPublishTaskRecord,
+  ChannelWebhookInboxRecord,
+} from "../../lib/channel-hub/types"
+
+function firstRow<T>(value: T | T[] | undefined | null): T | null {
+  if (!value) return null
+  return Array.isArray(value) ? (value[0] ?? null) : value
+}
 
 /**
  * 多渠道协同（channel-hub）模块服务：持有渠道档案、渠道 Listing、发布批次/子任务、
@@ -104,6 +116,96 @@ class ChannelHubModuleService extends MedusaService({
     const existing = await this.findChannelListingById(input.id, input.channelAccountId)
     if (!existing) return { ok: false, reason: "not_found" }
     return { ok: false, reason: "version_conflict" }
+  }
+
+  // -------------------------------------------------------------------------
+  // 发布任务 / Outbox / WebhookInbox（Task 3）
+  // -------------------------------------------------------------------------
+
+  async findChannelPublishJobById(id: string): Promise<ChannelPublishJobRecord | null> {
+    if (!id) return null
+    const [job] = await this.listChannelPublishJobs({ id }, { take: 1 })
+    return (job as unknown as ChannelPublishJobRecord) ?? null
+  }
+
+  async findChannelPublishJobByIdempotencyKey(
+    key: string
+  ): Promise<ChannelPublishJobRecord | null> {
+    if (!key) return null
+    const [job] = await this.listChannelPublishJobs({ idempotency_key: key }, { take: 1 })
+    return (job as unknown as ChannelPublishJobRecord) ?? null
+  }
+
+  async findChannelPublishTaskByKey(key: string): Promise<ChannelPublishTaskRecord | null> {
+    if (!key) return null
+    const [task] = await this.listChannelPublishTasks({ idempotency_key: key }, { take: 1 })
+    return (task as unknown as ChannelPublishTaskRecord) ?? null
+  }
+
+  async updatePublishJobGuarded(input: {
+    id: string
+    fromStatuses: string[]
+    data: Record<string, unknown>
+  }): Promise<ChannelPublishJobRecord | null> {
+    for (const status of input.fromStatuses) {
+      const updated = await this.updateChannelPublishJobs({
+        selector: { id: input.id, status },
+        data: input.data,
+      } as never)
+      const job = firstRow(updated as unknown as ChannelPublishJobRecord | ChannelPublishJobRecord[])
+      if (job) return job
+    }
+    return null
+  }
+
+  async updatePublishTaskGuarded(input: {
+    id: string
+    fromStatuses: string[]
+    data: Record<string, unknown>
+  }): Promise<ChannelPublishTaskRecord | null> {
+    for (const status of input.fromStatuses) {
+      const updated = await this.updateChannelPublishTasks({
+        selector: { id: input.id, status },
+        data: input.data,
+      } as never)
+      const task = firstRow(updated as unknown as ChannelPublishTaskRecord | ChannelPublishTaskRecord[])
+      if (task) return task
+    }
+    return null
+  }
+
+  async findOutboxByIdempotencyKey(key: string): Promise<ChannelOutboxRecord | null> {
+    if (!key) return null
+    const [item] = await this.listChannelOutboxes({ idempotency_key: key }, { take: 1 })
+    return (item as unknown as ChannelOutboxRecord) ?? null
+  }
+
+  async updateOutboxGuarded(input: {
+    id: string
+    fromStatuses: string[]
+    data: Record<string, unknown>
+  }): Promise<ChannelOutboxRecord | null> {
+    for (const status of input.fromStatuses) {
+      const updated = await this.updateChannelOutboxes({
+        selector: { id: input.id, status },
+        data: input.data,
+      } as never)
+      const item = firstRow(updated as unknown as ChannelOutboxRecord | ChannelOutboxRecord[])
+      if (item) return item
+    }
+    return null
+  }
+
+  async findWebhookInboxByEvent(
+    channelCode: string,
+    eventId: string
+  ): Promise<ChannelWebhookInboxRecord | null> {
+    if (!channelCode || !eventId) return null
+    const [item] = await this.listChannelWebhookInboxes(
+      { channel_code: channelCode, event_id: eventId },
+      { take: 1 }
+    )
+    return (item as unknown as ChannelWebhookInboxRecord) ?? null
   }
 }
 
