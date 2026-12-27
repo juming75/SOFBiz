@@ -109,6 +109,30 @@
 | 密钥轮换 | 必填 | `security.token.key`、`login.secret_key_string`、`SOFBIZ_SESSION_SECRET`、`JWT_SECRET`、`COOKIE_SECRET`、`CARPAI_API_SECRET`、`OFBIZ_WEBHOOK_SECRET` 至少每 90 天轮换；轮换后重启对应服务并复跑冒烟 |
 | 统一登录收敛 | 上线前置 | ① 配置 `CARPAI_USER_TOKEN_SECRET`、`SOFBIZ_UNIFIED_LOGIN_URL`、`SOFBIZ_MEDUSA_ALLOWED_CALLBACK_ORIGINS`、`SOFBIZ_SESSION_SECRET`、服务账号；② Medusa 先以 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=false` 启动，管理员登录后调用 `POST /admin/erp/sso/bind { userLoginId }` 绑定 OFBiz 账号；③ 切 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=true` 并重启 Medusa，确认 `/auth/user/providers` 仅 `sofbiz`、使用统一账号可进入 `/app`；④ 多实例部署需启用 Medusa Redis cache 模块共享 SSO state；⑤ 8089/9000 仅内网可达，公网只暴露统一域名网关（`/app/*` 经统一登录）；⑥ 异常回退：置 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=false` 重启 Medusa 恢复 emailpass |
 
+### 4.1 统一登录历史账号迁移与并发/审计容量上线步骤
+
+- **前置条件**：已从生产备份恢复到隔离副本（禁止直接在生产主库上首次执行）；OFBiz/Medusa 库均完成备份与恢复演练；`OFBIZ_REST_USER/PASSWORD` 服务账号可用；Medusa 处于 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=false`；`MIGRATE_REPORT_PATH` 指向临时目录（报告不入库）。
+- **步骤 1：生产副本 dry-run 与冲突清零**
+  ```bash
+  cd medusa/apps/backend
+  MIGRATE_REPORT_PATH=/tmp/unified-auth-dry.json npx medusa exec ./src/scripts/migrate-unified-identities.ts
+  # 检查报告：jq '.summary' /tmp/unified-auth-dry.json，必须 conflicts == 0
+  ```
+  若有 `CONFLICT`：按 `conflict_type` 人工处理（`orphan_provider_identity` / `identity_map_bound_without_provider` / `duplicate_ofbiz_email` / `duplicate_medusa_email` / `missing_auth_identity` / `ambiguous_auth_identity` / `user_already_bound` / `apply_failed`），修复后重跑 dry-run 直到 `conflicts == 0`；`skippedNoMatch` 逐条确认是否为无 Medusa 账号或非邮箱账号，不得盲目放行。`EXCLUDED_BUYER` 属预期（采购商不迁移商户后台）。
+- **步骤 2：备份后真实 apply（幂等）**
+  ```bash
+  # 备份生产副本的 ofbiz / medusa_cn 后执行
+  MIGRATE_UNIFIED_APPLY=1 MIGRATE_REPORT_PATH=/tmp/unified-auth-apply.json \
+    npx medusa exec ./src/scripts/migrate-unified-identities.ts
+  # 校验：provider_identity(provider='sofbiz') 与 CarpaiIdentityMap.medusaUserId 均已写入；
+  # CarpaiAuthAudit 存在 IDENTITY_BOUND；再次 dry-run 应 migrate=0, conflicts=0, 已迁移项为 ALREADY_BOUND
+  ```
+- **步骤 3：回归与收敛**：先在 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=false` 下跑 `unified-auth-sso-smoke.cjs`、`unified-auth-authz-smoke.cjs`、`unified-auth-authz-load.cjs`；确认管理员可登录且累计 `provider_identity` 完整后，再切 `SOFBIZ_MEDUSA_LOGIN_CONVERGE=true` 重启 Medusa，确认 `/auth/user/providers` 仅 `sofbiz`；异常时置回 `false` 重启恢复 emailpass（映射表与 `provider_identity` 不删除，可回溯）。
+- **压测命令（仅本地/测试库；生产副本请用一次性隔离环境并显式确认）**：
+  - 本地迁移 apply 演练：`NODE_PATH=medusa/node_modules SMOKE_ALLOW_WRITES=1 REHEARSAL_REPORT_PATH=/tmp/rehearsal.json node plugins/carpai-erp-bridge/smoke/unified-auth-migration-rehearsal.cjs`（合成账号，finally 自动清理；本地/测试默认拒绝非 localhost 数据库）。
+  - 多角色并发/审计容量：`NODE_PATH=medusa/node_modules SMOKE_ALLOW_WRITES=1 LOAD_TOTAL=240 LOAD_CONCURRENCY=24 LOAD_OFBIZ_AUDIT_TOTAL=60 LOAD_REPORT_PATH=/tmp/load.json node plugins/carpai-erp-bridge/smoke/unified-auth-authz-load.cjs`（需要 `MEDUSA_DATABASE_URL/DATABASE_URL`、`MEDUSA_JWT_SECRET/JWT_SECRET`、`OFBIZ_REST_URL`、`OFBIZ_REST_USER/PASSWORD`；非本地数据库必须显式 `SMOKE_ALLOW_NON_LOCAL=1`）。
+- **证据口径**：2026-12-27 本地单实例实跑：`unified-auth-authz-load.cjs` 6/6 PASS（240 并发 0 失败、120/120 审计零丢失；OFBiz 60/60 审计增量 60）；`unified-auth-migration-rehearsal.cjs` 7/7 PASS（dry-run conflicts=0 → apply 成功 → 幂等 ALREADY_BOUND → 清理残留 0）。本地数值不替代目标生产规格复测。
+
 ## 5. 上线前验证命令
 
 ```bash
