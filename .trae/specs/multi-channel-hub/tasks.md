@@ -1,5 +1,5 @@
 > 本计划对应 [spec.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/multi-channel-hub/spec.md) 与 [multi-channel.md](file:///d:/studying/Carpfamily/SOFBiz/contracts/mappings/multi-channel.md)。
-> 用户已确认推进顺序：**1 统一契约 → 2 发布控制面 → 3 渠道库存分配桶 → 4 外部平台适配调研**；首发试点渠道为**园区平台 + 自营站**。当前 Task 0–1 完成，Task 2 待实施。
+> 用户已确认推进顺序：**1 统一契约 → 2 发布控制面 → 3 渠道库存分配桶 → 4 外部平台适配调研**；首发试点渠道为**园区平台 + 自营站**。Task 0–8 已完成（本地提交，不 push；园区真实接口/外部平台缺凭据项标记 `blocked`）。
 
 ## Task 0: 规格审批与实施基线冻结
 
@@ -149,7 +149,7 @@
 
 ## Task 7: 文档回填、全量门禁与精确提交
 
-- **Status**: `pending`
+- **Status**: `completed`
 - **Priority**: `high`
 - **Depends On**: Task 2, Task 3, Task 4, Task 5, Task 6
 - **Description**:
@@ -160,6 +160,12 @@
 - **Test Requirements**:
   - `rule` TR-7.1: 所有命令真实输出记录，失败项修复后复验；不可运行项标记 `blocked`。
   - `rule` TR-7.2: `git status` 无本任务遗留未暂存文件；提交不包含并发会话文件与真实密钥。
+- **Completion Evidence (2026-12-27)**:
+  - 文档回填：`contracts/mappings/core-objects.md` 补充渠道分配桶/流水、自由可分配约束、DEDICATED/SHARED 销售出库分支、锁序与订单属性透传；`docs/deployment/production-env-checklist.md` 新增 Channel Hub 配置表（园区 env 占位、Webhook 密钥、禁止生产开启 mock 开关）、上线步骤、验收命令与 blocked 限制；`spec.md` 新增 Implementation Status 与 5 项残余限制；`contracts/mappings/multi-channel.md` 补充 Task 4–6 实现说明。
+  - 全量门禁真实输出：Medusa `tsc -p . --noEmit` **0 errors**；全量单测 **14 suites / 219 tests passed**；`medusa lint` **0 errors（30 warnings）**；Medusa `build --no-lint` 成功并重启 :9000；Storefront `tsc -p . --noEmit` **0 errors**；OFBiz `compileGroovy` 成功、`codenarcMain` **BUILD SUCCESSFUL**（`CarpaiBridgeServices.groovy` 为 build.gradle 既有豁免文件，未改动豁免清单）；`check_consistency.py` 与 `secret_scan.py` 通过。
+  - 冒烟回归：`channel-hub-smoke.cjs` 42 passed / 0 failed / 2 blocked、`channel-allocation-smoke.cjs` 31 passed、`channel-dedicated-order-smoke.cjs` 15 passed、`channel-admin-proxy-smoke.cjs` 19 passed、`channel-reconcile-smoke.cjs` 21 passed / 1 blocked、`sales-deduction-smoke.cjs` 12 passed、`warehouse-pricing-smoke.cjs` 22 passed、`unified-auth-sso-smoke.cjs` 16 passed。
+  - 精确提交：Task 4–5、Task 6、Task 8 及本 Task 7 文档变更仅按文件清单本地提交（不 push），未包含并行会话在途的 growth/seller/storefront 等文件与任何真实密钥。
+  - 备注：本地执行期间 D 盘空间耗尽导致一次冒烟失败，已将生成的 `docs/research/poc/tts-local/.venv-cv2` 移至 `C:\sofbiz-temp-backup\tts-local-venv-cv2` 释放空间后全部复跑通过（未删除文件）；外部平台/园区真实接口缺凭据的 `blocked` 项保持列示。
 
 ## Task 8: 外部平台适配调研与准入清单（步骤 4）
 

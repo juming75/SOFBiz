@@ -53,6 +53,23 @@
 | `SOFBIZ_SSO_STATE_TTL_SECONDS` | 可选 | `300` | 否 | SSO state 有效期（秒）；多实例部署需 Redis cache 模块共享状态 |
 | `SOFBIZ_MEDUSA_LOGIN_CONVERGE` | 可选（收敛开关） | `true`（完成绑定后开启） | 否 | `true` 时把管理员 actor 登录方式收敛为仅 `sofbiz`（`/auth/user/emailpass` 被拒、dashboard 仅显示「SOFBiz 统一登录」）；默认 `false` 保留 emailpass（CI 自动化与回退路径）。**先以 `false` 启动并完成管理员绑定（`POST /admin/erp/sso/bind`）再切 `true` 重启** |
 
+### 2.1 Channel Hub（多渠道协同）配置与上线步骤
+
+| 变量 | 状态 | 示例（占位） | 密钥 | 说明 |
+|---|---|---|---|---|
+| `CHANNEL_PARK_API_BASE` | 必填（启用园区真实适配器） | `https://park-api.example.com` | 否 | 园区平台接口基址；缺失时 park 适配器返回失败，不伪造成功 |
+| `CHANNEL_PARK_API_TOKEN` | 必填（启用园区真实适配器） | `<park-api-token>` | 是 | 园区平台服务令牌；也可按渠道 `credentialsRef` 前缀读取 `${PREFIX}_API_BASE`/`${PREFIX}_API_TOKEN` |
+| `CHANNEL_PARK_TIMEOUT_MS` | 可选 | `8000` | 否 | 园区 HTTP 调用超时（毫秒） |
+| `CHANNEL_PARK_WEBHOOK_SECRET` | 必填（接收园区回调） | 随机 32+ 位 | 是 | 园区 Webhook 共享密钥（缺省回退 `OFBIZ_WEBHOOK_SECRET`）；HMAC 验签失败返回 401/40101 并留痕 |
+| `CHANNEL_MOCK_ALLOW_PRODUCTION` | 禁止（生产） | 不设置 | 否 | 仅本地 production 冒烟可临时设 `true` 允许 mock 适配器；生产必须关闭，mock 不得冒充外部平台 |
+
+- **自营站**：不需要外部 API 变量；通过渠道档案 `salesChannelId` 绑定 Medusa Sales Channel，`pushStock` 为本地状态投影（OFBiz 快照实时投影）。
+- **上线步骤**：① OFBiz 执行 `gradlew.bat --no-daemon "ofbiz --load-data readers=seed,seed-initial,ext" -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp` 创建 `CarpaiChannelAllocation/Entry` 并重启；② Medusa 执行 `channel-hub` 模块迁移（`channel_account/channel_listing/channel_publish_job/channel_publish_task/channel_outbox/channel_webhook_inbox/channel_stock_sync_state`）并重启；③ 配置上表变量并确认 `OFBIZ_REST_USER/PASSWORD` 服务账号可用；④ 冒烟验证后上线。
+- **验收命令**（需显式 `SMOKE_ALLOW_WRITES=1` 与服务账号/统一登录凭据，不内置凭据）：
+  - `channel-hub-smoke.cjs`、`channel-allocation-smoke.cjs`、`channel-dedicated-order-smoke.cjs`、`channel-admin-proxy-smoke.cjs`、`channel-reconcile-smoke.cjs`
+  - 回归：`sales-deduction-smoke.cjs`、`warehouse-pricing-smoke.cjs`、`unified-auth-sso-smoke.cjs`
+- **限制**：外部平台（抖音/淘宝/京东/Google Merchant）尚未接入，管理端对账平台侧返回 `platform.status=blocked`；A16 在 OFBiz 不可达时回退最近快照并标记 `stale=true`，无快照时返回错误，不伪造 fresh 数据。
+
 ## 3. Storefront（`medusa/apps/storefront/.env`）
 
 | 变量 | 状态 | 示例（占位） | 密钥 | 说明 |
@@ -108,6 +125,11 @@ cd medusa/apps/backend && TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules 
 NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/growth-smoke.cjs
 NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/platform-m3-multi-store-smoke.cjs
 NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/platform-m4-smoke.cjs
+# 多渠道协同（Channel Hub）
+NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/channel-allocation-smoke.cjs
+NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/channel-dedicated-order-smoke.cjs
+NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/channel-admin-proxy-smoke.cjs
+NODE_PATH=medusa/node_modules node plugins/carpai-erp-bridge/smoke/channel-reconcile-smoke.cjs
 ```
 
 ## 6. 令牌自动续期与限流迁移验收口径（本次门禁）

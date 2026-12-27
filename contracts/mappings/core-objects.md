@@ -67,6 +67,12 @@ Medusa 下单 → 预占（reservation，渠道软占用，不回写库存数）
 - 退货回补已实现（F2）：`CarpaiReturnReceipt` / `CarpaiReturnReceiptItem` 为幂等锚点与收货明细，累计回写 `ReturnItem.receivedQuantity`，收齐后 `ReturnHeader.needsInventoryReceive=N`，并追加 `ReturnStatus`；源仓（商品仓镜像仓）ATP 不足返回 `42231`，超收返回 `42233`。
 - OFBiz 是唯一硬扣减方（`issueProductionRunTask`、`receiveInventoryProduct`、发运、**渠道订单销售出库硬扣减**）：`carpaiCreateOrder` 建单同一事务内调用 `deductSalesInventoryForOrder`，优先扣减商品仓镜像仓可用 ATP（FEFO），不足时从对应成品仓补扣，并落 `CarpaiSalesDeduction`/`CarpaiSalesDeductionItem`（`fallbackFacilityId`/`fallbackDeductedQuantity` 记录补扣来源）；同一 `orderId` 永不重复扣减（重放/补扣返回 `idempotentReplay=true`）；仍不足时不产生负库存，登记在扣减明细 `shortQuantity` 与订单属性 `CARPAI_INVENTORY_SHORTAGE=Y`，由补货调拨/`POST /admin/erp/inventory/allocate` 绝对对齐补偿对账。
 - Medusa 的 `reserved_quantity` 只代表渠道软占用；对账口径：`Medusa 可售 = OFBiz ATP − 渠道未履约占用`。
+- **多渠道协同（Channel Hub，Task 4–6）**：
+  - OFBiz 新增渠道分配桶 `CarpaiChannelAllocation`（头表：`requestId` 唯一、`channelCode/productId/facilityId/quantity/consumedQuantity/releasedQuantity/statusId`）与 Append-Only 流水 `CarpaiChannelAllocationEntry`（`ALLOCATE/CONSUME/RELEASE`，`idempotencyKey` 唯一）；分配只是对可售 ATP 的逻辑预留，**不改变物理 `onHand`**。
+  - 约束：`自由可分配 = 该仓物理 ATP − 所有渠道未消耗分配余量`；分配创建/释放/库存查询走 O1–O4（`POST/GET /carpai/channels/{channelCode}/allocations`、`POST .../allocations/{allocationId}/release`、`GET .../inventory/{productId}`），只读对账走 O6 `GET /carpai/channels/{channelCode}/reconcile`。
+  - 销售出库扣减按订单 `CARPAI_INVENTORY_MODE` 分支：`SHARED`（缺省，保持既有 GW→FG 补扣行为，不读写分配桶）；`DEDICATED`（只按匹配 `CARPAI_CHANNEL_CODE` 的 ACTIVE 分配批次 FEFO 从分配仓物理扣减，**不回退 FG/无分配库存**，不足登记 `shortQuantity` 并在响应 `inventoryDeduction.channelAllocation` 返回渠道消耗摘要，写 `CONSUME` 流水与分配头 `consumedQuantity`）。
+  - 锁顺序固定：`carpai-channel-req:<requestId>` → `carpai-deduct-stock:<product>:<facility>` → `carpai-channel-alloc:<product>:<facility>`；同一 `orderId` 永不重复扣减（`CarpaiSalesDeduction(orderId)` + 流水唯一键双锚点）。
+  - Medusa 仅通过 Admin 代理 A13–A16 调用 OFBiz，并在 `channel_stock_sync_state` 记录可售推送/快照；对账差异仅输出建议，不自动改账，修复必须走幂等 API。
 - 禁止 Medusa 直接改 OFBiz 库存数量。
 
 ### 2.4 订单 Order
@@ -83,6 +89,7 @@ Medusa 下单（渠道订单，状态 CREATED）
 - 每个店铺拆单的 `storeId` 来自 `store_profile.ofbiz_store_id` / 内置 M3 店铺映射；售后单必须路由到同一店铺拆单的 `channelOrderId`，跨店售后由 Medusa 拒绝并要求按店拆分。
 - OFBiz 写入：销售订单、履约、发运、发票、退货执行。
 - 状态机以 OFBiz 为准；Medusa 的取消/退款只发起请求，由 OFBiz 执行并回传结果。
+- **多渠道订单属性（Task 5）**：`carpaiCreateOrder` 可选接收 `channelCode`/`inventoryMode`，写入订单属性 `CARPAI_CHANNEL_CODE`/`CARPAI_INVENTORY_MODE`（缺省不传时保持旧哈希与 SHARED 行为；订单属性携渠道码用于需求侧 DEDICATED 消耗与对账归集）。Medusa 订单同步链路从订单 `metadata.channel_code/channelCode` 与 `metadata.inventory_mode/inventoryMode` 透传；渠道订单 `channelOrderId` 仍受 `OrderHeader.externalId varchar(20)` 限制。
 
 ### 2.5 客户 Customer
 

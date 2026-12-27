@@ -138,3 +138,14 @@
 3. **Task 4–5（步骤 3：渠道库存分配桶）**：OFBiz 分配实体/服务/REST/OpenAPI/锁定与幂等、Medusa Admin 代理与渠道库存查询、订单 `DEDICATED/SHARED` 消耗与既有行为回归。
 4. **Task 6–7（步骤 4 前收口）**：可售快照/推送状态、三方对账、文档回填、全量验证与精确提交。
 5. **Task 8（步骤 4：外部平台适配调研）**：园区平台/自营站试点差距与抖音、淘宝/京东、Google Merchant 接入清单与准入条件。
+
+## Implementation Status（2026-12-27）
+
+- Task 1–8 已完成并本地提交（不 push）：渠道档案/Listing、一键发布与 Outbox/WebhookInbox（Task 2–3）、OFBiz 渠道分配桶与 DEDICATED 订单消耗（Task 4–5）、可售推送状态/只读三方对账/并发回归（Task 6）、文档回填与全量门禁（Task 7）、外部平台调研与准入清单（Task 8）。
+- 实机验证：OFBiz 建表/`compileGroovy`、Medusa 迁移/build/单测/tsc（本任务文件）、`check_consistency.py`、`secret_scan.py`；冒烟 `channel-hub-smoke.cjs` 42 passed / 2 blocked、`channel-allocation-smoke.cjs` 31/31、`channel-dedicated-order-smoke.cjs` 15/15、`channel-admin-proxy-smoke.cjs` 19/19、`channel-reconcile-smoke.cjs` 21 passed / 1 blocked、`sales-deduction-smoke.cjs` 12/12、`warehouse-pricing-smoke.cjs` 22/22。
+- 残余限制与 blocked 项：
+  1. 园区平台真实接口（基址/令牌/Webhook 密钥/接口清单/沙箱）未提供，`park` 仅完成适配器与占位联调；管理端对账平台订单侧输出 `platform.status=blocked`，不伪造平台数据。
+  2. 抖音/淘宝/京东/Google Merchant 未接入真实适配器、无账号/资质/凭据（全部 `blocked`），仅交付调研与准入清单（见 `docs/research/multi-channel-platforms.md`）。
+  3. 本地演示库存位于 OFBiz 成品仓，`CARPAI_FAC_<P>_GW` 镜像仓无初始库存种子；渠道分配 `facilityId` 缺省按契约解析 GW，写型冒烟显式传 FG 仓验证，生产需按真实分仓模型初始化/调拨。
+  4. A16 `stale=true` 回退路径已实现但本轮未做 OFBiz 停机演练；`channel-hub-smoke` 的 `selfSite.publish` 因历史 Listing 绑定跳过、`park.realAdapter` 为 blocked。
+  5. 写型冒烟真实消耗本地演示库存（如 CTN/CBL 成品仓），基线恢复可重载 `seed,seed-initial,ext`；并行会话在途改动未纳入本规格提交。
