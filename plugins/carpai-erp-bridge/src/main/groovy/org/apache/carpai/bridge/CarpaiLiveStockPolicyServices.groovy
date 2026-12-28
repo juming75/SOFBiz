@@ -47,15 +47,17 @@ Map carpaiLiveUpsertStockPolicy() {
         if (created) {
             policy = delegator.makeValue('CarpaiLiveStockPolicy', [liveProductId: liveProductId, createdDate: now])
         }
-        policy.set('liveSessionId', liveProduct.getString('liveSessionId'))
-        policy.set('productId', liveProduct.getString('productId'))
-        policy.set('stockSourceTypeId', sourceType)
-        policy.set('facilityId', facilityId)
-        policy.set('safetyStock', safetyStock)
-        policy.set('activeFlag', parameters.activeFlag == null ? 'Y' : (parameters.activeFlag.toString().equalsIgnoreCase('N') ? 'N' : 'Y'))
-        policy.set('note', text(parameters.note))
-        policy.set('updatedByUserLogin', userLoginId)
-        policy.set('updatedDate', now)
+        policy.with {
+            set('liveSessionId', liveProduct.getString('liveSessionId'))
+            set('productId', liveProduct.getString('productId'))
+            set('stockSourceTypeId', sourceType)
+            set('facilityId', facilityId)
+            set('safetyStock', safetyStock)
+            set('activeFlag', parameters.activeFlag == null ? 'Y' : (parameters.activeFlag.toString().equalsIgnoreCase('N') ? 'N' : 'Y'))
+            set('note', text(parameters.note))
+            set('updatedByUserLogin', userLoginId)
+            set('updatedDate', now)
+        }
         if (created) {
             policy.create()
         } else {
@@ -83,12 +85,12 @@ Map carpaiLiveGetStockPolicy() {
                 return fail(404, 40405, "小黄车商品不存在: ${liveProductId}")
             }
             return ok([
-                    liveProductId    : liveProductId,
-                    liveSessionId    : liveProduct.getString('liveSessionId'),
-                    productId        : liveProduct.getString('productId'),
+                    liveProductId: liveProductId,
+                    liveSessionId: liveProduct.getString('liveSessionId'),
+                    productId: liveProduct.getString('productId'),
                     stockSourceTypeId: 'INDEPENDENT',
-                    activeFlag       : 'Y',
-                    defaulted        : true
+                    activeFlag: 'Y',
+                    defaulted: true
             ])
         }
         return ok(policyView(policy))
@@ -96,6 +98,49 @@ Map carpaiLiveGetStockPolicy() {
         Debug.logError(e, 'CarpaiLiveStockPolicyServices')
         return fail(500, 50001, e.getMessage())
     }
+}
+
+private static Map policyView(GenericValue row) {
+    return [
+            liveProductId: row.getString('liveProductId'),
+            liveSessionId: row.getString('liveSessionId'),
+            productId: row.getString('productId'),
+            stockSourceTypeId: row.getString('stockSourceTypeId'),
+            facilityId: row.getString('facilityId'),
+            safetyStock: row.getLong('safetyStock'),
+            activeFlag: row.getString('activeFlag'),
+            note: row.getString('note'),
+            updatedByUserLogin: row.getString('updatedByUserLogin'),
+            createdDate: row.getTimestamp('createdDate')?.toString(),
+            updatedDate: row.getTimestamp('updatedDate')?.toString(),
+            hardDeductionAuthority: 'OFBIZ_ORDER_TRANSACTION'
+    ]
+}
+
+private static Long longOrNull(Object value) {
+    if (value == null || value.toString().trim().isEmpty()) {
+        return null
+    }
+    Long parsed = null
+    try {
+        parsed = Long.valueOf(value.toString().trim())
+    } catch (NumberFormatException ignored) {
+        parsed = null
+    }
+    return parsed
+}
+
+private static String text(Object value) {
+    String text = value?.toString()?.trim()
+    return text ?: null
+}
+
+private static Map ok(Object data, int httpStatus = 200) {
+    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
+}
+
+private static Map fail(int httpStatus, int code, String message) {
+    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
 }
 
 private boolean isLiveStockAdmin(String userLoginId) {
@@ -113,45 +158,4 @@ private boolean isLiveStockAdmin(String userLoginId) {
     return memberships.any { GenericValue membership ->
         membership.getString('groupId') in ['FULLADMIN', 'SUPER', 'CARPAI_LIVE_ADMIN', 'CARPAI_FAC_ADMIN']
     }
-}
-
-private static Map policyView(GenericValue row) {
-    return [
-            liveProductId    : row.getString('liveProductId'),
-            liveSessionId    : row.getString('liveSessionId'),
-            productId        : row.getString('productId'),
-            stockSourceTypeId: row.getString('stockSourceTypeId'),
-            facilityId       : row.getString('facilityId'),
-            safetyStock      : row.getLong('safetyStock'),
-            activeFlag       : row.getString('activeFlag'),
-            note             : row.getString('note'),
-            updatedByUserLogin: row.getString('updatedByUserLogin'),
-            createdDate      : row.getTimestamp('createdDate')?.toString(),
-            updatedDate      : row.getTimestamp('updatedDate')?.toString(),
-            hardDeductionAuthority: 'OFBIZ_ORDER_TRANSACTION'
-    ]
-}
-
-private static Long longOrNull(Object value) {
-    if (value == null || value.toString().trim().isEmpty()) {
-        return null
-    }
-    try {
-        return Long.valueOf(value.toString().trim())
-    } catch (NumberFormatException ignored) {
-        return null
-    }
-}
-
-private static String text(Object value) {
-    String text = value?.toString()?.trim()
-    return text ?: null
-}
-
-private static Map ok(Object data, int httpStatus = 200) {
-    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
-}
-
-private static Map fail(int httpStatus, int code, String message) {
-    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
 }

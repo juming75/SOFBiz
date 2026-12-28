@@ -21,7 +21,6 @@ package org.apache.carpai.bridge
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.sql.Timestamp
-import java.util.Locale
 
 import org.apache.ofbiz.base.util.Debug
 import org.apache.ofbiz.base.util.UtilDateTime
@@ -194,7 +193,7 @@ Map carpaiCreateSalesDeductionReversal() {
 
             plannedLines.add([
                     originalItem: originalItem,
-                    quantity    : quantity
+                    quantity: quantity
             ])
         }
 
@@ -218,7 +217,7 @@ Map carpaiCreateSalesDeductionReversal() {
         }
 
         // 同一原扣减明细的累计冲销串行化：锁内重算累计量，防止并发部分冲销超额。
-        TreeSet<String> itemLockKeys = new TreeSet<String>()
+        SortedSet<String> itemLockKeys = [] as SortedSet<String>
         for (Map line : plannedLines) {
             GenericValue originalItem = (GenericValue) line.originalItem
             itemLockKeys.add('carpai-sdr-item:' + originalItem.getString('deductionItemId'))
@@ -236,17 +235,17 @@ Map carpaiCreateSalesDeductionReversal() {
             BigDecimal alreadyReversed = sumReversedQuantity(deductionItemId)
             BigDecimal deductedQuantity = originalItem.getBigDecimal('deductedQuantity') ?: BigDecimal.ZERO
             BigDecimal reversibleQuantity = deductedQuantity.subtract(alreadyReversed)
-            if (reversibleQuantity.signum() <= 0 || quantity.compareTo(reversibleQuantity) > 0) {
+            if (reversibleQuantity.signum() <= 0 || quantity > reversibleQuantity) {
                 return fail(422, 42257,
                         "冲销数量超过可冲销余量: deductionItemId=${deductionItemId} 已扣=${deductedQuantity.toPlainString()}" +
                                 "，累计已冲销=${alreadyReversed.toPlainString()}，本次申请=${quantity.toPlainString()}" +
                                 "，可冲销=${reversibleQuantity.max(BigDecimal.ZERO).toPlainString()}")
             }
             resolvedLines.add([
-                    originalItem    : originalItem,
-                    quantity        : quantity,
-                    alreadyReversed : alreadyReversed,
-                    afterReversed   : alreadyReversed.add(quantity)
+                    originalItem: originalItem,
+                    quantity: quantity,
+                    alreadyReversed: alreadyReversed,
+                    afterReversed: alreadyReversed.add(quantity)
             ])
             totalQuantity = totalQuantity.add(quantity)
         }
@@ -254,23 +253,23 @@ Map carpaiCreateSalesDeductionReversal() {
         Timestamp now = UtilDateTime.nowTimestamp()
         String reversalId = delegator.getNextSeqId('CarpaiSalesDeductionReversal')
         delegator.makeValue('CarpaiSalesDeductionReversal', [
-                reversalId          : reversalId,
-                requestId           : requestId,
-                requestHash         : requestHash,
-                deductionId         : deductionId,
-                orderId             : orderId,
-                channelOrderId      : deduction.getString('channelOrderId'),
-                targetFacilityId    : targetFacilityId,
-                reasonCode          : reasonCode,
-                note                : note,
-                statusId            : 'REVERSAL_COMPLETED',
-                totalQuantity       : totalQuantity,
-                approvedByUserLogin : approvedByUserLogin,
-                approvedDate        : now,
-                createdByUserLogin  : callerUserLoginId,
-                createdDate         : now,
-                updatedByUserLogin  : callerUserLoginId,
-                updatedDate         : now
+                reversalId: reversalId,
+                requestId: requestId,
+                requestHash: requestHash,
+                deductionId: deductionId,
+                orderId: orderId,
+                channelOrderId: deduction.getString('channelOrderId'),
+                targetFacilityId: targetFacilityId,
+                reasonCode: reasonCode,
+                note: note,
+                statusId: 'REVERSAL_COMPLETED',
+                totalQuantity: totalQuantity,
+                approvedByUserLogin: approvedByUserLogin,
+                approvedDate: now,
+                createdByUserLogin: callerUserLoginId,
+                createdDate: now,
+                updatedByUserLogin: callerUserLoginId,
+                updatedDate: now
         ]).create()
 
         for (Map line : resolvedLines) {
@@ -280,22 +279,22 @@ Map carpaiCreateSalesDeductionReversal() {
                     reversalId, orderId, reasonCode)
             String reversalItemId = delegator.getNextSeqId('CarpaiSalesDeductionReversalItem')
             delegator.makeValue('CarpaiSalesDeductionReversalItem', [
-                    reversalItemId              : reversalItemId,
-                    reversalId                  : reversalId,
-                    deductionItemId             : originalItem.getString('deductionItemId'),
-                    deductionId                 : deductionId,
-                    orderId                     : orderId,
-                    orderItemSeqId              : originalItem.getString('orderItemSeqId'),
-                    productId                   : originalItem.getString('productId'),
-                    facilityId                  : originalItem.getString('facilityId'),
-                    targetFacilityId            : targetFacilityId,
-                    inventoryItemId             : movement.inventoryItemId,
-                    inventoryItemDetailSeqId   : movement.inventoryItemDetailSeqId,
-                    quantity                    : quantity,
-                    originalDeductedQuantity    : originalItem.getBigDecimal('deductedQuantity') ?: BigDecimal.ZERO,
-                    cumulativeReversedQuantity  : (BigDecimal) line.afterReversed,
-                    reasonCode                  : reasonCode,
-                    createdDate                 : now
+                    reversalItemId: reversalItemId,
+                    reversalId: reversalId,
+                    deductionItemId: originalItem.getString('deductionItemId'),
+                    deductionId: deductionId,
+                    orderId: orderId,
+                    orderItemSeqId: originalItem.getString('orderItemSeqId'),
+                    productId: originalItem.getString('productId'),
+                    facilityId: originalItem.getString('facilityId'),
+                    targetFacilityId: targetFacilityId,
+                    inventoryItemId: movement.inventoryItemId,
+                    inventoryItemDetailSeqId: movement.inventoryItemDetailSeqId,
+                    quantity: quantity,
+                    originalDeductedQuantity: originalItem.getBigDecimal('deductedQuantity') ?: BigDecimal.ZERO,
+                    cumulativeReversedQuantity: (BigDecimal) line.afterReversed,
+                    reasonCode: reasonCode,
+                    createdDate: now
             ]).create()
         }
 
@@ -361,7 +360,7 @@ Map carpaiListSalesDeductionReversals() {
         if (denied != null) {
             return denied
         }
-        Map<String, Object> criteria = new LinkedHashMap<String, Object>()
+        Map<String, Object> criteria = [:]
         for (String field : ['reversalId', 'requestId', 'deductionId', 'orderId', 'statusId']) {
             String value = text(parameters.get(field))
             if (value) {
@@ -389,10 +388,10 @@ Map carpaiListSalesDeductionReversals() {
             buildReversalDocument(row, false)
         }
         return ok([
-                items : items,
-                count : items.size(),
-                total : total,
-                limit : limit,
+                items: items,
+                count: items.size(),
+                total: total,
+                limit: limit,
                 offset: offset
         ], 200)
     } catch (Exception e) {
@@ -435,38 +434,39 @@ Map postPositiveReversalDetail(GenericValue originalItem, String targetFacilityI
     } else {
         destItemId = delegator.getNextSeqId('InventoryItem')
         delegator.makeValue('InventoryItem', [
-                inventoryItemId        : destItemId,
-                inventoryItemTypeId    : 'NON_SERIAL_INV_ITEM',
-                productId              : productId,
-                facilityId             : targetFacilityId,
-                quantityOnHandTotal    : BigDecimal.ZERO,
+                inventoryItemId: destItemId,
+                inventoryItemTypeId: 'NON_SERIAL_INV_ITEM',
+                productId: productId,
+                facilityId: targetFacilityId,
+                quantityOnHandTotal: BigDecimal.ZERO,
                 availableToPromiseTotal: BigDecimal.ZERO,
                 accountingQuantityTotal: BigDecimal.ZERO,
-                unitCost               : unitCost ?: BigDecimal.ZERO,
-                lotId                  : lotId,
-                datetimeReceived       : UtilDateTime.nowTimestamp(),
-                comments               : "CARPAI_SALES_REVERSAL_IN ${reversalId}".toString()
+                unitCost: unitCost ?: BigDecimal.ZERO,
+                lotId: lotId,
+                datetimeReceived: UtilDateTime.nowTimestamp(),
+                comments: "CARPAI_SALES_REVERSAL_IN ${reversalId}".toString()
         ]).create()
     }
 
     Map detailResult = dispatcher.runSync('createInventoryItemDetail', [
-            inventoryItemId        : destItemId,
-            quantityOnHandDiff     : quantity,
-            availableToPromiseDiff : quantity,
-            accountingQuantityDiff : quantity,
-            orderId                : orderId,
-            orderItemSeqId         : originalItem.getString('orderItemSeqId'),
-            unitCost               : unitCost,
-            description            : "CARPAI_SALES_REVERSAL ${reversalId} ${reasonCode} +${quantity.toPlainString()}".toString(),
-            comments               : "CARPAI_SALES_REVERSAL ${reversalId} ${originalItem.getString('deductionId')} ${originalItem.getString('deductionItemId')} ${targetFacilityId}".toString(),
-            userLogin              : parameters.userLogin
+            inventoryItemId: destItemId,
+            quantityOnHandDiff: quantity,
+            availableToPromiseDiff: quantity,
+            accountingQuantityDiff: quantity,
+            orderId: orderId,
+            orderItemSeqId: originalItem.getString('orderItemSeqId'),
+            unitCost: unitCost,
+            description: "CARPAI_SALES_REVERSAL ${reversalId} ${reasonCode} +${quantity.toPlainString()}".toString(),
+            comments: ("CARPAI_SALES_REVERSAL ${reversalId} ${originalItem.getString('deductionId')} " +
+                    "${originalItem.getString('deductionItemId')} ${targetFacilityId}").toString(),
+            userLogin: parameters.userLogin
     ])
     if (ServiceUtil.isError(detailResult)) {
         throw new IllegalStateException(ServiceUtil.getErrorMessage(detailResult))
     }
     return [
-            inventoryItemId          : destItemId,
-            inventoryItemDetailSeqId : detailResult.get('inventoryItemDetailSeqId')?.toString()
+            inventoryItemId: destItemId,
+            inventoryItemDetailSeqId: detailResult.get('inventoryItemDetailSeqId')?.toString()
     ]
 }
 
@@ -516,35 +516,39 @@ List resolveReversalItems(Map context) {
 }
 
 List normalizeReversalItems(Object raw) {
-    if (raw == null) {
-        return []
-    }
-    if (raw instanceof List) {
-        return ((List) raw).findAll { it instanceof Map }
-    }
-    if (raw instanceof Collection) {
-        return ((Collection) raw).findAll { it instanceof Map }.toList()
-    }
-    if (raw instanceof Map) {
-        return [raw]
-    }
-    if (raw instanceof String && raw.toString().trim()) {
-        try {
-            Object parsed = new groovy.json.JsonSlurper().parseText(raw.toString())
-            return normalizeReversalItems(parsed)
-        } catch (Exception ignored) {
+    switch (raw) {
+        case null:
             return []
-        }
+        case List:
+            return ((List) raw).findAll { it instanceof Map }
+        case Collection:
+            return ((Collection) raw).findAll { it instanceof Map }.toList()
+        case Map:
+            return [raw]
+        case String:
+            if (raw.toString().trim()) {
+                try {
+                    Object parsed = new groovy.json.JsonSlurper().parseText(raw.toString())
+                    return normalizeReversalItems(parsed)
+                } catch (Exception ignored) {
+                    return []
+                }
+            }
+            return []
+        default:
+            return []
     }
-    return []
 }
 
 String currentUserLoginId() {
     return parameters.userLogin?.getString('userLoginId') ?: parameters.userLoginId?.toString()?.trim()
 }
 
-/** 冲销查询/创建统一要求 FULLADMIN 或 CARPAI_INV_ADJUSTER（按当前有效 UserLoginSecurityGroup 判定）。 */
-Map authorizeReversalAdmin() {
+/**
+ * 冲销查询/创建统一要求 FULLADMIN 或 CARPAI_INV_ADJUSTER（按当前有效 UserLoginSecurityGroup 判定）。
+ * 返回 null 表示鉴权通过；否则返回需要直接回给调用方的拒绝结果 Map。
+ */
+Object authorizeReversalAdmin() {
     String userLoginId = currentUserLoginId()
     if (!userLoginId) {
         return fail(403, 40309, '未识别登录态：销售扣减冲销仅对管理员/库存调整岗开放')
@@ -580,10 +584,10 @@ void acquireCorrectionAdvisoryLock(String lockKey) {
             delegator.getGroupHelperInfo(delegator.getEntityGroupName('OrderHeader'))
     )
     try {
-        def connection = sqlProcessor.getConnection()
+        Object connection = sqlProcessor.getConnection()
         String productName = connection.getMetaData().getDatabaseProductName()?.toLowerCase(Locale.ROOT)
-        if (productName != null && productName.contains('postgresql')) {
-            def statement = connection.prepareStatement('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))')
+        if (productName?.contains('postgresql')) {
+            Object statement = connection.prepareStatement('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))')
             try {
                 statement.setString(1, lockKey)
                 statement.execute()
@@ -606,41 +610,41 @@ Map buildReversalDocument(GenericValue reversal, boolean replay) {
     List<Map> items = []
     for (GenericValue row : rows) {
         items.add([
-                reversalItemId            : row.getString('reversalItemId'),
-                deductionItemId           : row.getString('deductionItemId'),
-                deductionId               : row.getString('deductionId'),
-                orderId                   : row.getString('orderId'),
-                orderItemSeqId            : row.getString('orderItemSeqId'),
-                productId                 : row.getString('productId'),
-                facilityId                : row.getString('facilityId'),
-                targetFacilityId          : row.getString('targetFacilityId'),
-                inventoryItemId           : row.getString('inventoryItemId'),
-                inventoryItemDetailSeqId  : row.getString('inventoryItemDetailSeqId'),
-                quantity                  : row.getBigDecimal('quantity'),
-                originalDeductedQuantity  : row.getBigDecimal('originalDeductedQuantity'),
+                reversalItemId: row.getString('reversalItemId'),
+                deductionItemId: row.getString('deductionItemId'),
+                deductionId: row.getString('deductionId'),
+                orderId: row.getString('orderId'),
+                orderItemSeqId: row.getString('orderItemSeqId'),
+                productId: row.getString('productId'),
+                facilityId: row.getString('facilityId'),
+                targetFacilityId: row.getString('targetFacilityId'),
+                inventoryItemId: row.getString('inventoryItemId'),
+                inventoryItemDetailSeqId: row.getString('inventoryItemDetailSeqId'),
+                quantity: row.getBigDecimal('quantity'),
+                originalDeductedQuantity: row.getBigDecimal('originalDeductedQuantity'),
                 cumulativeReversedQuantity: row.getBigDecimal('cumulativeReversedQuantity'),
-                reasonCode                : row.getString('reasonCode')
+                reasonCode: row.getString('reasonCode')
         ])
     }
     return [
-            reversalId         : reversal.getString('reversalId'),
-            requestId          : reversal.getString('requestId'),
-            deductionId        : reversal.getString('deductionId'),
-            orderId            : reversal.getString('orderId'),
-            channelOrderId     : reversal.getString('channelOrderId'),
-            targetFacilityId   : reversal.getString('targetFacilityId'),
-            reasonCode         : reversal.getString('reasonCode'),
-            note               : reversal.getString('note'),
-            statusId           : reversal.getString('statusId'),
-            totalQuantity      : reversal.getBigDecimal('totalQuantity'),
+            reversalId: reversal.getString('reversalId'),
+            requestId: reversal.getString('requestId'),
+            deductionId: reversal.getString('deductionId'),
+            orderId: reversal.getString('orderId'),
+            channelOrderId: reversal.getString('channelOrderId'),
+            targetFacilityId: reversal.getString('targetFacilityId'),
+            reasonCode: reversal.getString('reasonCode'),
+            note: reversal.getString('note'),
+            statusId: reversal.getString('statusId'),
+            totalQuantity: reversal.getBigDecimal('totalQuantity'),
             approvedByUserLogin: reversal.getString('approvedByUserLogin'),
-            approvedDate       : rfc3339(reversal.getTimestamp('approvedDate')),
-            createdByUserLogin : reversal.getString('createdByUserLogin'),
-            createdDate        : rfc3339(reversal.getTimestamp('createdDate')),
-            updatedByUserLogin : reversal.getString('updatedByUserLogin'),
-            updatedDate        : rfc3339(reversal.getTimestamp('updatedDate')),
-            idempotentReplay   : replay,
-            items              : items
+            approvedDate: rfc3339(reversal.getTimestamp('approvedDate')),
+            createdByUserLogin: reversal.getString('createdByUserLogin'),
+            createdDate: rfc3339(reversal.getTimestamp('createdDate')),
+            updatedByUserLogin: reversal.getString('updatedByUserLogin'),
+            updatedDate: rfc3339(reversal.getTimestamp('updatedDate')),
+            idempotentReplay: replay,
+            items: items
     ]
 }
 
@@ -655,23 +659,23 @@ Map buildReversalIntentPayload(String requestId, GenericValue deduction, String 
         BigDecimal quantity = (BigDecimal) line.quantity
         return [
                 deductionItemId: originalItem.getString('deductionItemId'),
-                orderItemSeqId : originalItem.getString('orderItemSeqId'),
-                productId      : originalItem.getString('productId'),
-                quantity       : quantity.stripTrailingZeros().toPlainString()
+                orderItemSeqId: originalItem.getString('orderItemSeqId'),
+                productId: originalItem.getString('productId'),
+                quantity: quantity.stripTrailingZeros().toPlainString()
         ]
     }.sort { Map a, Map b ->
         String ka = (a.deductionItemId ?: '') + '|' + (a.orderItemSeqId ?: '') + '|' + (a.productId ?: '')
         String kb = (b.deductionItemId ?: '') + '|' + (b.orderItemSeqId ?: '') + '|' + (b.productId ?: '')
-        return ka.compareTo(kb)
+        return ka <=> kb
     }
     return [
-            requestId       : requestId,
-            deductionId     : deduction.getString('deductionId'),
-            orderId         : deduction.getString('orderId'),
-            reasonCode      : reasonCode,
+            requestId: requestId,
+            deductionId: deduction.getString('deductionId'),
+            orderId: deduction.getString('orderId'),
+            reasonCode: reasonCode,
             targetFacilityId: targetFacilityId,
-            note            : note,
-            items           : itemFingerprints
+            note: note,
+            items: itemFingerprints
     ]
 }
 
@@ -685,7 +689,7 @@ private static String text(Object value) {
         return null
     }
     String s = value.toString().trim()
-    return s ? s : null
+    return s ?: null
 }
 
 private static BigDecimal parseDecimal(Object value) {
@@ -696,11 +700,13 @@ private static BigDecimal parseDecimal(Object value) {
     if (!s) {
         return null
     }
+    BigDecimal parsed = null
     try {
-        return new BigDecimal(s)
+        parsed = new BigDecimal(s)
     } catch (Exception ignored) {
-        return null
+        parsed = null
     }
+    return parsed
 }
 
 private static int asInteger(Object value, int fallback) {
@@ -721,7 +727,7 @@ private static String rfc3339(Timestamp timestamp) {
     if (timestamp == null) {
         return null
     }
-    return new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX").format(timestamp)
+    return new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT).format(timestamp)
 }
 
 private static String sha256(String text) {
@@ -730,21 +736,21 @@ private static String sha256(String text) {
 }
 
 private static String canonical(Object value) {
-    if (value == null) {
-        return 'null'
+    switch (value) {
+        case null:
+            return 'null'
+        case Map:
+            Map<String, Object> sorted = new TreeMap<String, Object>()
+            ((Map) value).each { Object key, Object entry -> sorted.put(key.toString(), entry) }
+            return '{' + sorted.collect { String key, Object item -> quote(key) + ':' + canonical(item) }.join(',') + '}'
+        case List:
+            return '[' + ((List) value).collect { Object item -> canonical(item) }.join(',') + ']'
+        case Number:
+        case Boolean:
+            return value.toString()
+        default:
+            return quote(value.toString())
     }
-    if (value instanceof Map) {
-        Map<String, Object> sorted = new TreeMap<String, Object>()
-        ((Map) value).each { Object key, Object entry -> sorted.put(key.toString(), entry) }
-        return '{' + sorted.collect { String key, Object item -> quote(key) + ':' + canonical(item) }.join(',') + '}'
-    }
-    if (value instanceof List) {
-        return '[' + ((List) value).collect { Object item -> canonical(item) }.join(',') + ']'
-    }
-    if (value instanceof Number || value instanceof Boolean) {
-        return value.toString()
-    }
-    return quote(value.toString())
 }
 
 private static String quote(String text) {
@@ -761,7 +767,7 @@ private static Map fail(int httpStatus, int code, String message) {
 
 private static Object compact(Object value) {
     if (value instanceof Map) {
-        Map result = new LinkedHashMap()
+        Map result = [:]
         ((Map) value).each { Object key, Object entry ->
             if (entry != null) {
                 result[key] = compact(entry)

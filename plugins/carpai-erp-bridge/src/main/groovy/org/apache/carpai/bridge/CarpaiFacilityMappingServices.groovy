@@ -110,22 +110,22 @@ Map carpaiUpsertFacilityMapping() {
 
         Timestamp now = UtilDateTime.nowTimestamp()
         Map<String, Object> fields = [
-                partyId        : text(parameters.partyId),
-                storeId        : text(parameters.storeId),
-                storeCode      : text(parameters.storeCode),
-                productId      : text(parameters.productId),
-                productPrefix  : text(parameters.productPrefix)?.toUpperCase(Locale.ROOT),
-                categoryId     : text(parameters.categoryId),
-                facilityRole   : facilityRole,
-                facilityId     : facilityId,
-                priority       : priority,
-                statusId       : statusId,
-                validFrom      : validFrom,
-                validTo        : validTo,
-                sourceType     : sourceType,
-                note           : text(parameters.note),
+                partyId: text(parameters.partyId),
+                storeId: text(parameters.storeId),
+                storeCode: text(parameters.storeCode),
+                productId: text(parameters.productId),
+                productPrefix: text(parameters.productPrefix)?.toUpperCase(Locale.ROOT),
+                categoryId: text(parameters.categoryId),
+                facilityRole: facilityRole,
+                facilityId: facilityId,
+                priority: priority,
+                statusId: statusId,
+                validFrom: validFrom,
+                validTo: validTo,
+                sourceType: sourceType,
+                note: text(parameters.note),
                 updatedByUserLogin: userLoginId,
-                updatedDate    : now
+                updatedDate: now
         ]
         fields.each { String key, Object value -> mapping.set(key, value) }
         if (isCreate) {
@@ -199,11 +199,21 @@ Map carpaiResolveFacilityMapping() {
 
         GenericValue selected = candidates.max { GenericValue mapping ->
             int score = 0
-            if (mapping.getString('productId')) score += 1000
-            if (mapping.getString('productPrefix')) score += 500
-            if (mapping.getString('categoryId')) score += 100
-            if (mapping.getString('storeId') || mapping.getString('storeCode')) score += 50
-            if (mapping.getString('partyId')) score += 20
+            if (mapping.getString('productId')) {
+                score += 1000
+            }
+            if (mapping.getString('productPrefix')) {
+                score += 500
+            }
+            if (mapping.getString('categoryId')) {
+                score += 100
+            }
+            if (mapping.getString('storeId') || mapping.getString('storeCode')) {
+                score += 50
+            }
+            if (mapping.getString('partyId')) {
+                score += 20
+            }
             score += ((mapping.get('priority') as Number)?.intValue() ?: 0)
             score
         }
@@ -267,6 +277,70 @@ private static boolean matchesProductPrefix(String productId, String prefix) {
     return productId == prefix || productId.startsWith(prefix + '-')
 }
 
+private static Map facilityMappingView(GenericValue row) {
+    return [
+            mappingId: row.getString('mappingId'),
+            partyId: row.getString('partyId'),
+            storeId: row.getString('storeId'),
+            storeCode: row.getString('storeCode'),
+            productId: row.getString('productId'),
+            productPrefix: row.getString('productPrefix'),
+            categoryId: row.getString('categoryId'),
+            facilityRole: row.getString('facilityRole'),
+            facilityId: row.getString('facilityId'),
+            priority: (row.get('priority') as Number)?.intValue(),
+            statusId: row.getString('statusId'),
+            validFrom: row.getTimestamp('validFrom')?.toString(),
+            validTo: row.getTimestamp('validTo')?.toString(),
+            sourceType: row.getString('sourceType'),
+            note: row.getString('note'),
+            createdByUserLogin: row.getString('createdByUserLogin'),
+            createdDate: row.getTimestamp('createdDate')?.toString(),
+            updatedByUserLogin: row.getString('updatedByUserLogin'),
+            updatedDate: row.getTimestamp('updatedDate')?.toString()
+    ]
+}
+
+private static Integer intOrNull(Object value) {
+    if (value == null || value.toString().trim().isEmpty()) {
+        return null
+    }
+    Integer parsed = null
+    try {
+        parsed = Integer.valueOf(value.toString().trim())
+    } catch (NumberFormatException ignored) {
+        parsed = null
+    }
+    return parsed
+}
+
+private static String text(Object value) {
+    String text = value?.toString()?.trim()
+    return text ?: null
+}
+
+private static Timestamp parseDate(Object value) {
+    String text = value?.toString()?.trim()
+    if (!text) {
+        return null
+    }
+    Timestamp parsed = null
+    try {
+        parsed = Timestamp.valueOf(text.replace('T', ' ').replace('Z', '').take(19))
+    } catch (Exception ignored) {
+        parsed = null
+    }
+    return parsed
+}
+
+private static Map ok(Object data, int httpStatus = 200) {
+    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
+}
+
+private static Map fail(int httpStatus, int code, String message) {
+    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
+}
+
 private boolean isFacilityAdmin(String userLoginId) {
     if (!userLoginId) {
         return false
@@ -286,73 +360,13 @@ private boolean isFacilityAdmin(String userLoginId) {
 
 private void writeMappingAudit(String eventType, String userLoginId, String result, String reason) {
     delegator.makeValue('CarpaiAuthAudit', [
-            auditId         : delegator.getNextSeqId('CarpaiAuthAudit'),
-            eventType       : eventType,
-            userLoginId     : userLoginId,
-            roleTypeId      : 'FACTORY',
+            auditId: delegator.getNextSeqId('CarpaiAuthAudit'),
+            eventType: eventType,
+            userLoginId: userLoginId,
+            roleTypeId: 'FACTORY',
             identifierMasked: null,
-            result          : result,
-            reason          : reason,
-            createdDate     : UtilDateTime.nowTimestamp()
+            result: result,
+            reason: reason,
+            createdDate: UtilDateTime.nowTimestamp()
     ]).create()
-}
-
-private static Map facilityMappingView(GenericValue row) {
-    return [
-            mappingId       : row.getString('mappingId'),
-            partyId         : row.getString('partyId'),
-            storeId         : row.getString('storeId'),
-            storeCode       : row.getString('storeCode'),
-            productId       : row.getString('productId'),
-            productPrefix   : row.getString('productPrefix'),
-            categoryId      : row.getString('categoryId'),
-            facilityRole    : row.getString('facilityRole'),
-            facilityId      : row.getString('facilityId'),
-            priority        : (row.get('priority') as Number)?.intValue(),
-            statusId        : row.getString('statusId'),
-            validFrom       : row.getTimestamp('validFrom')?.toString(),
-            validTo         : row.getTimestamp('validTo')?.toString(),
-            sourceType      : row.getString('sourceType'),
-            note            : row.getString('note'),
-            createdByUserLogin: row.getString('createdByUserLogin'),
-            createdDate     : row.getTimestamp('createdDate')?.toString(),
-            updatedByUserLogin: row.getString('updatedByUserLogin'),
-            updatedDate     : row.getTimestamp('updatedDate')?.toString()
-    ]
-}
-
-private static Integer intOrNull(Object value) {
-    if (value == null || value.toString().trim().isEmpty()) {
-        return null
-    }
-    try {
-        return Integer.valueOf(value.toString().trim())
-    } catch (NumberFormatException ignored) {
-        return null
-    }
-}
-
-private static String text(Object value) {
-    String text = value?.toString()?.trim()
-    return text ?: null
-}
-
-private static Timestamp parseDate(Object value) {
-    String text = value?.toString()?.trim()
-    if (!text) {
-        return null
-    }
-    try {
-        return Timestamp.valueOf(text.replace('T', ' ').replace('Z', '').take(19))
-    } catch (Exception ignored) {
-        return null
-    }
-}
-
-private static Map ok(Object data, int httpStatus = 200) {
-    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
-}
-
-private static Map fail(int httpStatus, int code, String message) {
-    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
 }

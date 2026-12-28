@@ -28,7 +28,7 @@ Map carpaiRecordPurchaseReceiptCost() {
 
         GenericValue existing = EntityQuery.use(delegator).from('CarpaiPurchaseCostBackfill')
                 .where('receiptId', receipt.getString('receiptId')).queryOne()
-        if (existing != null && 'PROCESSED' == existing.getString('statusId')) {
+        if (existing != null && existing.getString('statusId') == 'PROCESSED') {
             Map replay = backfillView(existing)
             replay.idempotentReplay = true
             return ok(replay)
@@ -59,19 +59,19 @@ Map carpaiRecordPurchaseReceiptCost() {
                 EntityQuery.use(delegator).from('OrderHeader').where('orderId', orderId).queryOne() : null
         if (orderHeader == null || orderHeader.getString('orderTypeId') != 'PURCHASE_ORDER') {
             Map skipped = upsertBackfill(existing, receipt, [
-                    productId       : productId,
-                    facilityId      : facilityId,
-                    orderId         : orderId,
-                    orderItemSeqId  : orderItemSeqId,
-                    inventoryItemId : inventoryItemId,
-                    quantity        : receipt.getBigDecimal('quantityAccepted'),
-                    unitCost        : null,
-                    totalCost       : null,
-                    currencyUomId   : resolveCurrency(orderHeader, context),
-                    costDomain      : 'SKIPPED',
-                    costMethod      : 'NONE',
-                    statusId        : 'SKIPPED',
-                    message         : orderHeader == null ? '非订单收货，跳过采购成本回填' :
+                    productId: productId,
+                    facilityId: facilityId,
+                    orderId: orderId,
+                    orderItemSeqId: orderItemSeqId,
+                    inventoryItemId: inventoryItemId,
+                    quantity: receipt.getBigDecimal('quantityAccepted'),
+                    unitCost: null,
+                    totalCost: null,
+                    currencyUomId: resolveCurrency(orderHeader, context),
+                    costDomain: 'SKIPPED',
+                    costMethod: 'NONE',
+                    statusId: 'SKIPPED',
+                    message: orderHeader == null ? '非订单收货，跳过采购成本回填' :
                             "订单类型 ${orderHeader.getString('orderTypeId')} 非 PURCHASE_ORDER，跳过",
             ], context)
             return ok(skipped)
@@ -87,7 +87,7 @@ Map carpaiRecordPurchaseReceiptCost() {
                     "收货数量或单位成本无效: quantity=${quantity}, unitCost=${unitCost}", context)
         }
         unitCost = scale(unitCost)
-        BigDecimal totalCost = scale(quantity.multiply(unitCost))
+        BigDecimal totalCost = scale(quantity * unitCost)
         String currencyUomId = resolveCurrency(orderHeader, context)
         String facilityRole = resolveFacilityRole(productId, facilityId)
         boolean materialOnly = facilityRole in ['RAW', 'WIP'] ||
@@ -105,41 +105,41 @@ Map carpaiRecordPurchaseReceiptCost() {
 
         String snapshotId = delegator.getNextSeqId('CarpaiCostSnapshot')
         Map detail = [
-                receiptId       : receipt.getString('receiptId'),
-                orderId         : orderId,
-                orderItemSeqId  : orderItemSeqId,
-                inventoryItemId : inventoryItemId,
-                facilityRole    : facilityRole,
-                materialOnly    : materialOnly,
+                receiptId: receipt.getString('receiptId'),
+                orderId: orderId,
+                orderItemSeqId: orderItemSeqId,
+                inventoryItemId: inventoryItemId,
+                facilityRole: facilityRole,
+                materialOnly: materialOnly,
                 nativeAverageCost: queryNativeAverageCost(productId, facilityId),
         ]
         delegator.makeValue('CarpaiCostSnapshot', [
-                snapshotId          : snapshotId,
-                productId           : productId,
-                facilityId          : facilityId,
-                costDomain          : 'PURCHASE',
-                sourceType          : 'PURCHASE_RECEIPT',
-                sourceId            : receipt.getString('receiptId'),
-                unitCost            : unitCost,
-                quantity            : quantity,
-                totalCost           : totalCost,
-                currencyUomId       : currencyUomId,
-                weightedAvgUnitCost : weightedAvg,
-                cumulativeQuantity  : cumulativeQuantity,
-                cumulativeCost      : scale(cumulativeCost),
-                detailJson          : JsonOutput.toJson(detail),
-                createdByUserLogin  : text(context.userLogin?.getString('userLoginId')) ?: 'system',
-                createdDate         : UtilDateTime.nowTimestamp(),
+                snapshotId: snapshotId,
+                productId: productId,
+                facilityId: facilityId,
+                costDomain: 'PURCHASE',
+                sourceType: 'PURCHASE_RECEIPT',
+                sourceId: receipt.getString('receiptId'),
+                unitCost: unitCost,
+                quantity: quantity,
+                totalCost: totalCost,
+                currencyUomId: currencyUomId,
+                weightedAvgUnitCost: weightedAvg,
+                cumulativeQuantity: cumulativeQuantity,
+                cumulativeCost: scale(cumulativeCost),
+                detailJson: JsonOutput.toJson(detail),
+                createdByUserLogin: text(context.userLogin?.getString('userLoginId')) ?: 'system',
+                createdDate: UtilDateTime.nowTimestamp(),
         ]).create()
 
         String costMethod = 'WEIGHTED_AVERAGE'
         if (!materialOnly) {
             Map costResult = dispatcher.runSync('carpaiUpdateProductCost', [
-                    productId     : productId,
-                    currencyUomId : currencyUomId,
-                    basePrice     : weightedAvg,
-                    note          : "采购收货 ${receipt.getString('receiptId')} 移动加权平均回填",
-                    userLogin     : context.userLogin,
+                    productId: productId,
+                    currencyUomId: currencyUomId,
+                    basePrice: weightedAvg,
+                    note: "采购收货 ${receipt.getString('receiptId')} 移动加权平均回填",
+                    userLogin: context.userLogin,
             ])
             if (costResult?.get('httpResponseStatus') != 200 && costResult?.get('httpResponseStatus') != 201) {
                 throw new IllegalStateException("carpaiUpdateProductCost failed: ${costResult?.get('message')}")
@@ -147,19 +147,19 @@ Map carpaiRecordPurchaseReceiptCost() {
         }
 
         Map processed = upsertBackfill(existing, receipt, [
-                productId       : productId,
-                facilityId      : facilityId,
-                orderId         : orderId,
-                orderItemSeqId  : orderItemSeqId,
-                inventoryItemId : inventoryItemId,
-                quantity        : quantity,
-                unitCost        : unitCost,
-                totalCost       : totalCost,
-                currencyUomId   : currencyUomId,
-                costDomain      : costDomain,
-                costMethod      : costMethod,
-                statusId        : 'PROCESSED',
-                message         : materialOnly ?
+                productId: productId,
+                facilityId: facilityId,
+                orderId: orderId,
+                orderItemSeqId: orderItemSeqId,
+                inventoryItemId: inventoryItemId,
+                quantity: quantity,
+                unitCost: unitCost,
+                totalCost: totalCost,
+                currencyUomId: currencyUomId,
+                costDomain: costDomain,
+                costMethod: costMethod,
+                statusId: 'PROCESSED',
+                message: materialOnly ?
                         '原料/半成品采购成本已入快照，不覆盖成品 CarpaiProductCost' :
                         "可售商品成本已按移动加权平均回填，snapshotId=${snapshotId}",
         ], context)
@@ -198,7 +198,7 @@ Map carpaiRetryPurchaseCostBackfill() {
         if (!receiptId) {
             return fail(422, 42256, '缺少 backfillId 或 receiptId')
         }
-        if (backfill != null && 'PROCESSED' == backfill.getString('statusId')) {
+        if (backfill != null && backfill.getString('statusId') == 'PROCESSED') {
             Map replay = backfillView(backfill)
             replay.idempotentReplay = true
             return ok(replay)
@@ -220,8 +220,8 @@ Map carpaiListCostSnapshots() {
         if (!isCostAdmin(userLoginId)) {
             return fail(403, 40308, '成本快照含敏感进货价，仅 FULLADMIN/CARPAI_PRC_APPROVER 可查询')
         }
-        def snapshotQuery = EntityQuery.use(delegator).from('CarpaiCostSnapshot')
-        org.apache.ofbiz.entity.condition.EntityCondition snapshotCondition = buildSnapshotFilters()
+        EntityQuery snapshotQuery = EntityQuery.use(delegator).from('CarpaiCostSnapshot')
+        EntityCondition snapshotCondition = buildSnapshotFilters()
         if (snapshotCondition != null) {
             snapshotQuery.where(snapshotCondition)
         }
@@ -236,6 +236,98 @@ Map carpaiListCostSnapshots() {
         Debug.logError(e, 'CarpaiPurchaseCostServices')
         return fail(500, 50001, e.getMessage())
     }
+}
+
+private static String resolveCurrency(GenericValue orderHeader, Map context) {
+    return orderHeader?.getString('currencyUom') ?: text(context.currencyUomId) ?: 'CNY'
+}
+
+private static Map backfillView(GenericValue row) {
+    return [
+            backfillId: row.getString('backfillId'),
+            receiptId: row.getString('receiptId'),
+            orderId: row.getString('orderId'),
+            orderItemSeqId: row.getString('orderItemSeqId'),
+            inventoryItemId: row.getString('inventoryItemId'),
+            productId: row.getString('productId'),
+            facilityId: row.getString('facilityId'),
+            quantity: row.getBigDecimal('quantity'),
+            unitCost: row.getBigDecimal('unitCost'),
+            totalCost: row.getBigDecimal('totalCost'),
+            currencyUomId: row.getString('currencyUomId'),
+            costDomain: row.getString('costDomain'),
+            costMethod: row.getString('costMethod'),
+            statusId: row.getString('statusId'),
+            idempotentReplay: row.getString('idempotentReplay') == 'Y',
+            message: row.getString('message'),
+            createdByUserLogin: row.getString('createdByUserLogin'),
+            createdDate: row.getTimestamp('createdDate')?.toString(),
+            updatedDate: row.getTimestamp('updatedDate')?.toString(),
+    ]
+}
+
+private static Map snapshotView(GenericValue row) {
+    return [
+            snapshotId: row.getString('snapshotId'),
+            productId: row.getString('productId'),
+            facilityId: row.getString('facilityId'),
+            costDomain: row.getString('costDomain'),
+            sourceType: row.getString('sourceType'),
+            sourceId: row.getString('sourceId'),
+            unitCost: row.getBigDecimal('unitCost'),
+            quantity: row.getBigDecimal('quantity'),
+            totalCost: row.getBigDecimal('totalCost'),
+            currencyUomId: row.getString('currencyUomId'),
+            weightedAvgUnitCost: row.getBigDecimal('weightedAvgUnitCost'),
+            cumulativeQuantity: row.getBigDecimal('cumulativeQuantity'),
+            cumulativeCost: row.getBigDecimal('cumulativeCost'),
+            detail: row.getString('detailJson'),
+            createdByUserLogin: row.getString('createdByUserLogin'),
+            createdDate: row.getTimestamp('createdDate')?.toString(),
+    ]
+}
+
+private static BigDecimal decimalOrNull(Object value) {
+    if (value == null || value.toString().trim().isEmpty()) {
+        return null
+    }
+    BigDecimal parsed = null
+    try {
+        parsed = new BigDecimal(value.toString().trim()).setScale(2, RoundingMode.HALF_UP)
+    } catch (Exception ignored) {
+        parsed = null
+    }
+    return parsed
+}
+
+private static BigDecimal scale(BigDecimal value) {
+    return value == null ? null : value.setScale(2, RoundingMode.HALF_UP)
+}
+
+private static Integer intOrNull(Object value) {
+    if (value == null || value.toString().trim().isEmpty()) {
+        return null
+    }
+    Integer parsed = null
+    try {
+        parsed = Integer.valueOf(value.toString().trim())
+    } catch (NumberFormatException ignored) {
+        parsed = null
+    }
+    return parsed
+}
+
+private static String text(Object value) {
+    String text = value?.toString()?.trim()
+    return text ?: null
+}
+
+private static Map ok(Object data, int httpStatus = 200) {
+    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
+}
+
+private static Map fail(int httpStatus, int code, String message) {
+    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
 }
 
 private GenericValue resolveReceipt(Map context) {
@@ -261,7 +353,7 @@ private Map upsertBackfill(GenericValue existing, GenericValue receipt, Map valu
     Timestamp now = UtilDateTime.nowTimestamp()
     GenericValue row = existing ?: delegator.makeValue('CarpaiPurchaseCostBackfill', [
             backfillId: delegator.getNextSeqId('CarpaiPurchaseCostBackfill'),
-            receiptId : receipt.getString('receiptId'),
+            receiptId: receipt.getString('receiptId'),
             createdByUserLogin: text(context.userLogin?.getString('userLoginId')) ?: 'system',
             createdDate: now,
     ])
@@ -278,19 +370,19 @@ private Map upsertBackfill(GenericValue existing, GenericValue receipt, Map valu
 private Map markFailed(GenericValue existing, GenericValue receipt, String productId, String facilityId,
                        String orderId, String orderItemSeqId, String message, Map context) {
     Map failed = upsertBackfill(existing, receipt, [
-            productId      : productId,
-            facilityId     : facilityId,
-            orderId        : orderId,
-            orderItemSeqId : orderItemSeqId,
+            productId: productId,
+            facilityId: facilityId,
+            orderId: orderId,
+            orderItemSeqId: orderItemSeqId,
             inventoryItemId: receipt?.getString('inventoryItemId') ?: text(context.inventoryItemId),
-            quantity       : receipt?.getBigDecimal('quantityAccepted'),
-            unitCost       : null,
-            totalCost      : null,
-            currencyUomId  : resolveCurrency(null, context),
-            costDomain     : 'FAILED',
-            costMethod     : 'NONE',
-            statusId       : 'FAILED',
-            message        : message,
+            quantity: receipt?.getBigDecimal('quantityAccepted'),
+            unitCost: null,
+            totalCost: null,
+            currencyUomId: resolveCurrency(null, context),
+            costDomain: 'FAILED',
+            costMethod: 'NONE',
+            statusId: 'FAILED',
+            message: message,
     ], context)
     return fail(422, 42256, message + "；backfillId=${failed.backfillId}")
 }
@@ -307,19 +399,17 @@ private String resolveFacilityRole(String productId, String facilityId) {
 }
 
 private BigDecimal queryNativeAverageCost(String productId, String facilityId) {
+    BigDecimal averageCost = null
     try {
         GenericValue average = EntityQuery.use(delegator).from('ProductAverageCost')
                 .where('productId', productId, 'facilityId', facilityId,
                         'productAverageCostTypeId', 'SIMPLE_AVG_COST')
                 .filterByDate().queryFirst()
-        return average?.getBigDecimal('averageCost')
+        averageCost = average?.getBigDecimal('averageCost')
     } catch (Exception ignored) {
-        return null
+        averageCost = null
     }
-}
-
-private static String resolveCurrency(GenericValue orderHeader, Map context) {
-    return orderHeader?.getString('currencyUom') ?: text(context.currencyUomId) ?: 'CNY'
+    return averageCost
 }
 
 private EntityCondition buildSnapshotFilters() {
@@ -327,14 +417,14 @@ private EntityCondition buildSnapshotFilters() {
     for (String field in ['productId', 'facilityId', 'costDomain', 'sourceType', 'sourceId', 'currencyUomId']) {
         String value = text(parameters[field])
         if (value) {
-            conditions.add(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition(field,
+            conditions.add(EntityCondition.makeCondition(field,
                     org.apache.ofbiz.entity.condition.EntityOperator.EQUALS, value))
         }
     }
     if (!conditions) {
         return null
     }
-    return org.apache.ofbiz.entity.condition.EntityCondition.makeCondition(conditions,
+    return EntityCondition.makeCondition(conditions,
             org.apache.ofbiz.entity.condition.EntityOperator.AND)
 }
 
@@ -353,88 +443,4 @@ private boolean isCostAdmin(String userLoginId) {
     return memberships.any { GenericValue membership ->
         membership.getString('groupId') in ['FULLADMIN', 'SUPER', 'CARPAI_PRC_APPROVER']
     }
-}
-
-private static Map backfillView(GenericValue row) {
-    return [
-            backfillId       : row.getString('backfillId'),
-            receiptId        : row.getString('receiptId'),
-            orderId          : row.getString('orderId'),
-            orderItemSeqId   : row.getString('orderItemSeqId'),
-            inventoryItemId  : row.getString('inventoryItemId'),
-            productId        : row.getString('productId'),
-            facilityId       : row.getString('facilityId'),
-            quantity         : row.getBigDecimal('quantity'),
-            unitCost         : row.getBigDecimal('unitCost'),
-            totalCost        : row.getBigDecimal('totalCost'),
-            currencyUomId    : row.getString('currencyUomId'),
-            costDomain       : row.getString('costDomain'),
-            costMethod       : row.getString('costMethod'),
-            statusId         : row.getString('statusId'),
-            idempotentReplay : 'Y' == row.getString('idempotentReplay'),
-            message          : row.getString('message'),
-            createdByUserLogin: row.getString('createdByUserLogin'),
-            createdDate      : row.getTimestamp('createdDate')?.toString(),
-            updatedDate      : row.getTimestamp('updatedDate')?.toString(),
-    ]
-}
-
-private static Map snapshotView(GenericValue row) {
-    return [
-            snapshotId         : row.getString('snapshotId'),
-            productId          : row.getString('productId'),
-            facilityId         : row.getString('facilityId'),
-            costDomain         : row.getString('costDomain'),
-            sourceType         : row.getString('sourceType'),
-            sourceId           : row.getString('sourceId'),
-            unitCost           : row.getBigDecimal('unitCost'),
-            quantity           : row.getBigDecimal('quantity'),
-            totalCost          : row.getBigDecimal('totalCost'),
-            currencyUomId      : row.getString('currencyUomId'),
-            weightedAvgUnitCost: row.getBigDecimal('weightedAvgUnitCost'),
-            cumulativeQuantity : row.getBigDecimal('cumulativeQuantity'),
-            cumulativeCost     : row.getBigDecimal('cumulativeCost'),
-            detail             : row.getString('detailJson'),
-            createdByUserLogin : row.getString('createdByUserLogin'),
-            createdDate        : row.getTimestamp('createdDate')?.toString(),
-    ]
-}
-
-private static BigDecimal decimalOrNull(Object value) {
-    if (value == null || value.toString().trim().isEmpty()) {
-        return null
-    }
-    try {
-        return new BigDecimal(value.toString().trim()).setScale(2, RoundingMode.HALF_UP)
-    } catch (Exception ignored) {
-        return null
-    }
-}
-
-private static BigDecimal scale(BigDecimal value) {
-    return value == null ? null : value.setScale(2, RoundingMode.HALF_UP)
-}
-
-private static Integer intOrNull(Object value) {
-    if (value == null || value.toString().trim().isEmpty()) {
-        return null
-    }
-    try {
-        return Integer.valueOf(value.toString().trim())
-    } catch (NumberFormatException ignored) {
-        return null
-    }
-}
-
-private static String text(Object value) {
-    String text = value?.toString()?.trim()
-    return text ?: null
-}
-
-private static Map ok(Object data, int httpStatus = 200) {
-    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
-}
-
-private static Map fail(int httpStatus, int code, String message) {
-    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
 }

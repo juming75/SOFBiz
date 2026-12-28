@@ -18,7 +18,7 @@ class CarpaiFacilityMappingServicesTests implements JupiterTestHelper {
     void mappingLifecyclePermissionDuplicateAndResolve() {
         GenericValue admin = getUserLogin('admin')
         GenericValue outsider = createUser('ut_fm_user', 'UT_FM_PARTY')
-        createBaseData()
+        prepareBaseData()
 
         assert callAs(outsider, 'carpaiUpsertFacilityMapping', validPayload()).code == 40307
         assert callAs(admin, 'carpaiUpsertFacilityMapping',
@@ -70,21 +70,21 @@ class CarpaiFacilityMappingServicesTests implements JupiterTestHelper {
 
     private Map validPayload(Map overrides = [:]) {
         Map payload = [
-                storeId       : 'UT_FM_STORE',
-                storeCode     : 'ut_fm_store',
-                productId     : 'UT-FM-001',
-                facilityRole  : 'GW',
-                facilityId    : 'UT_FM_GW',
-                priority      : 100,
-                statusId      : 'ACTIVE',
-                sourceType    : 'MANUAL',
-                note          : 'unit test mapping'
+                storeId: 'UT_FM_STORE',
+                storeCode: 'ut_fm_store',
+                productId: 'UT-FM-001',
+                facilityRole: 'GW',
+                facilityId: 'UT_FM_GW',
+                priority: 100,
+                statusId: 'ACTIVE',
+                sourceType: 'MANUAL',
+                note: 'unit test mapping'
         ]
         payload.putAll(overrides)
         return payload
     }
 
-    private void createBaseData() {
+    private void prepareBaseData() {
         if (EntityQuery.use(getDelegator()).from('Facility').where('facilityId', 'UT_FM_GW').queryOne() == null) {
             getDelegator().makeValue('Facility', [
                     facilityId: 'UT_FM_GW', facilityTypeId: 'WAREHOUSE',
@@ -127,4 +127,5 @@ class CarpaiFacilityMappingServicesTests implements JupiterTestHelper {
         params.userLogin = userLogin
         return getDispatcher().runSync(serviceName, params)
     }
+
 }
