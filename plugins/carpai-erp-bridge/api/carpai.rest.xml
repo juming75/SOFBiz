@@ -456,4 +456,181 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ========== P1a 利润瀑布与落地成本（seller-data-decisions Task 5） ========== -->
+    <resource name="cost-rates" path="/costs/rates">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListCostRates"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateCostRate"/>
+        </operation>
+    </resource>
+
+    <resource name="cost-rate-disable" path="/costs/rates/{rateId}/disable">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiDisableCostRate"/>
+        </operation>
+    </resource>
+
+    <resource name="cost-fx-rates" path="/costs/fx-rates">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListFxRates"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateFxRate"/>
+        </operation>
+    </resource>
+
+    <resource name="margin-waterfall-compute" path="/margin/waterfall/compute">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiComputeMarginWaterfall"/>
+        </operation>
+    </resource>
+
+    <resource name="margin-waterfall" path="/margin/waterfall">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQueryMarginWaterfall"/>
+        </operation>
+    </resource>
+
+    <resource name="margin-summary" path="/margin/summary">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetMarginSummary"/>
+        </operation>
+    </resource>
+
+    <resource name="margin-gaps" path="/margin/gaps">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListMarginGaps"/>
+        </operation>
+    </resource>
+
+    <!-- ========== P1b 海外仓备货决策（seller-data-decisions Task 6） ========== -->
+    <resource name="overseas-warehouses" path="/warehouses/overseas">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListOverseasWarehouses"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateOverseasWarehouse"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-params" path="/stocking/params">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListStockingParams"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateStockingParam"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-inbounds" path="/stocking/inbounds">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListStockingInbounds"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateStockingInbound"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-rules" path="/stocking/rules">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListStockingRules"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateStockingRule"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-rule-activate" path="/stocking/rules/{ruleVersionId}/activate">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiActivateStockingRule"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-advice-compute" path="/stocking/advice/compute">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiComputeStockingAdvice"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-advice" path="/stocking/advice">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQueryStockingAdvice"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-advice-confirm" path="/stocking/advice/{adviceId}/confirm">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiConfirmStockingAdvice"/>
+        </operation>
+    </resource>
+
+    <resource name="stocking-advice-confirmations" path="/stocking/advice/{adviceId}/confirmations">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListStockingConfirmations"/>
+        </operation>
+    </resource>
+
+    <!-- ========== P1c 合规知识库与合规门禁（seller-data-decisions Task 7/8） ========== -->
+    <resource name="compliance-rules" path="/compliance/rules">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListComplianceRules"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateComplianceRule"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-rule" path="/compliance/rules/{ruleId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetComplianceRule"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-rule-submit" path="/compliance/rules/{ruleId}/submit-review">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiSubmitComplianceRule"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-rule-review" path="/compliance/rules/{ruleId}/review">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiReviewComplianceRule"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-rule-expire" path="/compliance/rules/{ruleId}/expire">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiExpireComplianceRule"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-evidence" path="/compliance/evidence">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListComplianceEvidence"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateComplianceEvidence"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-lookup" path="/compliance/lookup">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLookupCompliance"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-gate-check" path="/compliance/gate/check">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCheckComplianceGate"/>
+        </operation>
+    </resource>
+
+    <resource name="compliance-gate-checks" path="/compliance/gate/checks">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListComplianceGateChecks"/>
+        </operation>
+    </resource>
+
 </api>

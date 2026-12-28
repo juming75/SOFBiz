@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+P1a 利润瀑布与落地成本服务回归（seller-data-decisions Task 5）。
+运行方式: gradle "ofbiz [test] component=carpai-erp-bridge [test] suitename=carpaisellerprofit"
+前提: 已加载 ext readers 并重启 OFBiz（CarpaiCostRate/CarpaiFxRate/CarpaiLandedCost 等新实体建表）。
+-->
+<test-suite suite-name="carpaisellerprofit"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/test-suite.xsd">
+
+    <test-case case-name="sellerProfitServices">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiSellerProfitServicesTests"/>
+    </test-case>
+</test-suite>

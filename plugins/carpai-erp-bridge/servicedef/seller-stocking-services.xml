@@ -1,0 +1,211 @@
+<!--
+  P1b 海外仓备货决策服务注册（seller-data-decisions Task 6，S1–S13）。
+  REST 资源见 api/carpai.rest.xml 的 /warehouses/overseas、/stocking/*。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+
+    <service name="carpaiListOverseasWarehouses" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiListOverseasWarehouses">
+        <description>查询海外仓档案。</description>
+        <attribute name="platformCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCreateOverseasWarehouse" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiCreateOverseasWarehouse">
+        <description>登记海外仓（映射 OFBiz Facility）。</description>
+        <attribute name="warehouseCode" type="String" mode="IN" optional="false"/>
+        <attribute name="warehouseName" type="String" mode="IN" optional="false"/>
+        <attribute name="warehouseType" type="String" mode="IN" optional="false"/>
+        <attribute name="platformCode" type="String" mode="IN" optional="false"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="false"/>
+        <attribute name="countryCode" type="String" mode="IN" optional="false"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="false"/>
+        <attribute name="sourceType" type="String" mode="IN" optional="false"/>
+        <attribute name="sourceRef" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListStockingParams" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiListStockingParams">
+        <description>查询备货参数（支持 asOf 生效过滤）。</description>
+        <attribute name="paramType" type="String" mode="IN" optional="true"/>
+        <attribute name="warehouseId" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="asOf" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCreateStockingParam" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiCreateStockingParam">
+        <description>新增备货参数（paramKey 幂等，同键不同体 40910）。</description>
+        <attribute name="paramType" type="String" mode="IN" optional="false"/>
+        <attribute name="scopeType" type="String" mode="IN" optional="false"/>
+        <attribute name="warehouseId" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="paramValue" type="java.math.BigDecimal" mode="IN" optional="false"/>
+        <attribute name="effectiveFrom" type="String" mode="IN" optional="false"/>
+        <attribute name="effectiveTo" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceType" type="String" mode="IN" optional="false"/>
+        <attribute name="sourceRef" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListStockingInbounds" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiListStockingInbounds">
+        <description>查询在途登记。</description>
+        <attribute name="warehouseId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCreateStockingInbound" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiCreateStockingInbound">
+        <description>登记在途（requestId 幂等，同键不同体 40901）。</description>
+        <attribute name="requestId" type="String" mode="IN" optional="false"/>
+        <attribute name="warehouseId" type="String" mode="IN" optional="false"/>
+        <attribute name="productId" type="String" mode="IN" optional="false"/>
+        <attribute name="quantity" type="java.math.BigDecimal" mode="IN" optional="false"/>
+        <attribute name="etaDate" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceType" type="String" mode="IN" optional="false"/>
+        <attribute name="sourceRef" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListStockingRules" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiListStockingRules">
+        <description>查询规则版本与当前 ACTIVE 版本。</description>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCreateStockingRule" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiCreateStockingRule">
+        <description>创建规则版本（DRAFT，configHash 审计）。</description>
+        <attribute name="ruleVersionId" type="String" mode="IN" optional="false"/>
+        <attribute name="name" type="String" mode="IN" optional="false"/>
+        <attribute name="effectiveFrom" type="String" mode="IN" optional="false"/>
+        <attribute name="effectiveTo" type="String" mode="IN" optional="true"/>
+        <attribute name="configJson" type="String" mode="IN" optional="false"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiActivateStockingRule" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiActivateStockingRule">
+        <description>激活规则并自动 RETIRED 旧版本。</description>
+        <attribute name="ruleVersionId" type="String" mode="IN" optional="false"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiComputeStockingAdvice" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiComputeStockingAdvice">
+        <description>计算备货建议（同日同信号幂等，保留历史）。</description>
+        <attribute name="warehouseId" type="String" mode="IN" optional="true"/>
+        <attribute name="warehouseIds" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="productIds" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCodes" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="asOfDate" type="String" mode="IN" optional="true"/>
+        <attribute name="ruleVersionId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQueryStockingAdvice" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiQueryStockingAdvice">
+        <description>查询备货建议（默认每仓×商品最新，含确认记录）。</description>
+        <attribute name="warehouseId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="adviceType" type="String" mode="IN" optional="true"/>
+        <attribute name="batchId" type="String" mode="IN" optional="true"/>
+        <attribute name="asOfDate" type="String" mode="IN" optional="true"/>
+        <attribute name="latestOnly" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiConfirmStockingAdvice" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiConfirmStockingAdvice">
+        <description>人工确认（只写决策表+审计，不创建采购单/调拨/改库存）。</description>
+        <attribute name="adviceId" type="String" mode="IN" optional="false"/>
+        <attribute name="decision" type="String" mode="IN" optional="false"/>
+        <attribute name="confirmedQtyMin" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="confirmedQtyMax" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListStockingConfirmations" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiStockingServices.groovy"
+            invoke="carpaiListStockingConfirmations">
+        <description>查询备货确认记录。</description>
+        <attribute name="adviceId" type="String" mode="IN" optional="false"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+</services>

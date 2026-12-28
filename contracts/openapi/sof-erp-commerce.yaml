@@ -910,6 +910,1052 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/costs/rates:
+    get:
+      tags: [seller-profit]
+      operationId: listCostRates
+      summary: 查询成本要素费率（P1a 利润瀑布）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: rateTypeId, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: categoryCode, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: false, schema: {type: string}}
+        - {name: channelCode, in: query, required: false, schema: {type: string}}
+        - {name: asOf, in: query, required: false, schema: {type: string}}
+        - {name: statusId, in: query, required: false, schema: {type: string}}
+        - {name: currencyUomId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 费率列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '400':
+          description: limit 等参数非法
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-profit]
+      operationId: createCostRate
+      summary: 新增成本要素费率（rateKey 幂等，同键不同体 40910）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '400':
+          description: 请求参数缺失
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/costs/rates/{rateId}/disable:
+    post:
+      tags: [seller-profit]
+      operationId: disableCostRate
+      summary: 停用成本要素费率（不改历史快照，重复停用幂等）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: rateId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: {type: string}
+      responses:
+        '200':
+          description: 已停用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/costs/fx-rates:
+    get:
+      tags: [seller-profit]
+      operationId: listFxRates
+      summary: 查询人工维护汇率
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: fromCurrencyUomId, in: query, required: false, schema: {type: string}}
+        - {name: toCurrencyUomId, in: query, required: false, schema: {type: string}}
+        - {name: asOf, in: query, required: false, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 汇率列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-profit]
+      operationId: createFxRate
+      summary: 新增人工汇率（fxKey 幂等，同键不同体 40910）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/margin/waterfall/compute:
+    post:
+      tags: [seller-profit]
+      operationId: computeMarginWaterfall
+      summary: 按订单行计算/重算利润瀑布快照
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderId: {type: string}
+                orderIds:
+                  type: array
+                  items: {type: string}
+                recalculate: {type: boolean}
+      responses:
+        '200':
+          description: 计算完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '400':
+          description: 缺少 orderId/orderIds
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/margin/waterfall:
+    get:
+      tags: [seller-profit]
+      operationId: queryMarginWaterfall
+      summary: 查询落地成本快照与要素明细
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: orderId, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: storeId, in: query, required: false, schema: {type: string}}
+        - {name: from, in: query, required: false, schema: {type: string}}
+        - {name: to, in: query, required: false, schema: {type: string}}
+        - {name: statusId, in: query, required: false, schema: {type: string}}
+        - {name: currencyUomId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 快照列表与缺口
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '400':
+          description: limit 等参数非法
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/margin/summary:
+    get:
+      tags: [seller-profit]
+      operationId: getMarginSummary
+      summary: 聚合真实毛利与覆盖率
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string}}
+        - {name: to, in: query, required: true, schema: {type: string}}
+        - {name: storeId, in: query, required: false, schema: {type: string}}
+        - {name: groupBy, in: query, required: false, schema: {type: string}}
+        - {name: currencyUomId, in: query, required: false, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 聚合结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/margin/gaps:
+    get:
+      tags: [seller-profit]
+      operationId: listMarginGaps
+      summary: 检查必需成本要素配置缺口
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: false, schema: {type: string}}
+        - {name: channelCode, in: query, required: false, schema: {type: string}}
+        - {name: asOf, in: query, required: false, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 缺口与已解析费率
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProfitEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/warehouses/overseas:
+    get:
+      tags: [seller-stocking]
+      operationId: listOverseasWarehouses
+      summary: 查询海外仓档案
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: platformCode, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: false, schema: {type: string}}
+        - {name: statusId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 海外仓列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '400':
+          description: 查询参数非法
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-stocking]
+      operationId: createOverseasWarehouse
+      summary: 登记海外仓（映射 OFBiz Facility）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [warehouseCode, warehouseName, warehouseType, platformCode, marketCode, countryCode, facilityId, sourceType]
+              properties:
+                warehouseCode: {type: string}
+                warehouseName: {type: string}
+                warehouseType: {type: string}
+                platformCode: {type: string}
+                marketCode: {type: string}
+                countryCode: {type: string}
+                facilityId: {type: string}
+                sourceType: {type: string}
+                sourceRef: {type: string}
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/params:
+    get:
+      tags: [seller-stocking]
+      operationId: listStockingParams
+      summary: 查询备货参数（支持 asOf 生效过滤）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: paramType, in: query, required: false, schema: {type: string}}
+        - {name: warehouseId, in: query, required: false, schema: {type: string}}
+        - {name: categoryCode, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: asOf, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 参数列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '400':
+          description: 查询参数非法
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-stocking]
+      operationId: createStockingParam
+      summary: 新增备货参数（paramKey 幂等）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paramType, scopeType, paramValue, effectiveFrom, sourceType]
+              properties:
+                paramType: {type: string}
+                scopeType: {type: string}
+                warehouseId: {type: string}
+                categoryCode: {type: string}
+                productId: {type: string}
+                paramValue: {type: number}
+                effectiveFrom: {type: string}
+                effectiveTo: {type: string}
+                sourceType: {type: string}
+                sourceRef: {type: string}
+                note: {type: string}
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/inbounds:
+    get:
+      tags: [seller-stocking]
+      operationId: listStockingInbounds
+      summary: 查询在途登记
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: warehouseId, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: statusId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 在途列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '400':
+          description: 查询参数非法
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-stocking]
+      operationId: createStockingInbound
+      summary: 登记在途（requestId 幂等）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, warehouseId, productId, quantity, sourceType]
+              properties:
+                requestId: {type: string}
+                warehouseId: {type: string}
+                productId: {type: string}
+                quantity: {type: number}
+                etaDate: {type: string}
+                sourceType: {type: string}
+                sourceRef: {type: string}
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/rules:
+    get:
+      tags: [seller-stocking]
+      operationId: listStockingRules
+      summary: 查询规则版本
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: statusId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 规则列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '400':
+          description: 查询参数非法
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-stocking]
+      operationId: createStockingRule
+      summary: 创建规则版本（DRAFT）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ruleVersionId, name, effectiveFrom, configJson]
+              properties:
+                ruleVersionId: {type: string}
+                name: {type: string}
+                effectiveFrom: {type: string}
+                effectiveTo: {type: string}
+                configJson: {type: string}
+                note: {type: string}
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/rules/{ruleVersionId}/activate:
+    post:
+      tags: [seller-stocking]
+      operationId: activateStockingRule
+      summary: 激活规则并自动 RETIRED 旧版本
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: ruleVersionId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 激活成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '404':
+          description: 规则版本不存在
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/advice/compute:
+    post:
+      tags: [seller-stocking]
+      operationId: computeStockingAdvice
+      summary: 计算备货建议（同日同信号幂等）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                warehouseId: {type: string}
+                warehouseIds:
+                  type: array
+                  items: {type: string}
+                productId: {type: string}
+                productIds:
+                  type: array
+                  items: {type: string}
+                categoryCode: {type: string}
+                categoryCodes:
+                  type: array
+                  items: {type: string}
+                asOfDate: {type: string}
+                ruleVersionId: {type: string}
+      responses:
+        '200':
+          description: 计算完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '400':
+          description: 缺少 warehouseId/warehouseIds
+        '404':
+          description: 海外仓不存在
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/advice:
+    get:
+      tags: [seller-stocking]
+      operationId: queryStockingAdvice
+      summary: 查询备货建议（默认每仓×商品最新）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: warehouseId, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: categoryCode, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: false, schema: {type: string}}
+        - {name: adviceType, in: query, required: false, schema: {type: string}}
+        - {name: batchId, in: query, required: false, schema: {type: string}}
+        - {name: asOfDate, in: query, required: false, schema: {type: string}}
+        - {name: latestOnly, in: query, required: false, schema: {type: boolean}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 建议列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '400':
+          description: 查询参数非法
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/advice/{adviceId}/confirm:
+    post:
+      tags: [seller-stocking]
+      operationId: confirmStockingAdvice
+      summary: 人工确认（只写决策表+审计）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: adviceId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [ADOPTED, ADJUSTED, REJECTED]}
+                confirmedQtyMin: {type: number}
+                confirmedQtyMax: {type: number}
+                note: {type: string}
+      responses:
+        '201':
+          description: 确认成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '404':
+          description: 建议不存在
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/stocking/advice/{adviceId}/confirmations:
+    get:
+      tags: [seller-stocking]
+      operationId: listStockingConfirmations
+      summary: 查询备货确认记录
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: adviceId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 确认记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerStockingEnvelope'
+        '404':
+          description: 建议不存在
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/rules:
+    get:
+      tags: [seller-compliance]
+      operationId: listComplianceRules
+      summary: 查询合规规则（品类/市场/类型/状态/编码过滤）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: categoryCode, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: false, schema: {type: string}}
+        - {name: ruleTypeId, in: query, required: false, schema: {type: string}}
+        - {name: statusId, in: query, required: false, schema: {type: string}}
+        - {name: ruleCode, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 规则列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '400':
+          description: 查询参数非法
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-compliance]
+      operationId: createComplianceRule
+      summary: 录入候选合规规则（DRAFT，ruleKey 幂等）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ruleCode, version, categoryCode, marketCode, ruleTypeId, title, requirement, requiredEvidence, effectiveFrom, sourceUrl, sourceExcerpt, sourceRetrievedDate]
+              properties:
+                ruleCode: {type: string}
+                version: {type: string}
+                categoryCode: {type: string, enum: [CONNECTED_VEHICLE, DRONE, UGV, TEXTILE]}
+                marketCode: {type: string, enum: [US, EU, GB, JP, SEA, ME]}
+                ruleTypeId: {type: string, enum: [CERTIFICATION, TAX_REGISTRATION, IMPORTER_QUALIFICATION, PRIVACY, LABELING, HS_TARIFF]}
+                title: {type: string}
+                requirement: {type: string}
+                requiredEvidence: {type: string, description: 'JSON 数组字符串 [{code,name,mandatory}]'}
+                mandatoryFlag: {type: string, enum: [Y, N]}
+                estimatedCost: {type: number}
+                costCurrencyUomId: {type: string}
+                costNote: {type: string}
+                effectiveFrom: {type: string}
+                effectiveTo: {type: string}
+                sourceUrl: {type: string}
+                sourceExcerpt: {type: string}
+                sourceRetrievedDate: {type: string}
+                supersedesRuleId: {type: string}
+                note: {type: string}
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/rules/{ruleId}:
+    get:
+      tags: [seller-compliance]
+      operationId: getComplianceRule
+      summary: 查询合规规则详情与全部版本
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: ruleId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 规则详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '404':
+          description: 合规规则不存在（40428）
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/rules/{ruleId}/submit-review:
+    post:
+      tags: [seller-compliance]
+      operationId: submitComplianceRule
+      summary: 提交候选规则给商家财务复核（DRAFT → PENDING_REVIEW）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: ruleId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 提交成功或幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '404':
+          description: 合规规则不存在（40428）
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/rules/{ruleId}/review:
+    post:
+      tags: [seller-compliance]
+      operationId: reviewComplianceRule
+      summary: 商家财务复核规则（VERIFY → VERIFIED；REJECT → DRAFT）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: ruleId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reviewer]
+              properties:
+                decision: {type: string, enum: [VERIFY, REJECT]}
+                reviewer: {type: string, description: 复核人（商家财务，OFBiz userLoginId）}
+                note: {type: string}
+      responses:
+        '200':
+          description: 复核成功或幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '404':
+          description: 合规规则不存在（40428）
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/rules/{ruleId}/expire:
+    post:
+      tags: [seller-compliance]
+      operationId: expireComplianceRule
+      summary: 标记合规规则过期（保留版本与审计）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: ruleId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string}
+      responses:
+        '200':
+          description: 过期成功或幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '404':
+          description: 合规规则不存在（40428）
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/evidence:
+    get:
+      tags: [seller-compliance]
+      operationId: listComplianceEvidence
+      summary: 查询合规证据
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: ruleId, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: categoryCode, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: false, schema: {type: string}}
+        - {name: evidenceType, in: query, required: false, schema: {type: string}}
+        - {name: statusId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 证据列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '400':
+          description: 查询参数非法
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [seller-compliance]
+      operationId: createComplianceEvidence
+      summary: 登记合规证据（evidenceKey 幂等）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ruleId, evidenceType, evidenceRef]
+              properties:
+                ruleId: {type: string}
+                productId: {type: string}
+                categoryCode: {type: string}
+                marketCode: {type: string}
+                evidenceType: {type: string}
+                evidenceRef: {type: string}
+                statusId: {type: string, enum: [PROVIDED, ACCEPTED, REJECTED]}
+                note: {type: string}
+      responses:
+        '201':
+          description: 登记成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/lookup:
+    get:
+      tags: [seller-compliance]
+      operationId: lookupCompliance
+      summary: 品类×市场合规清单（适用规则/证据缺口/估算成本；未复核不视为通过）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: categoryCode, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: true, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: asOf, in: query, required: false, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 合规清单（status: NO_RULES/PENDING_REVIEW/EXPIRED/PENDING_EFFECTIVE/GAPS/COMPLIANT）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '400':
+          description: asOf 时间格式非法
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/gate/check:
+    post:
+      tags: [seller-compliance]
+      operationId: checkComplianceGate
+      summary: 合规门禁检查（Listing 发布预检接入，记录检查与审计）
+      servers:
+        - url: http://localhost:8089/rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [marketCode]
+              properties:
+                channelId: {type: string}
+                listingId: {type: string}
+                productId: {type: string}
+                categoryCode: {type: string}
+                marketCode: {type: string}
+                channelCode: {type: string}
+                requestId: {type: string}
+      responses:
+        '201':
+          description: 检查完成（result: PASS/WARN/BLOCK）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '200':
+          description: 幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/compliance/gate/checks:
+    get:
+      tags: [seller-compliance]
+      operationId: listComplianceGateChecks
+      summary: 查询合规门禁检查记录
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: channelId, in: query, required: false, schema: {type: string}}
+        - {name: listingId, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: categoryCode, in: query, required: false, schema: {type: string}}
+        - {name: marketCode, in: query, required: false, schema: {type: string}}
+        - {name: result, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 检查记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerComplianceEnvelope'
+        '400':
+          description: 查询参数非法
+        '500':
+          $ref: '#/components/responses/ServerError'
+
 components:
   parameters:
     ProductId:
@@ -2118,3 +3164,30 @@ components:
                   type: string
                 detail:
                   type: string
+
+    SellerProfitEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              description: 利润瀑布/成本费率/汇率/缺口查询结果（字段见 contracts/mappings/seller-profit-stocking.md）
+
+    SellerStockingEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              description: 海外仓/备货参数/在途/规则/建议/确认查询结果（字段见 contracts/mappings/seller-profit-stocking.md）
+
+    SellerComplianceEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              description: 合规规则/证据/清单/门禁检查结果（字段见 contracts/mappings/seller-compliance.md）

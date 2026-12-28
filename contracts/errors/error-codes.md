@@ -136,6 +136,51 @@
 | 429 | `42903` | 渠道发布/库存推送触发限流或队列背压 | Medusa | 退避后重试；前端提示稍后再试 |
 | 502 | `50203` | 渠道适配器调用外部平台失败（超时、非 2xx 或平台拒绝） | Medusa | 可重试；查看任务 `lastError`，修正配置/平台资质后重试 |
 
+### 2.5 卖家数据决策层（归因 / 指标 / 适配器）错误码（2026-12-27 冻结）
+
+接口前缀为 Medusa `/store/growth/*` 与 `/admin/growth/*`（契约见 [../mappings/seller-data.md](../mappings/seller-data.md)），复用 growth 错误体 `{ code, message }` 与既有 `40003/40302/42902/50001`，不改变原语义。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 404 | `40421` | 归因触达/身份关联/转化记录不存在（`GET /admin/growth/attribution` 查无数据） | Medusa | 不重试；核对 visitor_id/order_id/channel_order_id |
+| 422 | `42246` | 外部流量适配器未配置或不可用（`ga4`/`gtm`/`meta` 无凭据返回 `not_configured`） | Medusa | 不重试；先配置凭据或改用 fixture 适配器 |
+| 422 | `42247` | 指标阈值参数非法（未知指标键、数值非有限/越界、scope_id 非法） | Medusa | 不重试；按 `message` 修正指标键与阈值 |
+| 502 | `50204` | 外部流量适配器调用失败（同步/健康检查/转化回传异常） | Medusa | 可重试；查看响应 `message` 与适配器配置 |
+
+### 2.6 卖家数据决策层（P1a 利润瀑布 / P1b 海外仓备货）错误码（2026-12-27 设计冻结，实现随 Task 5/6 落地）
+
+接口前缀为 OFBiz `/rest/carpai/costs/*`、`/rest/carpai/margin/*`、`/rest/carpai/stocking/*` 与 Medusa `/admin/growth/costs/*`、`/admin/growth/margin/*`、`/admin/growth/stocking/*`（契约见 [../mappings/seller-profit-stocking.md](../mappings/seller-profit-stocking.md)）；复用 `40003/50001/50202`，不改变原语义。缺费率/缺参数不返回错误码，按契约返回缺口清单（`INCOMPLETE`/`INSUFFICIENT_DATA`）。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 404 | `40422` | 成本要素费率（`CarpaiCostRate`）不存在 | OFBiz | 不重试；核对 rateId 或刷新费率列表 |
+| 404 | `40423` | 【预留码，截至 2026-12-27 未在代码抛出】落地成本快照/利润瀑布（`CarpaiLandedCost`）不存在；当前版本无单快照 GET 端点，查询缺口以 200 响应内 `INCOMPLETE`/缺口清单表达，保留给后续 `GET /margin/waterfall/{snapshotId}` | OFBiz | 不重试；先计算快照或核对订单行 |
+| 404 | `40424` | 海外仓（`CarpaiOverseasWarehouse`）不存在 | OFBiz | 不重试；核对 warehouseId 或先建档 |
+| 404 | `40425` | 【预留码，截至 2026-12-27 未在代码抛出】备货参数（`CarpaiStockingParam`）不存在；当前版本无单参数 GET 端点，参数缺口以 `INSUFFICIENT_DATA` 缺口清单表达，保留给后续 `GET /stocking/params/{paramId}` | OFBiz | 不重试；核对 paramId 或刷新参数列表 |
+| 404 | `40426` | 备货建议（`CarpaiStockingAdvice`）不存在 | OFBiz | 不重试；核对 adviceId 或先计算建议 |
+| 404 | `40427` | 备货规则版本（`CarpaiStockingRule`）不存在 | OFBiz | 不重试；核对 ruleVersionId 或刷新规则列表 |
+| 409 | `40910` | 成本费率/汇率/备货参数/规则/海外仓幂等键或唯一键冲突（同键不同体或编码重复） | OFBiz | 不重试；核对既有记录，修改内容后换新键/编码 |
+| 409 | `40911` | 备货规则激活冲突（非 DRAFT/RETIRED 或并发激活）或备货建议重复确认冲突（同建议不同确认内容） | OFBiz | 不重试；刷新规则/建议与确认状态后调整 |
+| 422 | `42248` | 成本要素费率/汇率参数非法（类型/范围/计算方式/基数/币种/生效区间/数值越界） | OFBiz | 不重试；按 `message` 修正请求 |
+| 422 | `42249` | 利润瀑布计算或查询参数非法（订单行不存在/期间倒置/窗口超长/聚合维度非法/币种不支持） | OFBiz | 不重试；按 `message` 修正订单、期间或维度 |
+| 422 | `42250` | 海外仓/备货参数/在途登记参数非法（类型/范围/平台/数值/生效区间非法） | OFBiz | 不重试；按 `message` 修正请求 |
+| 422 | `42251` | 备货建议计算或查询参数非法（范围超限/规则未激活/基准日或期间非法） | OFBiz | 不重试；先激活规则或缩小计算范围 |
+| 422 | `42252` | 备货人工确认参数非法（decision 非法/调整数量缺失或为负/min>max） | OFBiz | 不重试；按 `message` 修正确认内容 |
+
+### 2.7 卖家数据决策层（P1c 合规知识库与门禁）错误码（2026-12-27 冻结）
+
+接口前缀为 OFBiz `/rest/carpai/compliance/*` 与 Medusa `/admin/growth/compliance/*`（契约见 [../mappings/seller-compliance.md](../mappings/seller-compliance.md)）；复用 `40003/50001/50202/40910`，不改变原语义。未复核/过期/暂无规则不返回错误码，按契约返回提示性 `warnings` 与门禁 `WARN`（不视为合规通过，不直接阻断）。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 404 | `40428` | 合规规则（`CarpaiComplianceRule`）不存在 | OFBiz | 不重试；核对 ruleId 或刷新规则列表 |
+| 409 | `40912` | 合规规则状态迁移非法或版本冲突（非 DRAFT 提交复核、非 PENDING_REVIEW 复核、同 ruleCode+version 重复、已复核规则重复变更结论） | OFBiz | 不重试；刷新规则状态后按合法迁移操作 |
+| 422 | `42253` | 合规规则/证据/查询/门禁参数非法（品类/市场/规则类型/状态/证据清单/来源 URL/生效区间/证据类型/商品不存在/复核人不存在） | OFBiz | 不重试；按 `message` 修正请求 |
+
+### 2.8 卖家数据决策层（P2 卖家健康度与诊断报告）错误码（2026-12-27 冻结）
+
+接口前缀为 Medusa `/admin/growth/health*`（契约见 [../mappings/seller-health.md](../mappings/seller-health.md)）；**无新增错误码**，仅复用 `40003`（`days/scope_id/as_of/format` 参数非法）与 `50001`（未捕获异常）。数据源缺失/降级/不可用不返回错误码，按契约在报告内标注 `unavailable/degraded/blocked`、`missing_data` 与 `DATA_SOURCE_BLOCKED` 风险信号。
+
 ## 3. 传输层错误（默认不进入业务信封）
 
 下表只登记由 HTTP 框架、REST 网关或代理层直接产生的传输错误。OFBiz 服务层 `fail()` 显式返回的鉴权兜底码 `40104` 与 `40301` 属于统一业务信封，已在 §2 注册，不在本表重复登记。

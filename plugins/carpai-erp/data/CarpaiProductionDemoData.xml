@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 生产域演示工单：带计划/实际完成日期与产量，供 analytics.v_prod_work_effort 与工厂诊断指标使用。
+     仅挂 ext reader（readers=seed,seed-initial,ext 时加载），生产纯 seed 不加载。 -->
+<entity-engine-xml>
+    <!-- 与 CarpaiProcessingYield PY-2026-0001 关联的钢材加工工单 -->
+    <WorkEffort workEffortId="CARPAI-WE-001" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="STL-001 开平剪切加工单 2026-01" facilityId="CARPAI_FAC_STL_01"
+                quantityToProduce="1000" quantityProduced="965" quantityRejected="35"
+                estimatedStartDate="2026-01-12 08:00:00.0" estimatedCompletionDate="2026-01-13 14:00:00.0"
+                actualStartDate="2026-01-12 08:00:00.0" actualCompletionDate="2026-01-13 14:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="CARPAI-WE-001" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-01-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="1000"/>
+
+    <!-- 近 30 天（2026-12）演示工单：覆盖按期/提前/延期/未达成，供生产产出、计划达成率、延期指标使用 -->
+    <WorkEffort workEffortId="WO-2026-1201" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="STL-001 开平剪切工单 1201" facilityId="CARPAI_FAC_STL_01"
+                quantityToProduce="500" quantityProduced="500" quantityRejected="5"
+                estimatedStartDate="2026-12-03 08:00:00.0" estimatedCompletionDate="2026-12-05 18:00:00.0"
+                actualStartDate="2026-12-03 08:00:00.0" actualCompletionDate="2026-12-05 16:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1201" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="500"/>
+
+    <WorkEffort workEffortId="WO-2026-1202" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="STL-001 开平剪切工单 1202" facilityId="CARPAI_FAC_STL_01"
+                quantityToProduce="400" quantityProduced="380" quantityRejected="12"
+                estimatedStartDate="2026-12-07 08:00:00.0" estimatedCompletionDate="2026-12-08 18:00:00.0"
+                actualStartDate="2026-12-07 08:00:00.0" actualCompletionDate="2026-12-10 12:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1202" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="400"/>
+
+    <WorkEffort workEffortId="WO-2026-1203" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="CTN-001 纸箱成型工单 1203" facilityId="CARPAI_FAC_CTN_FG"
+                quantityToProduce="1000" quantityProduced="1020" quantityRejected="8"
+                estimatedStartDate="2026-12-10 08:00:00.0" estimatedCompletionDate="2026-12-12 18:00:00.0"
+                actualStartDate="2026-12-10 08:00:00.0" actualCompletionDate="2026-12-11 15:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1203" productId="CTN-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="1000"/>
+
+    <WorkEffort workEffortId="WO-2026-1204" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="CTN-001 纸箱成型工单 1204" facilityId="CARPAI_FAC_CTN_FG"
+                quantityToProduce="800" quantityProduced="720" quantityRejected="15"
+                estimatedStartDate="2026-12-16 08:00:00.0" estimatedCompletionDate="2026-12-18 18:00:00.0"
+                actualStartDate="2026-12-16 08:00:00.0" actualCompletionDate="2026-12-21 10:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1204" productId="CTN-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="800"/>
+
+    <WorkEffort workEffortId="WO-2026-1205" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="CBL-001 线缆挤塑工单 1205" facilityId="CARPAI_FAC_CBL_FG"
+                quantityToProduce="300" quantityProduced="300" quantityRejected="2"
+                estimatedStartDate="2026-12-14 08:00:00.0" estimatedCompletionDate="2026-12-15 18:00:00.0"
+                actualStartDate="2026-12-14 08:00:00.0" actualCompletionDate="2026-12-15 17:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1205" productId="CBL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="300"/>
+
+    <WorkEffort workEffortId="WO-2026-1206" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="SEN-001 传感器装配工单 1206" facilityId="CARPAI_FAC_SEN_FG"
+                quantityToProduce="100" quantityProduced="92" quantityRejected="3"
+                estimatedStartDate="2026-12-18 08:00:00.0" estimatedCompletionDate="2026-12-20 18:00:00.0"
+                actualStartDate="2026-12-18 08:00:00.0" actualCompletionDate="2026-12-24 11:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1206" productId="SEN-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="100"/>
+
+    <WorkEffort workEffortId="WO-2026-1207" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="STL-001 开平剪切工单 1207" facilityId="CARPAI_FAC_STL_01"
+                quantityToProduce="600" quantityProduced="600" quantityRejected="6"
+                estimatedStartDate="2026-12-20 08:00:00.0" estimatedCompletionDate="2026-12-22 18:00:00.0"
+                actualStartDate="2026-12-20 08:00:00.0" actualCompletionDate="2026-12-22 17:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1207" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="600"/>
+
+    <WorkEffort workEffortId="WO-2026-1208" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="CBL-001 线缆挤塑工单 1208" facilityId="CARPAI_FAC_CBL_FG"
+                quantityToProduce="250" quantityProduced="240" quantityRejected="4"
+                estimatedStartDate="2026-12-23 08:00:00.0" estimatedCompletionDate="2026-12-24 18:00:00.0"
+                actualStartDate="2026-12-23 08:00:00.0" actualCompletionDate="2026-12-26 09:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1208" productId="CBL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="250"/>
+
+    <!-- 扩展批次：2026-11 末至 12 月，覆盖四类产品与按期/提前/延期/未达成 -->
+    <WorkEffort workEffortId="WO-2026-1128" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="STL-001 开平剪切工单 1128" facilityId="CARPAI_FAC_STL_01"
+                quantityToProduce="420" quantityProduced="420" quantityRejected="4"
+                estimatedStartDate="2026-11-27 08:00:00.0" estimatedCompletionDate="2026-11-28 18:00:00.0"
+                actualStartDate="2026-11-27 08:00:00.0" actualCompletionDate="2026-11-28 17:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1128" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-11-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="420"/>
+
+    <WorkEffort workEffortId="WO-2026-1129" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="CTN-001 纸箱成型工单 1129" facilityId="CARPAI_FAC_CTN_FG"
+                quantityToProduce="900" quantityProduced="860" quantityRejected="18"
+                estimatedStartDate="2026-11-29 08:00:00.0" estimatedCompletionDate="2026-11-30 18:00:00.0"
+                actualStartDate="2026-11-29 08:00:00.0" actualCompletionDate="2026-12-01 10:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1129" productId="CTN-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-11-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="900"/>
+
+    <WorkEffort workEffortId="WO-2026-1210" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="SEN-001 传感器装配工单 1210" facilityId="CARPAI_FAC_SEN_FG"
+                quantityToProduce="120" quantityProduced="120" quantityRejected="2"
+                estimatedStartDate="2026-12-05 08:00:00.0" estimatedCompletionDate="2026-12-06 18:00:00.0"
+                actualStartDate="2026-12-05 08:00:00.0" actualCompletionDate="2026-12-06 16:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1210" productId="SEN-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="120"/>
+
+    <WorkEffort workEffortId="WO-2026-1211" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="STL-001 开平剪切工单 1211" facilityId="CARPAI_FAC_STL_01"
+                quantityToProduce="550" quantityProduced="550" quantityRejected="5"
+                estimatedStartDate="2026-12-08 08:00:00.0" estimatedCompletionDate="2026-12-09 18:00:00.0"
+                actualStartDate="2026-12-08 08:00:00.0" actualCompletionDate="2026-12-08 15:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1211" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="550"/>
+
+    <WorkEffort workEffortId="WO-2026-1212" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="CBL-001 线缆挤塑工单 1212" facilityId="CARPAI_FAC_CBL_FG"
+                quantityToProduce="350" quantityProduced="330" quantityRejected="7"
+                estimatedStartDate="2026-12-13 08:00:00.0" estimatedCompletionDate="2026-12-14 18:00:00.0"
+                actualStartDate="2026-12-13 08:00:00.0" actualCompletionDate="2026-12-15 09:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1212" productId="CBL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="350"/>
+
+    <WorkEffort workEffortId="WO-2026-1213" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="CTN-001 纸箱成型工单 1213" facilityId="CARPAI_FAC_CTN_FG"
+                quantityToProduce="950" quantityProduced="950" quantityRejected="10"
+                estimatedStartDate="2026-12-16 08:00:00.0" estimatedCompletionDate="2026-12-17 18:00:00.0"
+                actualStartDate="2026-12-16 08:00:00.0" actualCompletionDate="2026-12-17 16:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1213" productId="CTN-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="950"/>
+
+    <WorkEffort workEffortId="WO-2026-1214" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="SEN-001 传感器装配工单 1214" facilityId="CARPAI_FAC_SEN_FG"
+                quantityToProduce="150" quantityProduced="150" quantityRejected="1"
+                estimatedStartDate="2026-12-20 08:00:00.0" estimatedCompletionDate="2026-12-21 18:00:00.0"
+                actualStartDate="2026-12-20 08:00:00.0" actualCompletionDate="2026-12-19 17:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1214" productId="SEN-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="150"/>
+
+    <WorkEffort workEffortId="WO-2026-1215" workEffortTypeId="PROD_ORDER_HEADER" currentStatusId="WEPR_COMPLETE"
+                workEffortName="STL-001 开平剪切工单 1215" facilityId="CARPAI_FAC_STL_01"
+                quantityToProduce="700" quantityProduced="690" quantityRejected="8"
+                estimatedStartDate="2026-12-24 08:00:00.0" estimatedCompletionDate="2026-12-25 18:00:00.0"
+                actualStartDate="2026-12-24 08:00:00.0" actualCompletionDate="2026-12-25 16:00:00.0"/>
+    <WorkEffortGoodStandard workEffortId="WO-2026-1215" productId="STL-001" workEffortGoodStdTypeId="ROU_PROD_TEMPLATE"
+                           fromDate="2026-12-01 00:00:00.0" statusId="WEGS_CREATED" estimatedQuantity="700"/>
+
+    <!-- 近期加工成材率记录，使质量域 yield_rate 默认近 30 天窗口也有数据 -->
+    <CarpaiProcessingYield yieldId="PY-2026-1201" workEffortId="WO-2026-1201" inputWeight="5200"
+                            outputWeight="5000" scrapWeight="200" weightUomId="WT_kg" yieldRate="0.9615"
+                            processedDate="2026-12-05 16:00:00.0"/>
+    <CarpaiProcessingYield yieldId="PY-2026-1203" workEffortId="WO-2026-1203" inputWeight="10400"
+                            outputWeight="10020" scrapWeight="380" weightUomId="WT_kg" yieldRate="0.9635"
+                            processedDate="2026-12-11 15:00:00.0"/>
+</entity-engine-xml>

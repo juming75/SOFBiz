@@ -688,4 +688,474 @@
         </index>
     </entity>
 
+    <!-- ========== P1a 利润瀑布与落地成本（seller-data-decisions Task 5） ========== -->
+    <!-- 成本要素参数：按商品/品类 × 市场 × 渠道 × 生效日期版本化，只追加不覆盖金额 -->
+    <entity entity-name="CarpaiCostRate" package-name="carpai.erp"
+            title="成本要素费率">
+        <field name="rateId" type="id-vlong"><description>费率主键</description></field>
+        <field name="rateKey" type="id-long"><description>幂等键：CR + sha256(规范范围串) 前 17 位</description></field>
+        <field name="rateTypeId" type="id"><description>PURCHASE/FIRST_LEG/DUTY/PAYMENT_FEE/COMMISSION/LAST_MILE/RETURN_LOSS/WAREHOUSE/COMPLIANCE</description></field>
+        <field name="scopeType" type="id"><description>PRODUCT_MKT_CH/PRODUCT_MKT/PRODUCT/CATEGORY_MKT_CH/CATEGORY_MKT/CATEGORY</description></field>
+        <field name="productId" type="id"><description>商品范围</description></field>
+        <field name="categoryCode" type="id"><description>品类范围：CONNECTED_VEHICLE/DRONE/UGV/TEXTILE</description></field>
+        <field name="marketCode" type="id"><description>市场：US/EU/GB/JP/SEA/ME</description></field>
+        <field name="channelCode" type="id"><description>渠道：STOREFRONT/LIVE/PARK</description></field>
+        <field name="hsCode" type="id-long"><description>HS 编码（DUTY 必填）</description></field>
+        <field name="calcMethod" type="id"><description>FIXED_PER_UNIT / PERCENT</description></field>
+        <field name="unitAmount" type="currency-amount"><description>单件固定金额（FIXED_PER_UNIT）</description></field>
+        <field name="percentRate" type="fixed-point"><description>比例小数（PERCENT，0.075=7.5%）</description></field>
+        <field name="percentBase" type="id"><description>ITEM_AMOUNT / NET_REVENUE / DECLARED_VALUE</description></field>
+        <field name="currencyUomId" type="id"><description>费率币种</description></field>
+        <field name="effectiveFrom" type="date-time"><description>生效起始（含）</description></field>
+        <field name="effectiveTo" type="date-time"><description>生效截止（不含，空=长期）</description></field>
+        <field name="statusId" type="id"><description>ACTIVE / INACTIVE</description></field>
+        <field name="sourceType" type="id"><description>MANUAL/IMPORT/CONTRACT_QUOTE/PUBLIC_REF/FIXTURE</description></field>
+        <field name="sourceRef" type="long-varchar"><description>来源链接/报价单号/文件标识</description></field>
+        <field name="createdByUserLogin" type="id"><description>维护人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <field name="note" type="very-long"><description>备注/口径说明</description></field>
+        <prim-key field="rateId"/>
+        <index name="CARPAI_CR_KEY_UQ" unique="true">
+            <index-field name="rateKey"/>
+        </index>
+        <index name="CARPAI_CR_LOOKUP" unique="false">
+            <index-field name="rateTypeId"/>
+            <index-field name="statusId"/>
+            <index-field name="marketCode"/>
+            <index-field name="channelCode"/>
+            <index-field name="productId"/>
+            <index-field name="categoryCode"/>
+            <index-field name="effectiveFrom"/>
+        </index>
+        <index name="CARPAI_CR_PRODUCT" unique="false">
+            <index-field name="productId"/>
+        </index>
+    </entity>
+
+    <!-- 人工维护汇率：跨币种成本换算，缺汇率输出缺口而非默认 1.0 -->
+    <entity entity-name="CarpaiFxRate" package-name="carpai.erp"
+            title="成本汇率">
+        <field name="fxRateId" type="id-vlong"><description>主键</description></field>
+        <field name="fxKey" type="id-long"><description>幂等键：FX + sha256(from|to|effectiveFrom) 前 17 位</description></field>
+        <field name="fromCurrencyUomId" type="id"><description>源币种</description></field>
+        <field name="toCurrencyUomId" type="id"><description>目标币种</description></field>
+        <field name="conversionRate" type="fixed-point"><description>1 源币种 = N 目标币种（>0）</description></field>
+        <field name="effectiveFrom" type="date-time"><description>生效起始（含）</description></field>
+        <field name="effectiveTo" type="date-time"><description>生效截止（不含，空=长期）</description></field>
+        <field name="statusId" type="id"><description>ACTIVE / INACTIVE</description></field>
+        <field name="sourceType" type="id"><description>MANUAL/IMPORT/CONTRACT_QUOTE/PUBLIC_REF/FIXTURE</description></field>
+        <field name="sourceRef" type="long-varchar"><description>来源链接/报价单号</description></field>
+        <field name="createdByUserLogin" type="id"><description>维护人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <field name="note" type="very-long"><description>备注</description></field>
+        <prim-key field="fxRateId"/>
+        <index name="CARPAI_FX_KEY_UQ" unique="true">
+            <index-field name="fxKey"/>
+        </index>
+        <index name="CARPAI_FX_PAIR" unique="false">
+            <index-field name="fromCurrencyUomId"/>
+            <index-field name="toCurrencyUomId"/>
+            <index-field name="effectiveFrom"/>
+        </index>
+    </entity>
+
+    <!-- 订单行落地成本/利润瀑布快照：同一订单行同一计算版本幂等，重算递增 revision -->
+    <entity entity-name="CarpaiLandedCost" package-name="carpai.erp"
+            title="订单行落地成本快照">
+        <field name="landedCostId" type="id-vlong"><description>快照主键</description></field>
+        <field name="orderId" type="id"><description>OFBiz 销售订单 ID</description></field>
+        <field name="orderItemSeqId" type="id"><description>订单行序号</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="storeId" type="id"><description>店铺 ProductStore.productStoreId</description></field>
+        <field name="channelCode" type="id"><description>渠道 STOREFRONT/LIVE/PARK</description></field>
+        <field name="marketCode" type="id"><description>目标市场 US/EU/GB/JP/SEA/ME（可空=缺口）</description></field>
+        <field name="quantity" type="fixed-point"><description>订单行数量</description></field>
+        <field name="currencyUomId" type="id"><description>快照币种（订单币种）</description></field>
+        <field name="itemAmount" type="currency-amount"><description>行成交额（折前）</description></field>
+        <field name="discountAmount" type="currency-amount"><description>行折扣</description></field>
+        <field name="netRevenue" type="currency-amount"><description>折后净收入 itemAmount - discountAmount</description></field>
+        <field name="totalCost" type="currency-amount"><description>成本合计（COMPLETE 时非空）</description></field>
+        <field name="grossProfit" type="currency-amount"><description>毛利 netRevenue - totalCost</description></field>
+        <field name="grossMarginRate" type="fixed-point"><description>毛利率（6 位小数）</description></field>
+        <field name="statusId" type="id"><description>COMPLETE / INCOMPLETE</description></field>
+        <field name="missingComponents" type="very-long"><description>缺口 JSON 数组</description></field>
+        <field name="calcVersion" type="id"><description>计算口径版本</description></field>
+        <field name="computedAt" type="date-time"><description>快照计算时间</description></field>
+        <field name="revision" type="numeric"><description>重算版本号</description></field>
+        <field name="idempotencyKey" type="id-long"><description>幂等锚点：LC + sha256(orderId|orderItemSeqId|calcVersion) 前 17 位</description></field>
+        <field name="createdByUserLogin" type="id"><description>触发人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近重算时间</description></field>
+        <prim-key field="landedCostId"/>
+        <index name="CARPAI_LC_KEY_UQ" unique="true">
+            <index-field name="idempotencyKey"/>
+        </index>
+        <index name="CARPAI_LC_ORDER" unique="false">
+            <index-field name="orderId"/>
+            <index-field name="orderItemSeqId"/>
+        </index>
+        <index name="CARPAI_LC_STORE_TIME" unique="false">
+            <index-field name="storeId"/>
+            <index-field name="computedAt"/>
+        </index>
+        <index name="CARPAI_LC_PRODUCT" unique="false">
+            <index-field name="productId"/>
+            <index-field name="computedAt"/>
+        </index>
+    </entity>
+
+    <!-- 落地成本要素明细：逐要素记录命中费率、计算方式、汇率与缺失原因 -->
+    <entity entity-name="CarpaiLandedCostItem" package-name="carpai.erp"
+            title="落地成本要素明细">
+        <field name="costItemId" type="id-vlong"><description>明细主键</description></field>
+        <field name="landedCostId" type="id-vlong"><description>快照主键</description></field>
+        <field name="orderId" type="id"><description>订单</description></field>
+        <field name="orderItemSeqId" type="id"><description>订单行序号</description></field>
+        <field name="componentTypeId" type="id"><description>成本要素类型</description></field>
+        <field name="rateId" type="id-vlong"><description>命中的费率行</description></field>
+        <field name="rateKey" type="id-long"><description>命中的费率幂等键</description></field>
+        <field name="calcMethod" type="id"><description>计算方式</description></field>
+        <field name="percentBase" type="id"><description>比例基数</description></field>
+        <field name="unitAmount" type="currency-amount"><description>单件金额快照</description></field>
+        <field name="percentRate" type="fixed-point"><description>比例快照</description></field>
+        <field name="basisAmount" type="currency-amount"><description>计算基数金额</description></field>
+        <field name="amount" type="currency-amount"><description>行级金额（2 位）</description></field>
+        <field name="currencyUomId" type="id"><description>快照币种</description></field>
+        <field name="fxRate" type="fixed-point"><description>使用的汇率</description></field>
+        <field name="statusId" type="id"><description>RESOLVED / MISSING</description></field>
+        <field name="missingReason" type="id"><description>缺失原因（≤20）</description></field>
+        <field name="sourceType" type="id"><description>来源类型快照</description></field>
+        <field name="sourceRef" type="long-varchar"><description>来源引用快照</description></field>
+        <prim-key field="costItemId"/>
+        <index name="CARPAI_LCI_COST" unique="false">
+            <index-field name="landedCostId"/>
+        </index>
+        <index name="CARPAI_LCI_ORDER" unique="false">
+            <index-field name="orderId"/>
+            <index-field name="orderItemSeqId"/>
+        </index>
+        <index name="CARPAI_LCI_TYPE" unique="false">
+            <index-field name="componentTypeId"/>
+        </index>
+    </entity>
+
+    <!-- P1a/P1b 统一审计：费率/汇率/瀑布重算/备货参数与确认留痕 -->
+    <entity entity-name="CarpaiSellerDataAudit" package-name="carpai.erp"
+            title="卖家数据决策审计">
+        <field name="auditId" type="id-vlong"><description>主键</description></field>
+        <field name="domain" type="id"><description>COST / STOCKING</description></field>
+        <field name="eventType" type="id"><description>事件类型（≤20）</description></field>
+        <field name="targetType" type="id"><description>目标类型（≤20）</description></field>
+        <field name="targetId" type="id-long"><description>目标主键/幂等键</description></field>
+        <field name="actor" type="id"><description>操作人</description></field>
+        <field name="detail" type="very-long"><description>脱敏上下文 JSON</description></field>
+        <field name="createdDate" type="date-time"><description>事件时间</description></field>
+        <prim-key field="auditId"/>
+        <index name="CARPAI_SDA_TARGET" unique="false">
+            <index-field name="domain"/>
+            <index-field name="targetType"/>
+            <index-field name="targetId"/>
+        </index>
+        <index name="CARPAI_SDA_TIME" unique="false">
+            <index-field name="createdDate"/>
+        </index>
+    </entity>
+
+    <!-- ========== P1b 海外仓备货决策（seller-data-decisions Task 6） ========== -->
+    <!-- 海外仓档案：映射 OFBiz Facility（FacilityType CARPAI_WH_OVERSEAS），库存复用 InventoryItem -->
+    <entity entity-name="CarpaiOverseasWarehouse" package-name="carpai.erp"
+            title="海外仓档案">
+        <field name="warehouseId" type="id-vlong"><description>仓库主键</description></field>
+        <field name="warehouseCode" type="id-long"><description>仓库编码，如 ALI-US-WEST</description></field>
+        <field name="warehouseName" type="long-varchar"><description>展示名</description></field>
+        <field name="warehouseType" type="id"><description>PLATFORM_OWNED/PLATFORM_PARTNER/THIRD_PARTY</description></field>
+        <field name="platformCode" type="id"><description>ALI/BYTE/EBAY/OTHER</description></field>
+        <field name="marketCode" type="id"><description>市场 US/EU/GB/JP/SEA/ME</description></field>
+        <field name="countryCode" type="id"><description>ISO2 国家码</description></field>
+        <field name="facilityId" type="id"><description>映射 OFBiz Facility.facilityId</description></field>
+        <field name="statusId" type="id"><description>ACTIVE / INACTIVE</description></field>
+        <field name="sourceType" type="id"><description>MANUAL/IMPORT/CONTRACT_QUOTE/PUBLIC_REF/FIXTURE</description></field>
+        <field name="sourceRef" type="long-varchar"><description>来源引用</description></field>
+        <field name="createdByUserLogin" type="id"><description>维护人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="warehouseId"/>
+        <index name="CARPAI_OW_CODE_UQ" unique="true">
+            <index-field name="warehouseCode"/>
+        </index>
+        <index name="CARPAI_OW_FAC_UQ" unique="true">
+            <index-field name="facilityId"/>
+        </index>
+        <index name="CARPAI_OW_PLATFORM" unique="false">
+            <index-field name="platformCode"/>
+            <index-field name="marketCode"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 备货参数：按类型 × 范围 × 生效日期版本化，只追加不覆盖 -->
+    <entity entity-name="CarpaiStockingParam" package-name="carpai.erp"
+            title="备货参数">
+        <field name="paramId" type="id-vlong"><description>参数主键</description></field>
+        <field name="paramKey" type="id-long"><description>幂等键：SP + sha256(规范范围串) 前 17 位</description></field>
+        <field name="paramType" type="id"><description>LEAD_TIME_DAYS/TRANSIT_DAYS/MOQ/SAFETY_STOCK_DAYS/REVIEW_CYCLE_DAYS/CAPITAL_COST_RATE/MIN_HISTORY_DAYS/MIN_SAMPLE_ORDERS/GROWTH_LOOKBACK_DAYS</description></field>
+        <field name="scopeType" type="id"><description>WAREHOUSE_PRODUCT/WAREHOUSE_CATEGORY/WAREHOUSE/CATEGORY/GLOBAL</description></field>
+        <field name="warehouseId" type="id-vlong"><description>海外仓范围</description></field>
+        <field name="categoryCode" type="id"><description>品类范围</description></field>
+        <field name="productId" type="id"><description>商品范围</description></field>
+        <field name="paramValue" type="fixed-point"><description>参数值（非负）</description></field>
+        <field name="effectiveFrom" type="date-time"><description>生效起始（含）</description></field>
+        <field name="effectiveTo" type="date-time"><description>生效截止（不含，空=长期）</description></field>
+        <field name="statusId" type="id"><description>ACTIVE / INACTIVE</description></field>
+        <field name="sourceType" type="id"><description>MANUAL/IMPORT/CONTRACT_QUOTE/PUBLIC_REF/FIXTURE</description></field>
+        <field name="sourceRef" type="long-varchar"><description>来源引用</description></field>
+        <field name="createdByUserLogin" type="id"><description>维护人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <field name="note" type="very-long"><description>备注</description></field>
+        <prim-key field="paramId"/>
+        <index name="CARPAI_SP_KEY_UQ" unique="true">
+            <index-field name="paramKey"/>
+        </index>
+        <index name="CARPAI_SP_LOOKUP" unique="false">
+            <index-field name="paramType"/>
+            <index-field name="scopeType"/>
+            <index-field name="statusId"/>
+            <index-field name="warehouseId"/>
+            <index-field name="categoryCode"/>
+            <index-field name="productId"/>
+            <index-field name="effectiveFrom"/>
+        </index>
+    </entity>
+
+    <!-- 在途入库登记（人工维护）：OPEN 状态数量计入在途 -->
+    <entity entity-name="CarpaiStockingInbound" package-name="carpai.erp"
+            title="备货在途登记">
+        <field name="inboundId" type="id-vlong"><description>在途主键</description></field>
+        <field name="requestId" type="id-long"><description>幂等请求键；同键不同体 40901</description></field>
+        <field name="warehouseId" type="id-vlong"><description>目标海外仓</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="quantity" type="fixed-point"><description>在途数量（>0）</description></field>
+        <field name="etaDate" type="date-time"><description>预计到仓日</description></field>
+        <field name="statusId" type="id"><description>OPEN / RECEIVED / CANCELLED</description></field>
+        <field name="sourceType" type="id"><description>来源类型</description></field>
+        <field name="sourceRef" type="long-varchar"><description>来源引用</description></field>
+        <field name="createdByUserLogin" type="id"><description>维护人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="inboundId"/>
+        <index name="CARPAI_SI_REQ_UQ" unique="true">
+            <index-field name="requestId"/>
+        </index>
+        <index name="CARPAI_SI_LOOKUP" unique="false">
+            <index-field name="warehouseId"/>
+            <index-field name="productId"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 备货规则版本：DRAFT/ACTIVE/RETIRED，同一时刻仅一个 ACTIVE -->
+    <entity entity-name="CarpaiStockingRule" package-name="carpai.erp"
+            title="备货规则版本">
+        <field name="ruleVersionId" type="id"><description>版本号，如 2026-12-27.1</description></field>
+        <field name="name" type="long-varchar"><description>规则名</description></field>
+        <field name="statusId" type="id"><description>DRAFT / ACTIVE / RETIRED</description></field>
+        <field name="effectiveFrom" type="date-time"><description>生效起始</description></field>
+        <field name="effectiveTo" type="date-time"><description>生效截止</description></field>
+        <field name="configJson" type="very-long"><description>阈值/权重/公式参数 JSON</description></field>
+        <field name="configHash" type="id-long"><description>sha256(规范化 configJson) 前 32 位</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="activatedBy" type="id"><description>激活人</description></field>
+        <field name="activatedDate" type="date-time"><description>激活时间</description></field>
+        <field name="note" type="very-long"><description>变更说明</description></field>
+        <prim-key field="ruleVersionId"/>
+        <index name="CARPAI_SR_STATUS" unique="false">
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 备货建议快照：同日同信号幂等，信号变化生成新快照并保留历史 -->
+    <entity entity-name="CarpaiStockingAdvice" package-name="carpai.erp"
+            title="备货建议快照">
+        <field name="adviceId" type="id-vlong"><description>建议主键</description></field>
+        <field name="adviceKey" type="id-long"><description>幂等键：SA + sha256(ruleVersionId|warehouseId|productId|asOfDate|signalsHash) 前 17 位</description></field>
+        <field name="batchId" type="id-long"><description>计算批次号</description></field>
+        <field name="ruleVersionId" type="id"><description>规则版本</description></field>
+        <field name="warehouseId" type="id-vlong"><description>海外仓</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="categoryCode" type="id"><description>品类</description></field>
+        <field name="marketCode" type="id"><description>市场（取仓库 marketCode）</description></field>
+        <field name="adviceType" type="id"><description>STOCK/DO_NOT_STOCK/TRIAL/INSUFFICIENT_DATA</description></field>
+        <field name="qtyMin" type="fixed-point"><description>建议备货下限</description></field>
+        <field name="qtyMax" type="fixed-point"><description>建议备货上限</description></field>
+        <field name="reorderPoint" type="fixed-point"><description>补货点（仅 STOCK）</description></field>
+        <field name="score" type="fixed-point"><description>0-100 可解释评分</description></field>
+        <field name="reasons" type="very-long"><description>理由数组 JSON</description></field>
+        <field name="assumptions" type="very-long"><description>关键假设 JSON</description></field>
+        <field name="gaps" type="very-long"><description>缺口数组 JSON</description></field>
+        <field name="signalsSnapshot" type="very-long"><description>输入信号快照 JSON</description></field>
+        <field name="dataAsOf" type="date-time"><description>数据截止时间</description></field>
+        <field name="asOfDate" type="id"><description>计算基准日 YYYY-MM-DD</description></field>
+        <field name="createdByUserLogin" type="id"><description>触发人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="adviceId"/>
+        <index name="CARPAI_SA_KEY_UQ" unique="true">
+            <index-field name="adviceKey"/>
+        </index>
+        <index name="CARPAI_SA_LOOKUP" unique="false">
+            <index-field name="warehouseId"/>
+            <index-field name="productId"/>
+            <index-field name="asOfDate"/>
+        </index>
+        <index name="CARPAI_SA_TYPE" unique="false">
+            <index-field name="adviceType"/>
+            <index-field name="createdDate"/>
+        </index>
+        <index name="CARPAI_SA_BATCH" unique="false">
+            <index-field name="batchId"/>
+        </index>
+    </entity>
+
+    <!-- 备货人工确认：只写本表+审计，不创建采购单/调拨/改库存 -->
+    <entity entity-name="CarpaiStockingConfirmation" package-name="carpai.erp"
+            title="备货人工确认">
+        <field name="confirmationId" type="id-vlong"><description>确认主键</description></field>
+        <field name="adviceId" type="id-vlong"><description>建议快照</description></field>
+        <field name="decision" type="id"><description>ADOPTED / ADJUSTED / REJECTED</description></field>
+        <field name="confirmedQtyMin" type="fixed-point"><description>确认数量下限</description></field>
+        <field name="confirmedQtyMax" type="fixed-point"><description>确认数量上限</description></field>
+        <field name="confirmedBy" type="id"><description>确认人（服务端会话）</description></field>
+        <field name="confirmedAt" type="date-time"><description>确认时间</description></field>
+        <field name="idempotencyKey" type="id-long"><description>幂等键：SC + sha256(adviceId|decision|min|max|confirmedBy) 前 17 位</description></field>
+        <field name="note" type="very-long"><description>确认备注</description></field>
+        <prim-key field="confirmationId"/>
+        <index name="CARPAI_SC_ADVICE_UQ" unique="true">
+            <index-field name="adviceId"/>
+        </index>
+        <index name="CARPAI_SC_KEY_UQ" unique="true">
+            <index-field name="idempotencyKey"/>
+        </index>
+        <index name="CARPAI_SC_TIME" unique="false">
+            <index-field name="confirmedAt"/>
+        </index>
+    </entity>
+
+    <!-- ========== P1c 合规知识库（seller-data-decisions Task 7/8） ========== -->
+    <!-- 版本化合规规则：来源可追溯，仅商家财务复核 VERIFIED 后参与强制门禁/成本承诺 -->
+    <entity entity-name="CarpaiComplianceRule" package-name="carpai.erp"
+            title="品类市场合规规则">
+        <field name="ruleId" type="id-vlong"><description>规则主键</description></field>
+        <field name="ruleKey" type="id-long"><description>幂等键：CP + sha256(category|market|ruleType|ruleCode|version) 前 17 位</description></field>
+        <field name="ruleCode" type="id-long"><description>规则编码，同一编码多版本</description></field>
+        <field name="version" type="id"><description>版本号，如 2026-12-27.1</description></field>
+        <field name="categoryCode" type="id"><description>品类 CONNECTED_VEHICLE/DRONE/UGV/TEXTILE</description></field>
+        <field name="marketCode" type="id"><description>市场 US/EU/GB/JP/SEA/ME</description></field>
+        <field name="ruleTypeId" type="id-long"><description>CERTIFICATION/TAX_REGISTRATION/IMPORTER_QUALIFICATION/PRIVACY/LABELING/HS_TARIFF（IMPORTER_QUALIFICATION 22 字符，用 id-long）</description></field>
+        <field name="title" type="long-varchar"><description>规则标题</description></field>
+        <field name="requirement" type="very-long"><description>要求描述（公开资料整理，需复核）</description></field>
+        <field name="requiredEvidence" type="very-long"><description>必需证据清单 JSON 数组 [{code,name,mandatory}]</description></field>
+        <field name="mandatoryFlag" type="indicator"><description>是否必需（Y/N），VERIFIED 且必需项缺失才阻断</description></field>
+        <field name="estimatedCost" type="currency-amount"><description>单件估算合规成本（空=待商家财务补充）</description></field>
+        <field name="costCurrencyUomId" type="id"><description>估算成本币种</description></field>
+        <field name="costNote" type="long-varchar"><description>成本口径/依据说明</description></field>
+        <field name="effectiveFrom" type="date-time"><description>生效起始（含）</description></field>
+        <field name="effectiveTo" type="date-time"><description>生效截止（不含，空=长期）</description></field>
+        <field name="sourceUrl" type="long-varchar"><description>来源链接（公开资料）</description></field>
+        <field name="sourceExcerpt" type="very-long"><description>来源引用要点/摘录</description></field>
+        <field name="sourceRetrievedDate" type="date-time"><description>来源检索日期</description></field>
+        <field name="statusId" type="id"><description>DRAFT/PENDING_REVIEW/VERIFIED/EXPIRED</description></field>
+        <field name="reviewedBy" type="id"><description>复核人（商家财务）</description></field>
+        <field name="reviewedAt" type="date-time"><description>复核时间</description></field>
+        <field name="reviewNote" type="very-long"><description>复核意见</description></field>
+        <field name="supersedesRuleId" type="id-vlong"><description>替代的旧版本规则主键</description></field>
+        <field name="createdByUserLogin" type="id"><description>录入人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <field name="note" type="very-long"><description>备注/免责声明</description></field>
+        <prim-key field="ruleId"/>
+        <index name="CARPAI_COMP_RULE_KEY_UQ" unique="true">
+            <index-field name="ruleKey"/>
+        </index>
+        <index name="CARPAI_COMP_RULE_CODE_UQ" unique="true">
+            <index-field name="ruleCode"/>
+            <index-field name="version"/>
+        </index>
+        <index name="CARPAI_COMP_RULE_LOOKUP" unique="false">
+            <index-field name="categoryCode"/>
+            <index-field name="marketCode"/>
+            <index-field name="ruleTypeId"/>
+            <index-field name="statusId"/>
+            <index-field name="effectiveFrom"/>
+        </index>
+        <index name="CARPAI_COMP_RULE_CODE" unique="false">
+            <index-field name="ruleCode"/>
+        </index>
+    </entity>
+
+    <!-- 合规证据登记：按规则版本 + 商品（或品类共享）登记已提供证据，用于清单缺口与门禁 -->
+    <entity entity-name="CarpaiComplianceEvidence" package-name="carpai.erp"
+            title="合规证据登记">
+        <field name="evidenceId" type="id-vlong"><description>证据主键</description></field>
+        <field name="evidenceKey" type="id-long"><description>幂等键：CE + sha256(ruleId|productId|category|market|evidenceType) 前 17 位</description></field>
+        <field name="ruleId" type="id-vlong"><description>规则版本主键</description></field>
+        <field name="ruleCode" type="id-long"><description>规则编码快照</description></field>
+        <field name="productId" type="id"><description>商品（空=品类共享证据）</description></field>
+        <field name="categoryCode" type="id"><description>品类</description></field>
+        <field name="marketCode" type="id"><description>市场</description></field>
+        <field name="evidenceType" type="id"><description>证据类型（对应 requiredEvidence.code）</description></field>
+        <field name="evidenceRef" type="long-varchar"><description>证据引用（证书号/文件编号/链接，不含明文敏感信息）</description></field>
+        <field name="statusId" type="id"><description>PROVIDED/ACCEPTED/REJECTED</description></field>
+        <field name="submittedBy" type="id"><description>提交人</description></field>
+        <field name="submittedAt" type="date-time"><description>提交时间</description></field>
+        <field name="note" type="very-long"><description>备注</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdated" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="evidenceId"/>
+        <index name="CARPAI_CE_KEY_UQ" unique="true">
+            <index-field name="evidenceKey"/>
+        </index>
+        <index name="CARPAI_CE_LOOKUP" unique="false">
+            <index-field name="ruleId"/>
+            <index-field name="productId"/>
+            <index-field name="categoryCode"/>
+            <index-field name="marketCode"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <!-- 合规门禁检查记录（Task 8 接入 Listing 发布预检）：只写本表+审计，不改业务单据 -->
+    <entity entity-name="CarpaiComplianceGateCheck" package-name="carpai.erp"
+            title="合规门禁检查记录">
+        <field name="checkId" type="id-vlong"><description>检查主键</description></field>
+        <field name="checkKey" type="id-long"><description>幂等键：CG + sha256(channelId|listingId|productId|category|market|requestId) 前 17 位</description></field>
+        <field name="channelId" type="id-vlong"><description>渠道档案 ID（Medusa）</description></field>
+        <field name="listingId" type="id-vlong"><description>渠道 Listing ID（Medusa）</description></field>
+        <field name="productId" type="id"><description>OFBiz 商品 ID</description></field>
+        <field name="categoryCode" type="id"><description>品类</description></field>
+        <field name="marketCode" type="id"><description>市场</description></field>
+        <field name="channelCode" type="id"><description>渠道短码</description></field>
+        <field name="result" type="id"><description>PASS/WARN/BLOCK</description></field>
+        <field name="summary" type="long-varchar"><description>结果摘要</description></field>
+        <field name="details" type="very-long"><description>门禁详情 JSON（适用规则/缺口/警告/成本摘要）</description></field>
+        <field name="checkedBy" type="id"><description>检查人</description></field>
+        <field name="checkedAt" type="date-time"><description>检查时间</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="checkId"/>
+        <index name="CARPAI_CG_KEY_UQ" unique="true">
+            <index-field name="checkKey"/>
+        </index>
+        <index name="CARPAI_CG_LOOKUP" unique="false">
+            <index-field name="listingId"/>
+            <index-field name="productId"/>
+            <index-field name="checkedAt"/>
+        </index>
+        <index name="CARPAI_CG_RESULT" unique="false">
+            <index-field name="result"/>
+            <index-field name="checkedAt"/>
+        </index>
+    </entity>
+
 </entitymodel>

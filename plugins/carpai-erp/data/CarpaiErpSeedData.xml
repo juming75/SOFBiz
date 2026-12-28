@@ -80,6 +80,7 @@
     <FacilityType facilityTypeId="CARPAI_WH_FG" parentTypeId="WAREHOUSE" hasTable="N" description="成品仓"/>
     <FacilityType facilityTypeId="CARPAI_WH_AS" parentTypeId="WAREHOUSE" hasTable="N" description="售后仓"/>
     <FacilityType facilityTypeId="CARPAI_WH_GOODS" parentTypeId="WAREHOUSE" hasTable="N" description="商品仓（Medusa 镜像仓）"/>
+    <FacilityType facilityTypeId="CARPAI_WH_OVERSEAS" parentTypeId="WAREHOUSE" hasTable="N" description="海外仓（平台生态/第三方）"/>
     <Facility facilityId="CARPAI_FAC_CTN_RM" facilityTypeId="CARPAI_WH_RAW" ownerPartyId="_NA_" facilityName="纸箱原料仓"/>
     <Facility facilityId="CARPAI_FAC_CTN_WIP" facilityTypeId="CARPAI_WH_WIP" ownerPartyId="_NA_" facilityName="纸箱半成品仓"/>
     <Facility facilityId="CARPAI_FAC_CTN_FG" facilityTypeId="CARPAI_WH_FG" ownerPartyId="_NA_" facilityName="纸箱成品仓"/>
@@ -626,5 +627,12 @@
     <Enumeration enumId="TALK" enumTypeId="CARPAI_LIVE_CUE_TYPE" enumCode="TALK" sequenceId="01" description="话术讲解"/>
     <Enumeration enumId="PRODUCT_CARD" enumTypeId="CARPAI_LIVE_CUE_TYPE" enumCode="PRODUCT_CARD" sequenceId="02" description="推商品卡"/>
     <Enumeration enumId="COUPON" enumTypeId="CARPAI_LIVE_CUE_TYPE" enumCode="COUPON" sequenceId="03" description="发券"/>
+    <!-- P1b 备货规则默认版本（Task 6，A14：DRAFT 种子，需管理员显式激活） -->
+    <CarpaiStockingRule ruleVersionId="2026-12-27.1" name="默认备货规则 2026-12-27.1" statusId="DRAFT"
+            effectiveFrom="2026-12-27 00:00:00"
+            configJson="{&quot;highTurnoverDays&quot;:120,&quot;minHistoryDays&quot;:30,&quot;minMarginRate&quot;:0.15,&quot;minSampleOrders&quot;:10,&quot;negativeGrowthThreshold&quot;:-0.3,&quot;rangePct&quot;:0.2,&quot;trialDays&quot;:14,&quot;trialMaxDailySales&quot;:2,&quot;trialMaxQty&quot;:100,&quot;weights&quot;:{&quot;demand&quot;:0.4,&quot;margin&quot;:0.3,&quot;return&quot;:0.1,&quot;turnover&quot;:0.2}}"
+            configHash="16653e16e3c4e7a4aeb067ddfc95dc48"
+            createdByUserLogin="admin" createdDate="2026-12-27 00:00:00"
+            note="平台默认规则阈值，成本/交期/MOQ/资金成本等经营参数必须来自 CarpaiCostRate/CarpaiStockingParam"/>
 </entity-engine-xml>
 

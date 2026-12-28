@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+P1b 海外仓备货决策服务回归（seller-data-decisions Task 6）。
+运行方式: gradle ofbiz 测试任务，component=carpai-erp-bridge，suitename=carpaisellerstocking。
+前提: 已加载 ext readers 并重启 OFBiz（CarpaiOverseasWarehouse/CarpaiStocking* 等新实体建表）。
+-->
+<test-suite suite-name="carpaisellerstocking"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/test-suite.xsd">
+
+    <test-case case-name="sellerStockingServices">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiStockingServicesTests"/>
+    </test-case>
+</test-suite>

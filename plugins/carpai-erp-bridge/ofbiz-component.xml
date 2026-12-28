@@ -29,9 +29,15 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/park-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/auth-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/pricing-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/seller-profit-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/seller-stocking-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/seller-compliance-services.xml"/>
     <service-resource type="eca" loader="main" location="servicedef/bizac.xml"/>
     <test-suite loader="main" location="testdef/push-e2e-tests.xml"/>
     <test-suite loader="main" location="testdef/live-services-tests.xml"/>
+    <test-suite loader="main" location="testdef/seller-profit-tests.xml"/>
+    <test-suite loader="main" location="testdef/seller-stocking-tests.xml"/>
+    <test-suite loader="main" location="testdef/seller-compliance-tests.xml"/>
 
     <!-- SOFBiz 统一登录换票入口：/sso/control/login?ticket=... 建立 OFBiz Web 会话后跳 /webtools -->
     <webapp name="carpai-sso"

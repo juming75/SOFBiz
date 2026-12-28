@@ -1,0 +1,187 @@
+<!--
+  P1c 合规知识库服务注册（seller-data-decisions Task 7/8，C1–C11）。
+  REST 资源见 api/carpai.rest.xml 的 /compliance/*。
+  说明：所有 IN 属性 optional=true，由服务内部统一校验并返回业务信封（42253/40003/40428），
+  避免 OFBiz ServiceValidationException 泄漏为 500。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+
+    <service name="carpaiListComplianceRules" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiListComplianceRules">
+        <description>查询合规规则（支持品类/市场/类型/状态/编码过滤）。</description>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="ruleTypeId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="ruleCode" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiGetComplianceRule" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiGetComplianceRule">
+        <description>查询合规规则详情与同编码全部版本。</description>
+        <attribute name="ruleId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCreateComplianceRule" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiCreateComplianceRule">
+        <description>录入候选合规规则（DRAFT，ruleKey 幂等，同键不同体 40910）。</description>
+        <attribute name="ruleCode" type="String" mode="IN" optional="true"/>
+        <attribute name="version" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="ruleTypeId" type="String" mode="IN" optional="true"/>
+        <attribute name="title" type="String" mode="IN" optional="true"/>
+        <attribute name="requirement" type="String" mode="IN" optional="true"/>
+        <attribute name="requiredEvidence" type="String" mode="IN" optional="true"/>
+        <attribute name="mandatoryFlag" type="String" mode="IN" optional="true"/>
+        <attribute name="estimatedCost" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="costCurrencyUomId" type="String" mode="IN" optional="true"/>
+        <attribute name="costNote" type="String" mode="IN" optional="true"/>
+        <attribute name="effectiveFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="effectiveTo" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceUrl" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceExcerpt" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceRetrievedDate" type="String" mode="IN" optional="true"/>
+        <attribute name="supersedesRuleId" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSubmitComplianceRule" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiSubmitComplianceRule">
+        <description>提交候选规则给商家财务复核（DRAFT → PENDING_REVIEW）。</description>
+        <attribute name="ruleId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiReviewComplianceRule" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiReviewComplianceRule">
+        <description>商家财务复核规则（VERIFY → VERIFIED；REJECT → DRAFT）。</description>
+        <attribute name="ruleId" type="String" mode="IN" optional="true"/>
+        <attribute name="decision" type="String" mode="IN" optional="true"/>
+        <attribute name="reviewer" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiExpireComplianceRule" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiExpireComplianceRule">
+        <description>标记规则过期（statusId=EXPIRED，保留版本与审计）。</description>
+        <attribute name="ruleId" type="String" mode="IN" optional="true"/>
+        <attribute name="reason" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCreateComplianceEvidence" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiCreateComplianceEvidence">
+        <description>登记合规证据（evidenceKey 幂等，同键不同体 40910）。</description>
+        <attribute name="ruleId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="evidenceType" type="String" mode="IN" optional="true"/>
+        <attribute name="evidenceRef" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListComplianceEvidence" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiListComplianceEvidence">
+        <description>查询合规证据。</description>
+        <attribute name="ruleId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="evidenceType" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLookupCompliance" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiLookupCompliance">
+        <description>品类×市场合规清单查询：适用规则、证据缺口、估算成本与提示（未复核不视为通过）。</description>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="asOf" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCheckComplianceGate" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiCheckComplianceGate">
+        <description>合规门禁检查（Listing 发布预检接入）：BLOCK 已复核必需证据缺失；WARN 待复核/过期/无规则；PASS 通过。</description>
+        <attribute name="channelId" type="String" mode="IN" optional="true"/>
+        <attribute name="listingId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="channelCode" type="String" mode="IN" optional="true"/>
+        <attribute name="requestId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListComplianceGateChecks" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiComplianceServices.groovy"
+            invoke="carpaiListComplianceGateChecks">
+        <description>查询合规门禁检查记录。</description>
+        <attribute name="channelId" type="String" mode="IN" optional="true"/>
+        <attribute name="listingId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCode" type="String" mode="IN" optional="true"/>
+        <attribute name="marketCode" type="String" mode="IN" optional="true"/>
+        <attribute name="result" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+</services>
