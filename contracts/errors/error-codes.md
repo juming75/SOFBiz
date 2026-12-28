@@ -184,6 +184,40 @@
 
 接口前缀为 Medusa `/admin/growth/health*`（契约见 [../mappings/seller-health.md](../mappings/seller-health.md)）；**无新增错误码**，仅复用 `40003`（`days/scope_id/as_of/format` 参数非法）与 `50001`（未捕获异常）。数据源缺失/降级/不可用不返回错误码，按契约在报告内标注 `unavailable/degraded/blocked`、`missing_data` 与 `DATA_SOURCE_BLOCKED` 风险信号。
 
+### 2.9 主体-店铺-仓库角色映射（D2）错误码（2026-12-28 冻结）
+
+接口前缀为 OFBiz `/rest/carpai/facility-mappings*`；映射权威在 OFBiz，Medusa StoreProfile 仅保存投影。复用统一信封 `{ code, message, httpResponseStatus, data }`，写操作要求 `FULLADMIN` 或 `CARPAI_FAC_ADMIN`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40307` | 非平台/仓库管理员尝试新增、更新或停用主体-仓库映射 | OFBiz | 不重试；由平台运营或仓库管理员操作 |
+| 404 | `40430` | 按 mappingId 查询/变更映射不存在，或按商品/店铺/角色解析不到有效仓库映射 | OFBiz | 不重试；补齐映射主数据、修正 scope/role 或显式传 facilityId |
+| 409 | `40914` | 同 party/store/product/prefix/category 作用域、同 facilityRole 与 facilityId 已存在 ACTIVE 映射；重复建档 | OFBiz | 不重试；更新既有映射或先停用旧映射 |
+| 422 | `42255` | 仓库映射参数非法：facilityRole 不在 RAW/WIP/FG/GW/AS/BATCH/IN_TRANSIT/OVERSEAS、status/sourceType/priority/生效区间非法 | OFBiz | 不重试；按 `message` 修正参数 |
+
+### 2.10 采购收货成本自动回填（D3）错误码（2026-12-28 冻结）
+
+接口前缀为 OFBiz `/rest/carpai/purchase-cost-backfills*`、`/purchase-receipts/*/cost-backfill` 与 `/cost-snapshots`；采购收货后的自动回填由 `receiveInventoryProduct` commit ECA 触发。进货价/落地成本快照为敏感经营数据，查询与人工重试要求 `FULLADMIN` 或 `CARPAI_PRC_APPROVER`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40308` | 非成本管理员尝试查询成本快照或重试采购成本回填 | OFBiz | 不重试；由平台/价格管理员操作 |
+| 404 | `40431` | 按 backfillId 查询采购成本回填台账不存在 | OFBiz | 不重试；核对台账 ID 或改用 receiptId 重放 |
+| 422 | `42256` | 采购成本回填缺少 receiptId/backfillId、收货单不存在、收货数量或单位成本无效、收货记录缺少商品/仓库 | OFBiz | 不重试；补齐收货主数据后通过管理员重试入口补偿 |
+
+### 2.11 直播 ATP 软配额与销售扣减冲销（D4/D5）错误码（2026-12-28 冻结）
+
+直播 ATP 是加车/结算前的软配额展示与预校验，不替代订单事务内 OFBiz 硬扣减；销售扣减人工冲销用于错误扣减/盘差更正，客户退货仍走 `carpaiReceiveReturn`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40309` | 非库存调整管理员尝试创建销售扣减冲销单 | OFBiz | 不重试；由 `FULLADMIN` 或 `CARPAI_INV_ADJUSTER` 操作 |
+| 403 | `40310` | 非直播/仓库管理员尝试维护直播 ATP 库存策略 | OFBiz | 不重试；由直播运营或仓库管理员操作 |
+| 404 | `40432` | 按 deductionId/reversalId/requestId 查询不到原销售扣减单、扣减明细或冲销单 | OFBiz | 不重试；核对单据 ID |
+| 409 | `40915` | 冲销 requestId 相同但请求内容哈希不一致，或原扣减单/冲销单状态不允许继续冲销 | OFBiz | 不重试；核对幂等键与原单状态，必要时换新 requestId |
+| 422 | `42257` | 冲销数量超过未冲销余额、缺少原因码/明细/目标仓，或把客户退货误走人工冲销（应走 `carpaiReceiveReturn`） | OFBiz | 不重试；按 `message` 修正数量、原因或改走退货流程 |
+| 422 | `42258` | 直播库存策略非法：来源不是 INDEPENDENT/FACILITY_ATP、安全库存为负、FACILITY_ATP 仓库/映射无法解析 | OFBiz | 不重试；补齐仓库映射或改用独立配额 |
+
 ## 3. 传输层错误（默认不进入业务信封）
 
 下表只登记由 HTTP 框架、REST 网关或代理层直接产生的传输错误。OFBiz 服务层 `fail()` 显式返回的鉴权兜底码 `40104` 与 `40301` 属于统一业务信封，已在 §2 注册，不在本表重复登记。

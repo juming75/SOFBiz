@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CARPAI purchase receipt cost backfill and admin-only cost snapshots (D3)</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <service name="carpaiRecordPurchaseReceiptCost" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPurchaseCostServices.groovy"
+            invoke="carpaiRecordPurchaseReceiptCost">
+        <description>ECA/internal: idempotently backfill purchase receipt cost into CarpaiProductCost and CarpaiCostSnapshot.</description>
+        <attribute name="receiptId" type="String" mode="IN" optional="true"/>
+        <attribute name="inventoryItemId" type="String" mode="IN" optional="true"/>
+        <attribute name="orderId" type="String" mode="IN" optional="true"/>
+        <attribute name="orderItemSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="shipmentId" type="String" mode="IN" optional="true"/>
+        <attribute name="quantityAccepted" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="unitCost" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="orderCurrencyUnitPrice" type="String" mode="IN" optional="true"/>
+        <attribute name="currencyUomId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiRetryPurchaseCostBackfill" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPurchaseCostServices.groovy"
+            invoke="carpaiRetryPurchaseCostBackfill">
+        <description>Admin retry/replay for purchase cost backfill.</description>
+        <attribute name="backfillId" type="String" mode="IN" optional="true"/>
+        <attribute name="receiptId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListCostSnapshots" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPurchaseCostServices.groovy"
+            invoke="carpaiListCostSnapshots">
+        <description>Admin-only list of sensitive cost snapshots.</description>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="costDomain" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceType" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceId" type="String" mode="IN" optional="true"/>
+        <attribute name="currencyUomId" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

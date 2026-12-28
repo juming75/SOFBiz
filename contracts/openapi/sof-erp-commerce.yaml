@@ -55,6 +55,12 @@ tags:
     description: OFBiz → Medusa 状态回传
   - name: channels
     description: 渠道库存分配桶与渠道可售库存（多渠道协同）
+  - name: inventory-correction
+    description: 销售出库扣减后的人工冲销、更正与库存回补
+  - name: warehouse-foundation
+    description: 主体-店铺-仓库角色映射与多仓底座
+  - name: purchase-cost
+    description: 采购收货成本自动回填、补偿与敏感成本快照
 
 paths:
   /carpai/products/{productId}:
@@ -153,6 +159,149 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
           $ref: '#/components/responses/ServerError'
+
+  /carpai/facility-mappings:
+    get:
+      tags: [warehouse-foundation]
+      operationId: carpaiListFacilityMappings
+      summary: 查询主体-店铺-商品-仓库角色映射
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: partyId, in: query, required: false, schema: {type: string}}
+        - {name: storeId, in: query, required: false, schema: {type: string}}
+        - {name: storeCode, in: query, required: false, schema: {type: string}}
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: categoryId, in: query, required: false, schema: {type: string}}
+        - {name: facilityRole, in: query, required: false, schema: {type: string}}
+        - {name: statusId, in: query, required: false, schema: {type: string, default: ACTIVE}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+        - {name: offset, in: query, required: false, schema: {type: integer, minimum: 0, default: 0}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 映射列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FacilityMappingListEnvelope'
+        '403':
+          description: 无仓库映射管理权限，业务码 40307
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500': {$ref: '#/components/responses/ServerError'}
+    post:
+      tags: [warehouse-foundation]
+      operationId: carpaiUpsertFacilityMapping
+      summary: 创建或更新仓库角色映射（同作用域 ACTIVE 唯一）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FacilityMappingUpsertRequest'}
+      responses:
+        '201':
+          description: 映射已创建
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FacilityMappingEnvelope'}
+        '200':
+          description: 映射已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FacilityMappingEnvelope'}
+        '403':
+          description: 无权限，业务码 40307
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '409':
+          description: 同作用域 ACTIVE 映射冲突，业务码 40914
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: 参数非法，业务码 42255
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500': {$ref: '#/components/responses/ServerError'}
+
+  /carpai/facility-mappings/resolve:
+    post:
+      tags: [warehouse-foundation]
+      operationId: carpaiResolveFacilityMapping
+      summary: 按商品/品类/店铺/主体解析目标仓库角色
+      description: 评分顺序为精确商品 1000、商品前缀 500、品类 100、店铺 50、Party 20，再加 priority；仅返回 ACTIVE 且角色匹配的映射。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FacilityMappingResolveRequest'}
+      responses:
+        '200':
+          description: 命中的映射与解析评分
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FacilityMappingEnvelope'}
+        '404':
+          description: 未解析到可用映射，业务码 40430
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: 参数非法，业务码 42255
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500': {$ref: '#/components/responses/ServerError'}
+
+  /carpai/facility-mappings/{mappingId}/status:
+    post:
+      tags: [warehouse-foundation]
+      operationId: carpaiSetFacilityMappingStatus
+      summary: 启用/停用仓库映射
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: mappingId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statusId]
+              properties:
+                statusId: {type: string, enum: [ACTIVE, DISABLED]}
+                note: {type: string}
+      responses:
+        '200':
+          description: 状态已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FacilityMappingEnvelope'}
+        '403':
+          description: 无权限，业务码 40307
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '404':
+          description: 映射不存在，业务码 40430
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500': {$ref: '#/components/responses/ServerError'}
 
   /carpai/channels/{channelCode}/allocations:
     post:
@@ -562,6 +711,151 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/sales-deduction-reversals:
+    get:
+      tags: [inventory-correction]
+      operationId: listSalesDeductionReversals
+      summary: 查询销售扣减人工冲销单列表（仅 FULLADMIN/CARPAI_INV_ADJUSTER）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: reversalId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: requestId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: deductionId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: orderId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: statusId
+          in: query
+          required: false
+          schema: { type: string, example: REVERSAL_COMPLETED }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 冲销单分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDeductionReversalListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [inventory-correction]
+      operationId: createSalesDeductionReversal
+      summary: 创建销售扣减人工冲销单并正向回补目标仓库存
+      description: |
+        仅允许 `FULLADMIN` 或 `CARPAI_INV_ADJUSTER`。客户退货必须走
+        `/carpai/after-sales/{channelAfterSaleId}/receive`；`reasonCode=CUSTOMER_RETURN`
+        会返回 422/42257。
+
+        `requestId` 为幂等键：同键同业务指纹返回 200 与 `idempotentReplay=true`；
+        同键不同业务内容返回 409/40915。累计冲销量不得超过原扣减明细的
+        `deductedQuantity`，否则返回 422/42257。
+
+        本接口只追加 `CarpaiSalesDeductionReversal/Item` 与正向库存流水，
+        不修改或删除原 `CarpaiSalesDeduction/Item`。强一致销售扣减的唯一权威仍为
+        `carpaiCreateOrder` 同事务。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalesDeductionReversalCreateRequest'
+      responses:
+        '201':
+          description: 冲销单已创建，库存已回补
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDeductionReversalEnvelope'
+        '200':
+          description: 同 requestId 同内容幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDeductionReversalEnvelope'
+        '403':
+          description: 无库存调整权限，业务码 40309
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: 原扣减单或扣减明细不存在，业务码 40432
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: requestId 业务指纹冲突或状态冲突，业务码 40915
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: 冲销数量、原因码、目标仓或退货流程误用，业务码 42257
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/sales-deduction-reversals/{reversalId}:
+    get:
+      tags: [inventory-correction]
+      operationId: getSalesDeductionReversal
+      summary: 查询单张销售扣减人工冲销单（含明细和库存流水锚点）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: reversalId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 冲销单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesDeductionReversalEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 冲销单不存在，业务码 40432
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /carpai/auth/sso-ticket:
     post:
       tags: [orders]
@@ -909,6 +1203,106 @@ paths:
           description: 签名校验失败
         '500':
           $ref: '#/components/responses/ServerError'
+
+  /carpai/cost-snapshots:
+    get:
+      tags: [purchase-cost]
+      operationId: carpaiListCostSnapshots
+      summary: 查询采购/制造成本快照（敏感，仅成本管理员）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: productId, in: query, required: false, schema: {type: string}}
+        - {name: facilityId, in: query, required: false, schema: {type: string}}
+        - {name: costDomain, in: query, required: false, schema: {type: string, enum: [PURCHASE, MANUFACTURING, LANDED, ADJUSTMENT]}}
+        - {name: sourceType, in: query, required: false, schema: {type: string}}
+        - {name: sourceId, in: query, required: false, schema: {type: string}}
+        - {name: currencyUomId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 成本快照列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CostSnapshotListEnvelope'}
+        '403':
+          description: 无成本管理员权限，业务码 40308
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500': {$ref: '#/components/responses/ServerError'}
+
+  /carpai/purchase-cost-backfills/{backfillId}/retry:
+    post:
+      tags: [purchase-cost]
+      operationId: retryPurchaseCostBackfill
+      summary: 重试/补偿采购收货成本回填台账
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: backfillId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PurchaseCostRetryRequest'}
+      responses:
+        '200':
+          description: 重试成功或幂等重放
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseCostBackfillEnvelope'}
+        '403':
+          description: 无成本管理员权限，业务码 40308
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '404':
+          description: 回填台账不存在，业务码 40431
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: 收货、数量或成本参数无效，业务码 42256
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500': {$ref: '#/components/responses/ServerError'}
+
+  /carpai/purchase-receipts/{receiptId}/cost-backfill:
+    post:
+      tags: [purchase-cost]
+      operationId: backfillPurchaseReceiptCost
+      summary: 按收货单手动触发采购成本回填
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - {name: receiptId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PurchaseCostRetryRequest'}
+      responses:
+        '200':
+          description: 回填成功或幂等重放
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseCostBackfillEnvelope'}
+        '403':
+          description: 无成本管理员权限，业务码 40308
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: 收货、数量或成本参数无效，业务码 42256
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500': {$ref: '#/components/responses/ServerError'}
 
   /carpai/costs/rates:
     get:
@@ -1874,7 +2268,7 @@ paths:
         - $ref: '#/components/parameters/TraceId'
       responses:
         '200':
-          description: 合规清单（status: NO_RULES/PENDING_REVIEW/EXPIRED/PENDING_EFFECTIVE/GAPS/COMPLIANT）
+          description: "合规清单（status: NO_RULES/PENDING_REVIEW/EXPIRED/PENDING_EFFECTIVE/GAPS/COMPLIANT）"
           content:
             application/json:
               schema:
@@ -1910,7 +2304,7 @@ paths:
                 requestId: {type: string}
       responses:
         '201':
-          description: 检查完成（result: PASS/WARN/BLOCK）
+          description: "检查完成（result: PASS/WARN/BLOCK）"
           content:
             application/json:
               schema:
@@ -1993,6 +2387,12 @@ components:
   responses:
     NotFound:
       description: 对象不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: 缺少或无效的认证凭据（OFBiz JWT/Basic 换票失败）
       content:
         application/json:
           schema:
@@ -2560,6 +2960,8 @@ components:
     SalesDeductionItem:
       type: object
       required:
+        - deductionItemId
+        - deductionId
         - orderItemSeqId
         - productId
         - facilityId
@@ -2567,6 +2969,11 @@ components:
         - deductedQuantity
         - shortQuantity
       properties:
+        deductionItemId:
+          type: string
+          description: 原销售扣减明细 ID，D5 人工冲销优先使用该定位键
+        deductionId:
+          type: string
         orderItemSeqId:
           type: string
         productId:
@@ -2585,8 +2992,7 @@ components:
           type: number
           example: 0
         fallbackFacilityId:
-          type: string
-          nullable: true
+          type: [string, 'null']
           description: 备用扣减仓（对应成品仓，商品仓镜像仓可用不足时补扣；未触发补扣时缺省）
           example: CARPAI_FAC_CTN_FG
         fallbackDeductedQuantity:
@@ -2643,6 +3049,313 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/SalesDeductionDocument'
+
+    FacilityMappingUpsertRequest:
+      type: object
+      required: [facilityRole, facilityId]
+      additionalProperties: false
+      properties:
+        mappingId: {type: string}
+        partyId: {type: string}
+        storeId: {type: string}
+        storeCode: {type: string, description: 店铺/渠道编码；直播场次若只有 ProductStore ID，需先映射到 storeCode}
+        productId: {type: string}
+        productPrefix: {type: string}
+        categoryId: {type: string}
+        facilityRole:
+          type: string
+          enum: [RAW, WIP, FG, GW, AS, BATCH, IN_TRANSIT, OVERSEAS]
+        facilityId: {type: string}
+        priority: {type: integer, minimum: 0, maximum: 1000000, default: 100}
+        statusId: {type: string, enum: [ACTIVE, DISABLED], default: ACTIVE}
+        sourceType: {type: string, enum: [SEED, MANUAL, IMPORT], default: MANUAL}
+        validFrom: {type: string, format: date-time}
+        validTo: {type: string, format: date-time}
+        note: {type: string}
+
+    FacilityMappingResolveRequest:
+      type: object
+      required: [facilityRole]
+      properties:
+        facilityRole:
+          type: string
+          enum: [RAW, WIP, FG, GW, AS, BATCH, IN_TRANSIT, OVERSEAS]
+        productId: {type: string}
+        storeId: {type: string}
+        storeCode: {type: string}
+        partyId: {type: string}
+        categoryId: {type: string}
+        facilityId:
+          type: string
+          description: 显式仓库 ID；提供后直接返回 EXPLICIT 解析结果，跳过评分
+
+    FacilityMappingDocument:
+      type: object
+      additionalProperties: true
+      required: [mappingId, facilityRole, facilityId, statusId]
+      properties:
+        mappingId: {type: string}
+        partyId: {type: [string, 'null']}
+        storeId: {type: [string, 'null']}
+        storeCode: {type: [string, 'null']}
+        productId: {type: [string, 'null']}
+        productPrefix: {type: [string, 'null']}
+        categoryId: {type: [string, 'null']}
+        facilityRole: {type: string}
+        facilityId: {type: string}
+        priority: {type: integer}
+        statusId: {type: string, enum: [ACTIVE, DISABLED]}
+        sourceType: {type: string}
+        source: {type: string, description: RESOLVE 接口返回 MAPPING/EXPLICIT}
+        score: {type: integer}
+        note: {type: [string, 'null']}
+        validFrom: {type: [string, 'null'], format: date-time}
+        validTo: {type: [string, 'null'], format: date-time}
+
+    FacilityMappingEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/FacilityMappingDocument'}
+
+    FacilityMappingListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [items, count]
+              properties:
+                items:
+                  type: array
+                  items: {$ref: '#/components/schemas/FacilityMappingDocument'}
+                count: {type: integer}
+                total: {type: integer}
+                limit: {type: integer}
+                offset: {type: integer}
+
+    CostSnapshotDocument:
+      type: object
+      additionalProperties: true
+      required: [snapshotId, productId, costDomain]
+      properties:
+        snapshotId: {type: string}
+        productId: {type: string}
+        facilityId: {type: [string, 'null']}
+        costDomain: {type: string, enum: [PURCHASE, MANUFACTURING, LANDED, ADJUSTMENT]}
+        sourceType: {type: [string, 'null']}
+        sourceId: {type: [string, 'null']}
+        unitCost: {type: [number, string, 'null']}
+        quantity: {type: [number, string, 'null']}
+        totalCost: {type: [number, string, 'null']}
+        currencyUomId: {type: [string, 'null']}
+        weightedAvgUnitCost: {type: [number, string, 'null']}
+        cumulativeQuantity: {type: [number, string, 'null']}
+        cumulativeCost: {type: [number, string, 'null']}
+        detail: {}
+        createdByUserLogin: {type: [string, 'null']}
+        createdDate: {type: [string, 'null'], format: date-time}
+
+    CostSnapshotListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [items, count]
+              properties:
+                items:
+                  type: array
+                  items: {$ref: '#/components/schemas/CostSnapshotDocument'}
+                count: {type: integer}
+
+    PurchaseCostRetryRequest:
+      type: object
+      additionalProperties: true
+      properties:
+        receiptId: {type: string}
+        productId: {type: string}
+        facilityId: {type: string}
+        orderId: {type: string}
+        orderItemSeqId: {type: string}
+        inventoryItemId: {type: string}
+        unitCost: {type: number, minimum: 0}
+        quantityAccepted: {type: number, exclusiveMinimum: 0}
+
+    PurchaseCostBackfillDocument:
+      type: object
+      additionalProperties: true
+      properties:
+        backfillId: {type: string}
+        receiptId: {type: string}
+        productId: {type: string}
+        facilityId: {type: [string, 'null']}
+        orderId: {type: [string, 'null']}
+        orderItemSeqId: {type: [string, 'null']}
+        inventoryItemId: {type: [string, 'null']}
+        statusId: {type: string}
+        attemptCount: {type: integer}
+        lastError: {type: [string, 'null']}
+        weightedAvgUnitCost: {type: [number, 'null']}
+        idempotentReplay: {type: boolean}
+
+    PurchaseCostBackfillEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/PurchaseCostBackfillDocument'}
+
+    SalesDeductionReversalItemInput:
+      type: object
+      required: [quantity]
+      properties:
+        deductionItemId:
+          type: string
+          description: 原扣减明细 ID；优先使用，缺失时用 orderItemSeqId/productId 唯一定位
+        orderItemSeqId:
+          type: string
+        productId:
+          type: string
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.000001
+
+    SalesDeductionReversalCreateRequest:
+      type: object
+      required: [requestId, reasonCode, targetFacilityId, items]
+      properties:
+        requestId:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: 客户端幂等键；同键同体返回原单，同键异体返回 409/40915
+        deductionId:
+          type: string
+          description: 原销售扣减单 ID；与 orderId 至少提供一个
+        orderId:
+          type: string
+        reasonCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{1,19}$'
+          description: 人工冲销原因码；CUSTOMER_RETURN 被拒绝并引导走售后收货
+          example: ERROR_DEDUCTION
+        targetFacilityId:
+          type: string
+          description: 冲销库存正向调回的目标仓
+          example: CARPAI_FAC_CTN_GW
+        note:
+          type: string
+        approvalUserLoginId:
+          type: string
+          description: 可选预留审批/执行人；缺省取当前登录态
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SalesDeductionReversalItemInput'
+
+    SalesDeductionReversalItem:
+      type: object
+      required:
+        - reversalItemId
+        - deductionItemId
+        - deductionId
+        - orderId
+        - productId
+        - targetFacilityId
+        - quantity
+        - originalDeductedQuantity
+        - cumulativeReversedQuantity
+        - reasonCode
+      properties:
+        reversalItemId: { type: string }
+        deductionItemId: { type: string }
+        deductionId: { type: string }
+        orderId: { type: string }
+        orderItemSeqId: { type: [string, 'null'] }
+        productId: { type: string }
+        facilityId:
+          type: [string, 'null']
+          description: 原扣减明细记录的扣减仓（追溯用）
+        targetFacilityId: { type: string }
+        inventoryItemId: { type: [string, 'null'] }
+        inventoryItemDetailSeqId: { type: [string, 'null'] }
+        quantity: { type: number }
+        originalDeductedQuantity: { type: number }
+        cumulativeReversedQuantity: { type: number }
+        reasonCode: { type: string }
+
+    SalesDeductionReversalDocument:
+      type: object
+      required:
+        - reversalId
+        - requestId
+        - deductionId
+        - orderId
+        - targetFacilityId
+        - reasonCode
+        - statusId
+        - totalQuantity
+        - idempotentReplay
+        - items
+      properties:
+        reversalId: { type: string }
+        requestId: { type: string }
+        deductionId: { type: string }
+        orderId: { type: string }
+        channelOrderId: { type: [string, 'null'] }
+        targetFacilityId: { type: string }
+        reasonCode: { type: string }
+        note: { type: [string, 'null'] }
+        statusId:
+          type: string
+          enum: [REVERSAL_COMPLETED]
+        totalQuantity: { type: number }
+        approvedByUserLogin: { type: [string, 'null'] }
+        approvedDate: { type: [string, 'null'], format: date-time }
+        createdByUserLogin: { type: [string, 'null'] }
+        createdDate: { type: [string, 'null'], format: date-time }
+        updatedByUserLogin: { type: [string, 'null'] }
+        updatedDate: { type: [string, 'null'], format: date-time }
+        idempotentReplay: { type: boolean }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SalesDeductionReversalItem'
+
+    SalesDeductionReversalEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SalesDeductionReversalDocument'
+
+    SalesDeductionReversalList:
+      type: object
+      required: [items, count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SalesDeductionReversalDocument'
+        count: { type: integer }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    SalesDeductionReversalListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SalesDeductionReversalList'
 
     ChannelAllocationCreateRequest:
       type: object

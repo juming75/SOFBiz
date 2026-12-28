@@ -71,6 +71,7 @@ under the License.
         <attribute name="productId" type="String" mode="IN" optional="false"/>
         <attribute name="partyId" type="String" mode="IN" optional="true"/>
         <attribute name="quantity" type="java.math.BigDecimal" mode="IN" optional="true"/>
+        <attribute name="allowPurchaseFallback" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>

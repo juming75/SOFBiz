@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  仓储共同底座 D2：现有四业态与默认渠道的仓库角色映射。
+  reader=seed：这些是平台运行所需的主数据映射；演示余额仍由 CarpaiErpSeedData 负责。
+  映射解析顺序：精确商品 > 商品前缀 > 品类 > 店铺/主体 > 全局；同分时 priority 大者优先。
+-->
+<entity-engine-xml>
+    <!-- D3/价格用途拆分：OFBiz 标准 ProductPricePurpose 只有 PURCHASE，注册 CarpAI 销售报价用途。 -->
+    <ProductPricePurpose productPricePurposeId="CARPAI_SALES" description="CarpAI 销售报价"/>
+
+    <!-- 仓储底座管理角色：groupId 物理主键 ≤20 字符；FULLADMIN 始终直通，这里仅提供可授予的最小角色。 -->
+    <SecurityGroup groupId="CARPAI_FAC_ADMIN" groupName="SOFBiz Facility Admin" description="仓库/设施与主体-店铺-仓库映射管理员"/>
+    <SecurityGroup groupId="CARPAI_INV_ADJUSTER" groupName="SOFBiz Inventory Adjuster" description="销售扣减人工冲销与库存更正管理员"/>
+    <SecurityGroup groupId="CARPAI_LIVE_ADMIN" groupName="SOFBiz Live Admin" description="直播商品与库存软配额策略管理员"/>
+
+    <!-- 核心演示 SKU 销售价种子；其余商品在显式允许时回退 PURCHASE 演示价并标记 priceFallback=true。 -->
+    <ProductPrice productId="CTN-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="CARPAI_SALES" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-12-28 00:00:00.0" price="4.8"/>
+    <ProductPrice productId="CBL-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="CARPAI_SALES" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-12-28 00:00:00.0" price="110"/>
+    <ProductPrice productId="SEN-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="CARPAI_SALES" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-12-28 00:00:00.0" price="880"/>
+    <ProductPrice productId="STL-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="CARPAI_SALES" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-12-28 00:00:00.0" price="5.8"/>
+
+    <!-- 纸箱 CTN：原料/半成品/成品/售后/商品镜像 -->
+    <CarpaiFacilityMapping mappingId="FM_CTN_RAW" storeId="M3_CTN" storeCode="carton" productPrefix="CTN" facilityRole="RAW" facilityId="CARPAI_FAC_CTN_RM" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CTN_WIP" storeId="M3_CTN" storeCode="carton" productPrefix="CTN" facilityRole="WIP" facilityId="CARPAI_FAC_CTN_WIP" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CTN_FG" storeId="M3_CTN" storeCode="carton" productPrefix="CTN" facilityRole="FG" facilityId="CARPAI_FAC_CTN_FG" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CTN_AS" storeId="M3_CTN" storeCode="carton" productPrefix="CTN" facilityRole="AS" facilityId="CARPAI_FAC_CTN_AS" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CTN_GW" storeId="M3_CTN" storeCode="carton" productPrefix="CTN" facilityRole="GW" facilityId="CARPAI_FAC_CTN_GW" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+
+    <!-- 线缆 CBL -->
+    <CarpaiFacilityMapping mappingId="FM_CBL_RAW" storeId="M3_CBL" storeCode="cable" productPrefix="CBL" facilityRole="RAW" facilityId="CARPAI_FAC_CBL_RM" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CBL_WIP" storeId="M3_CBL" storeCode="cable" productPrefix="CBL" facilityRole="WIP" facilityId="CARPAI_FAC_CBL_WIP" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CBL_FG" storeId="M3_CBL" storeCode="cable" productPrefix="CBL" facilityRole="FG" facilityId="CARPAI_FAC_CBL_FG" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CBL_AS" storeId="M3_CBL" storeCode="cable" productPrefix="CBL" facilityRole="AS" facilityId="CARPAI_FAC_CBL_AS" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_CBL_GW" storeId="M3_CBL" storeCode="cable" productPrefix="CBL" facilityRole="GW" facilityId="CARPAI_FAC_CBL_GW" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+
+    <!-- 传感器 SEN -->
+    <CarpaiFacilityMapping mappingId="FM_SEN_RAW" storeId="M3_SEN" storeCode="sensor" productPrefix="SEN" facilityRole="RAW" facilityId="CARPAI_FAC_SEN_RM" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_SEN_WIP" storeId="M3_SEN" storeCode="sensor" productPrefix="SEN" facilityRole="WIP" facilityId="CARPAI_FAC_SEN_WIP" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_SEN_FG" storeId="M3_SEN" storeCode="sensor" productPrefix="SEN" facilityRole="FG" facilityId="CARPAI_FAC_SEN_FG" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_SEN_AS" storeId="M3_SEN" storeCode="sensor" productPrefix="SEN" facilityRole="AS" facilityId="CARPAI_FAC_SEN_AS" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_SEN_GW" storeId="M3_SEN" storeCode="sensor" productPrefix="SEN" facilityRole="GW" facilityId="CARPAI_FAC_SEN_GW" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+
+    <!-- 钢材 STL：二号仓为原料，一号仓为成品 -->
+    <CarpaiFacilityMapping mappingId="FM_STL_RAW" storeId="M3_STL" storeCode="steel" productPrefix="STL" facilityRole="RAW" facilityId="CARPAI_FAC_STL_02" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_STL_FG" storeId="M3_STL" storeCode="steel" productPrefix="STL" facilityRole="FG" facilityId="CARPAI_FAC_STL_01" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_STL_AS" storeId="M3_STL" storeCode="steel" productPrefix="STL" facilityRole="AS" facilityId="CARPAI_FAC_STL_AS" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_STL_GW" storeId="M3_STL" storeCode="steel" productPrefix="STL" facilityRole="GW" facilityId="CARPAI_FAC_STL_GW" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+
+    <!-- 默认渠道：未识别前缀的商品与兜底售后仓 -->
+    <CarpaiFacilityMapping mappingId="FM_DEFAULT_GW" storeId="9000" storeCode="default" facilityRole="GW" facilityId="CARPAI_FAC_GOODS" priority="10" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_DEFAULT_AS" storeId="9000" storeCode="default" facilityRole="AS" facilityId="CARPAI_FAC_GOODS_AS" priority="10" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+</entity-engine-xml>

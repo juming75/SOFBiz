@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Licensed to the Apache Software Foundation (ASF) under one
+  or more contributor license agreements.  See the NOTICE file
+  distributed with this work for additional information
+  regarding copyright ownership.  The ASF licenses this file
+  to you under the Apache License, Version 2.0 (the
+  "License"); you may not use this file except in compliance
+  with the License.  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing,
+  software distributed under the License is distributed on an
+  "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+  KIND, either express or implied.  See the License for the
+  specific language governing permissions and limitations
+  under the License.
+-->
+
+<!--
+  D5 销售扣减人工冲销隔离切片：
+  CarpaiSalesDeductionReversal/Item 是 CarpaiSalesDeduction/Item 的 append-only
+  更正台账。冲销只写正向 InventoryItemDetail 把库存调回指定仓，不修改/删除原扣减记录。
+  本文件为独立新增模型，由 ofbiz-component.xml 的 entity-resource 显式装载。
+-->
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI Sales Deduction Manual Reversal Entities (D5)</title>
+    <description>销售出库硬扣减的人工冲销/更正单与明细；requestId 全局幂等，累计冲销量不得超过原明细已扣数量。</description>
+
+    <entity entity-name="CarpaiSalesDeductionReversal" package-name="carpai.erp"
+            table-name="CARPAI_SDR_HDR"
+            title="销售扣减人工冲销单">
+        <field name="reversalId" type="id"><description>冲销单主键</description></field>
+        <field name="requestId" type="id-long"><description>幂等请求键（客户端传入，同键同内容重放；最长 60）</description></field>
+        <field name="requestHash" type="long-varchar"><description>稳定业务载荷 SHA-256 指纹，同键不同体返回 409/40915</description></field>
+        <field name="deductionId" type="id"><description>原 CarpaiSalesDeduction.deductionId</description></field>
+        <field name="orderId" type="id"><description>原销售订单 OrderHeader.orderId（冗余自原扣减单）</description></field>
+        <field name="channelOrderId" type="id-long"><description>渠道订单号（原扣减单 channelOrderId 冗余）</description></field>
+        <field name="targetFacilityId" type="id"><description>冲销库存调回的目标仓（正向 InventoryItemDetail 入仓）</description></field>
+        <field name="reasonCode" type="id"><description>冲销原因码（必填；CUSTOMER_RETURN 不属于本服务，走 carpaiReceiveReturn）</description></field>
+        <field name="note" type="long-varchar"><description>人工备注/更正说明</description></field>
+        <field name="statusId" type="id"><description>冲销状态：REVERSAL_COMPLETED（本切片直接完成并回写库存）</description></field>
+        <field name="totalQuantity" type="fixed-point"><description>本次冲销总量（各明细正数合计）</description></field>
+        <field name="approvedByUserLogin" type="id"><description>实际批准/执行人（approvalUserLoginId 缺省取登录态用户）</description></field>
+        <field name="approvedDate" type="date-time"><description>批准/完成时间</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人（登录态用户）</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="updatedByUserLogin" type="id"><description>最近更新人</description></field>
+        <field name="updatedDate" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="reversalId"/>
+        <index name="CARPAI_SDR_REQ_UQ" unique="true">
+            <index-field name="requestId"/>
+        </index>
+        <index name="CARPAI_SDR_DEDUCTION" unique="false">
+            <index-field name="deductionId"/>
+        </index>
+        <index name="CARPAI_SDR_ORDER" unique="false">
+            <index-field name="orderId"/>
+        </index>
+        <index name="CARPAI_SDR_STATUS" unique="false">
+            <index-field name="statusId"/>
+            <index-field name="createdDate"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiSalesDeductionReversalItem" package-name="carpai.erp"
+            table-name="CARPAI_SDR_ITM"
+            title="销售扣减人工冲销明细">
+        <field name="reversalItemId" type="id"><description>冲销明细主键</description></field>
+        <field name="reversalId" type="id"><description>所属冲销单</description></field>
+        <field name="deductionItemId" type="id"><description>原 CarpaiSalesDeductionItem.deductionItemId（累计冲销锚点）</description></field>
+        <field name="deductionId" type="id"><description>原扣减单</description></field>
+        <field name="orderId" type="id"><description>销售订单</description></field>
+        <field name="orderItemSeqId" type="id"><description>原订单行序号</description></field>
+        <field name="productId" type="id"><description>商品</description></field>
+        <field name="facilityId" type="id"><description>原扣减明细记录的扣减仓（追溯用，可能为商品仓镜像仓）</description></field>
+        <field name="targetFacilityId" type="id"><description>本行库存实际调回仓（同冲销单 targetFacilityId）</description></field>
+        <field name="inventoryItemId" type="id"><description>正向入库命中/新建的目标仓 InventoryItem</description></field>
+        <field name="inventoryItemDetailSeqId" type="id"><description>正向 InventoryItemDetail 序号（与 inventoryItemId 组成流水主键）</description></field>
+        <field name="quantity" type="fixed-point"><description>本次冲销数量（正数）</description></field>
+        <field name="originalDeductedQuantity" type="fixed-point"><description>冲销时快照：原明细实际已扣数量</description></field>
+        <field name="cumulativeReversedQuantity" type="fixed-point"><description>本行落账后该原明细的累计已冲销数量（含本次）</description></field>
+        <field name="reasonCode" type="id"><description>冲销原因码（冗余自冲销单）</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间（Append-Only，不更新/不删除）</description></field>
+        <prim-key field="reversalItemId"/>
+        <index name="CARPAI_SDRI_REVERSAL" unique="false">
+            <index-field name="reversalId"/>
+        </index>
+        <index name="CARPAI_SDRI_DEDUCTITEM" unique="false">
+            <index-field name="deductionItemId"/>
+        </index>
+        <index name="CARPAI_SDRI_ORDER" unique="false">
+            <index-field name="orderId"/>
+            <index-field name="orderItemSeqId"/>
+        </index>
+        <index name="CARPAI_SDRI_PRODUCT" unique="false">
+            <index-field name="productId"/>
+            <index-field name="targetFacilityId"/>
+        </index>
+    </entity>
+
+</entitymodel>

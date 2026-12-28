@@ -34,4 +34,11 @@ under the License.
     <eca service="createContent" event="commit" run-on-error="false">
         <action service="carpaiPublishOnContentCommit" mode="sync"/>
     </eca>
+
+    <!-- D3 采购收货提交后幂等回填采购/落地成本；run-on-error=false：成本补偿失败不回滚物理收货，可走管理员重试端点。 -->
+    <eca service="receiveInventoryProduct" event="commit" run-on-error="false">
+        <condition field-name="orderId" operator="is-not-empty"/>
+        <action service="carpaiRecordPurchaseReceiptCost" mode="sync"/>
+    </eca>
+
 </service-eca>

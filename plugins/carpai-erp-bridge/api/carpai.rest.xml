@@ -49,6 +49,28 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ========== D2 主体-店铺-商品-仓库角色映射 ========== -->
+    <resource name="facility-mappings" path="/facility-mappings">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListFacilityMappings"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiUpsertFacilityMapping"/>
+        </operation>
+    </resource>
+
+    <resource name="facility-mapping-resolve" path="/facility-mappings/resolve">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiResolveFacilityMapping"/>
+        </operation>
+    </resource>
+
+    <resource name="facility-mapping-status" path="/facility-mappings/{mappingId}/status">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiSetFacilityMappingStatus"/>
+        </operation>
+    </resource>
+
     <resource name="prices" path="/prices/{productId}">
         <operation verb="get" produces="application/json">
             <service name="carpaiGetPrice"/>
@@ -71,6 +93,22 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="order-inventory-deduction" path="/orders/{orderId}/inventory-deduction">
         <operation verb="get" produces="application/json">
             <service name="carpaiGetOrderInventoryDeduction"/>
+        </operation>
+    </resource>
+
+    <!-- D5 销售扣减人工冲销/更正：append-only 冲销单 + 正向库存回补；客户退货仍走 after-sales/receive -->
+    <resource name="sales-deduction-reversals" path="/sales-deduction-reversals">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListSalesDeductionReversals"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiCreateSalesDeductionReversal"/>
+        </operation>
+    </resource>
+
+    <resource name="sales-deduction-reversal" path="/sales-deduction-reversals/{reversalId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetSalesDeductionReversal"/>
         </operation>
     </resource>
 
@@ -136,6 +174,25 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiUpdateProductCost"/>
+        </operation>
+    </resource>
+
+    <!-- D3 采购收货成本回填：管理员重试/重放与敏感成本快照查询；自动触发由 receiveInventoryProduct ECA 完成 -->
+    <resource name="purchase-cost-backfill-retry" path="/purchase-cost-backfills/{backfillId}/retry">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiRetryPurchaseCostBackfill"/>
+        </operation>
+    </resource>
+
+    <resource name="purchase-receipt-cost-backfill" path="/purchase-receipts/{receiptId}/cost-backfill">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiRetryPurchaseCostBackfill"/>
+        </operation>
+    </resource>
+
+    <resource name="cost-snapshots" path="/cost-snapshots">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListCostSnapshots"/>
         </operation>
     </resource>
 
@@ -370,6 +427,16 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="live-product-click" path="/live/products/{liveProductId}/click">
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiLiveProductClick"/>
+        </operation>
+    </resource>
+
+    <!-- D4 直播 ATP 软配额策略；强一致仍由订单创建同事务硬扣减保证 -->
+    <resource name="live-product-stock-policy" path="/live/products/{liveProductId}/stock-policy">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveGetStockPolicy"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveUpsertStockPolicy"/>
         </operation>
     </resource>
 

@@ -73,7 +73,7 @@
     <service name="carpaiApprovePriceException" engine="groovy" auth="true" use-transaction="true"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiPricingServices.groovy"
             invoke="carpaiApprovePriceException">
-        <description>价格例外审批（APPROVED/REJECTED），仅 CARPAI_PRICE_APPROVER/FULLADMIN 可执行。</description>
+        <description>价格例外审批（APPROVED/REJECTED），仅 CARPAI_PRC_APPROVER/FULLADMIN 可执行。</description>
         <attribute name="exceptionId" type="String" mode="IN" optional="false"/>
         <attribute name="decision" type="String" mode="IN" optional="false"/>
         <attribute name="validFrom" type="String" mode="IN" optional="true"/>

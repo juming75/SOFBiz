@@ -379,12 +379,17 @@ Map carpaiGetPrice() {
             return ok(tierQuote)
         }
 
-        GenericValue price = EntityQuery.use(delegator).from('ProductPrice')
-                .where('productId', productId, 'currencyUomId', 'CNY',
-                        'productPriceTypeId', 'DEFAULT_PRICE')
-                .filterByDate(now, 'fromDate', 'thruDate')
-                .orderBy('-fromDate')
-                .queryFirst()
+        // 价格用途拆分：销售报价优先 CARPAI_SALES；演示数据未铺销售价时，仅在显式允许
+        // （默认允许以保持本地兼容）下回退 PURCHASE 价格，并在响应中标记 priceFallback=true。
+        boolean allowPurchaseFallback = !'N'.equalsIgnoreCase(parameters.allowPurchaseFallback?.toString())
+        GenericValue price = findActiveProductPrice(productId, 'CARPAI_SALES', now)
+        String pricePurpose = 'CARPAI_SALES'
+        boolean priceFallback = false
+        if (price == null && allowPurchaseFallback) {
+            price = findActiveProductPrice(productId, 'PURCHASE', now)
+            pricePurpose = 'PURCHASE'
+            priceFallback = price != null
+        }
 
         GenericValue priceLock = EntityQuery.use(delegator).from('CarpaiPriceLock')
                 .where('productId', productId, 'statusId', 'ACTIVE')
@@ -400,7 +405,9 @@ Map carpaiGetPrice() {
                 productId    : productId,
                 partyId      : parameters.partyId ?: null,
                 quantity     : parameters.get('quantity'),
-                currencyUomId: 'CNY'
+                currencyUomId: 'CNY',
+                pricePurpose : priceLock != null ? 'PRICE_LOCK' : pricePurpose,
+                priceFallback: priceLock == null && priceFallback
         ]
         if (priceLock != null) {
             BigDecimal basePrice = (BigDecimal) (priceLock.get('basePrice') ?: BigDecimal.ZERO)
@@ -421,6 +428,16 @@ Map carpaiGetPrice() {
         Debug.logError(e, 'CarpaiBridgeServices')
         return fail(500, 50001, e.getMessage())
     }
+}
+
+private GenericValue findActiveProductPrice(String productId, String purposeId, Timestamp asOf) {
+    return EntityQuery.use(delegator).from('ProductPrice')
+            .where('productId', productId, 'currencyUomId', 'CNY',
+                    'productPriceTypeId', 'DEFAULT_PRICE',
+                    'productPricePurposeId', purposeId)
+            .filterByDate(asOf, 'fromDate', 'thruDate')
+            .orderBy('-fromDate')
+            .queryFirst()
 }
 
 /**
@@ -1174,6 +1191,8 @@ Map buildSalesDeductionDocument(GenericValue deduction, boolean replay) {
     List<Map> items = []
     for (GenericValue row : rows) {
         items.add([
+                deductionItemId         : row.getString('deductionItemId'),
+                deductionId             : row.getString('deductionId'),
                 orderItemSeqId          : row.getString('orderItemSeqId'),
                 productId               : row.getString('productId'),
                 facilityId              : row.getString('facilityId'),

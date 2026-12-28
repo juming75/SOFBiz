@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI Warehouse Foundation Isolated Entities</title>
+    <description>仓储/价格共同底座：主体-店铺-仓库角色映射。后续采购成本回填与扣减冲销实体也在本独立模型文件追加，避免与并行 D1 切片冲突。</description>
+
+    <entity entity-name="CarpaiFacilityMapping" package-name="carpai.erp"
+            title="主体-店铺-商品-仓库角色映射">
+        <field name="mappingId" type="id"><description>映射主键</description></field>
+        <field name="partyId" type="id"><description>主体 Party；空表示平台/默认映射</description></field>
+        <field name="storeId" type="id"><description>OFBiz ProductStore ID</description></field>
+        <field name="storeCode" type="id"><description>Medusa/店铺编码，如 carton/cable/sensor/steel/default/dlr-demo</description></field>
+        <field name="productId" type="id"><description>精确商品 ID；空表示不按精确商品限定</description></field>
+        <field name="productPrefix" type="id"><description>商品前缀，如 CTN/CBL/SEN/STL</description></field>
+        <field name="categoryId" type="id"><description>OFBiz 商品品类 ID</description></field>
+        <field name="facilityRole" type="id"><description>仓库角色：RAW/WIP/FG/GW/AS/BATCH/IN_TRANSIT/OVERSEAS</description></field>
+        <field name="facilityId" type="id"><description>OFBiz Facility ID</description></field>
+        <field name="priority" type="numeric"><description>同匹配度下的优先级，数值越大越优先；默认 100</description></field>
+        <field name="statusId" type="id"><description>ACTIVE/DISABLED</description></field>
+        <field name="validFrom" type="date-time"><description>生效时间</description></field>
+        <field name="validTo" type="date-time"><description>失效时间；空表示长期有效</description></field>
+        <field name="sourceType" type="id"><description>SEED/MANUAL/IMPORT</description></field>
+        <field name="note" type="long-varchar"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="updatedByUserLogin" type="id"><description>更新人</description></field>
+        <field name="updatedDate" type="date-time"><description>更新时间</description></field>
+        <prim-key field="mappingId"/>
+        <index name="CARPAI_FM_LOOKUP" unique="false">
+            <index-field name="storeCode"/>
+            <index-field name="productPrefix"/>
+            <index-field name="categoryId"/>
+            <index-field name="facilityRole"/>
+            <index-field name="statusId"/>
+        </index>
+        <index name="CARPAI_FM_FACILITY" unique="false">
+            <index-field name="facilityId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiPurchaseCostBackfill" package-name="carpai.erp"
+            title="采购收货成本自动回填幂等台账">
+        <field name="backfillId" type="id"/>
+        <field name="receiptId" type="id"><description>ShipmentReceipt 主键，幂等锚点</description></field>
+        <field name="orderId" type="id"/>
+        <field name="orderItemSeqId" type="id"/>
+        <field name="inventoryItemId" type="id"/>
+        <field name="productId" type="id"/>
+        <field name="facilityId" type="id"/>
+        <field name="quantity" type="fixed-point"/>
+        <field name="unitCost" type="currency-amount"/>
+        <field name="totalCost" type="currency-amount"/>
+        <field name="currencyUomId" type="id"/>
+        <field name="costDomain" type="id"><description>RESALE/MATERIAL_ONLY/SKIPPED/FAILED</description></field>
+        <field name="costMethod" type="id"><description>LATEST/WEIGHTED_AVERAGE/NATIVE_AVERAGE</description></field>
+        <field name="statusId" type="id"><description>PROCESSED/SKIPPED/FAILED</description></field>
+        <field name="idempotentReplay" type="indicator"/>
+        <field name="message" type="long-varchar"/>
+        <field name="createdByUserLogin" type="id"/>
+        <field name="createdDate" type="date-time"/>
+        <field name="updatedDate" type="date-time"/>
+        <prim-key field="backfillId"/>
+        <index name="CARPAI_PCB_RECEIPT_UQ" unique="true">
+            <index-field name="receiptId"/>
+        </index>
+        <index name="CARPAI_PCB_ORDER" unique="false">
+            <index-field name="orderId"/>
+            <index-field name="orderItemSeqId"/>
+        </index>
+        <index name="CARPAI_PCB_STATUS" unique="false">
+            <index-field name="statusId"/>
+            <index-field name="createdDate"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiCostSnapshot" package-name="carpai.erp"
+            title="统一成本快照（采购/落地/工厂制造预留）">
+        <field name="snapshotId" type="id"/>
+        <field name="productId" type="id"/>
+        <field name="facilityId" type="id"/>
+        <field name="costDomain" type="id"><description>PURCHASE/LANDED/PRODUCTION_RESERVED</description></field>
+        <field name="sourceType" type="id"><description>PURCHASE_RECEIPT/MANUAL/IMPORT/M5_RESERVED</description></field>
+        <field name="sourceId" type="id"><description>receiptId/backfillId/成本单 ID</description></field>
+        <field name="unitCost" type="currency-amount"/>
+        <field name="quantity" type="fixed-point"/>
+        <field name="totalCost" type="currency-amount"/>
+        <field name="currencyUomId" type="id"/>
+        <field name="weightedAvgUnitCost" type="currency-amount"/>
+        <field name="cumulativeQuantity" type="fixed-point"/>
+        <field name="cumulativeCost" type="currency-amount"/>
+        <field name="detailJson" type="very-long"/>
+        <field name="createdByUserLogin" type="id"/>
+        <field name="createdDate" type="date-time"/>
+        <prim-key field="snapshotId"/>
+        <index name="CARPAI_CS_PRODUCT" unique="false">
+            <index-field name="productId"/>
+            <index-field name="costDomain"/>
+            <index-field name="createdDate"/>
+        </index>
+        <index name="CARPAI_CS_SOURCE" unique="false">
+            <index-field name="sourceType"/>
+            <index-field name="sourceId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiLiveStockPolicy" package-name="carpai.erp"
+            title="直播商品库存来源与 ATP 软配额策略（D4 扩展，不改 CarpaiLiveProduct 主实体）">
+        <field name="liveProductId" type="id"/>
+        <field name="liveSessionId" type="id"/>
+        <field name="productId" type="id"/>
+        <field name="stockSourceTypeId" type="id"><description>INDEPENDENT/FACILITY_ATP</description></field>
+        <field name="facilityId" type="id"><description>FACILITY_ATP 来源仓；空则按 GW 角色映射解析</description></field>
+        <field name="safetyStock" type="numeric"><description>安全库存，ATP 软上限先扣减该值</description></field>
+        <field name="activeFlag" type="indicator"/>
+        <field name="note" type="long-varchar"/>
+        <field name="updatedByUserLogin" type="id"/>
+        <field name="createdDate" type="date-time"/>
+        <field name="updatedDate" type="date-time"/>
+        <prim-key field="liveProductId"/>
+        <index name="CARPAI_LSP_SESSION" unique="false">
+            <index-field name="liveSessionId"/>
+            <index-field name="productId"/>
+        </index>
+        <index name="CARPAI_LSP_FACILITY" unique="false">
+            <index-field name="facilityId"/>
+        </index>
+    </entity>
+</entitymodel>

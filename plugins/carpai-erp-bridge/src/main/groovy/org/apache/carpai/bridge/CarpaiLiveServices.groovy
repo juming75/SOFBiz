@@ -908,9 +908,54 @@ private Map checkLiveCheckoutItem(GenericValue session, String productId, BigDec
 
     Long stockQuota = liveProduct.getLong('stockQuota')
     long stockSold = liveProduct.getLong('stockSold') ?: 0L
-    long remaining = stockQuota != null ? (stockQuota - stockSold) : -1L
-    if (stockQuota != null && qty > BigDecimal.valueOf(remaining)) {
-        return [error: fail(422, 42213, "直播库存配额不足: ${productId} 剩余 ${remaining}，请求 ${qty.stripTrailingZeros().toPlainString()}")]
+    long independentRemaining = stockQuota != null ? (stockQuota - stockSold) : -1L
+
+    // D4：直播 ATP 软配额。它不是强预留；订单创建仍由 carpaiCreateOrder 同事务硬扣减兜底。
+    GenericValue stockPolicy = EntityQuery.use(delegator).from('CarpaiLiveStockPolicy')
+            .where('liveProductId', liveProduct.getString('liveProductId')).queryOne()
+    String quotaSource = 'INDEPENDENT'
+    BigDecimal atpAvailable = null
+    long safetyStock = 0L
+    String atpFacilityId = null
+    boolean quotaDegraded = false
+    String quotaReason = null
+    Long effectiveRemaining = stockQuota != null ? independentRemaining : null
+
+    if (stockPolicy != null && 'Y'.equalsIgnoreCase(stockPolicy.getString('activeFlag')) &&
+            'FACILITY_ATP'.equals(stockPolicy.getString('stockSourceTypeId'))) {
+        quotaSource = 'FACILITY_ATP'
+        safetyStock = stockPolicy.getLong('safetyStock') ?: 0L
+        atpFacilityId = stockPolicy.getString('facilityId')
+        if (!atpFacilityId) {
+            Map resolved = dispatcher.runSync('carpaiResolveFacilityMapping', [
+                    storeId     : session.getString('storeId'),
+                    productId   : productId,
+                    facilityRole: 'GW',
+                    userLogin   : parameters.userLogin
+            ])
+            if (resolved?.code == 0 && resolved.data instanceof Map) {
+                atpFacilityId = resolved.data.facilityId?.toString()
+            }
+        }
+        if (!atpFacilityId) {
+            return [error: fail(422, 42258, "直播 ATP 配额未解析到商品仓映射: ${productId}")]
+        }
+        List<GenericValue> atpRows = EntityQuery.use(delegator).from('InventoryItem')
+                .where('productId', productId, 'facilityId', atpFacilityId).queryList()
+        atpAvailable = atpRows.collect { GenericValue row ->
+            row.getBigDecimal('availableToPromiseTotal') ?: BigDecimal.ZERO
+        }.inject(BigDecimal.ZERO) { BigDecimal sum, BigDecimal value -> sum.add(value) }
+        long atpRemaining = Math.max(0L, atpAvailable.longValue() - safetyStock)
+        effectiveRemaining = stockQuota != null ?
+                Math.min(independentRemaining, atpRemaining) : atpRemaining
+        if (effectiveRemaining < 0L) {
+            effectiveRemaining = 0L
+        }
+    }
+
+    if (effectiveRemaining != null && qty > BigDecimal.valueOf(effectiveRemaining)) {
+        String sourceText = quotaSource == 'FACILITY_ATP' ? 'ATP 软配额' : '直播库存配额'
+        return [error: fail(422, 42213, "直播${sourceText}不足: ${productId} 剩余 ${effectiveRemaining}，请求 ${qty.stripTrailingZeros().toPlainString()}")]
     }
 
     BigDecimal livePrice = liveProduct.getBigDecimal('livePrice')
@@ -926,7 +971,14 @@ private Map checkLiveCheckoutItem(GenericValue session, String productId, BigDec
             currencyUomId : liveProduct.getString('currencyUomId') ?: 'CNY',
             stockQuota    : stockQuota,
             stockSold     : stockSold,
-            stockRemaining: stockQuota != null ? remaining : null,
+            stockRemaining: effectiveRemaining,
+            quotaSource   : quotaSource,
+            atpFacilityId : atpFacilityId,
+            atpAvailable  : atpAvailable,
+            safetyStock   : safetyStock,
+            quotaDegraded : quotaDegraded,
+            quotaReason   : quotaReason,
+            hardDeductionAuthority: 'OFBIZ_ORDER_TRANSACTION',
             lpStatusId    : lpStatusId,
             priceWindow   : [start: ts(start), end: ts(session.getTimestamp('actualEndDate'))]
     ]]

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  D5 销售扣减人工冲销/更正隔离切片服务注册。
+  REST 资源由主代理在 api/carpai.rest.xml 统一接线（建议 /sales-deduction-reversals）。
+  三个服务均 auth=true；创建服务 use-transaction=true，查询服务只读。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CARPAI sales deduction manual reversal/correction services (D5)</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <service name="carpaiCreateSalesDeductionReversal" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSalesCorrectionServices.groovy"
+            invoke="carpaiCreateSalesDeductionReversal">
+        <description>创建销售扣减人工冲销单：校验 FULLADMIN/CARPAI_INV_ADJUSTER、原因码与累计可冲销量，正向 InventoryItemDetail 回补 targetFacilityId；requestId 幂等。</description>
+        <attribute name="requestId" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="deductionId" type="String" mode="IN" optional="true"/>
+        <attribute name="orderId" type="String" mode="IN" optional="true"/>
+        <attribute name="reasonCode" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="targetFacilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="approvalUserLoginId" type="String" mode="IN" optional="true"/>
+        <attribute name="items" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiGetSalesDeductionReversal" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSalesCorrectionServices.groovy"
+            invoke="carpaiGetSalesDeductionReversal">
+        <description>按 reversalId/requestId 精查或按 orderId 取最近一张销售扣减冲销单（含明细与库存流水锚点）。</description>
+        <attribute name="reversalId" type="String" mode="IN" optional="true"/>
+        <attribute name="requestId" type="String" mode="IN" optional="true"/>
+        <attribute name="orderId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListSalesDeductionReversals" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSalesCorrectionServices.groovy"
+            invoke="carpaiListSalesDeductionReversals">
+        <description>按 deductionId/orderId/statusId/requestId 过滤分页列出销售扣减冲销单（管理员）。</description>
+        <attribute name="reversalId" type="String" mode="IN" optional="true"/>
+        <attribute name="requestId" type="String" mode="IN" optional="true"/>
+        <attribute name="deductionId" type="String" mode="IN" optional="true"/>
+        <attribute name="orderId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="Integer" mode="IN" optional="true"/>
+        <attribute name="offset" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+</services>

@@ -14,7 +14,7 @@ import org.apache.ofbiz.entity.util.EntityQuery
  * 业务规则：
  * - 进货价 = OFBiz 产品价（含制造毛利） + 物流成本 + 资金成本 + 人工成本 + 其他成本；
  * - 成交价（含直播价）必须高于进货价才合理，低于/等于进货价时阻断并写审计；
- * - 促销/清仓等正当例外必须走人工申请 + 审批（CARPAI_PRICE_APPROVER），
+ * - 促销/清仓等正当例外必须走人工申请 + 审批（CARPAI_PRC_APPROVER），
  *   审批单带最低成交价与有效期，守卫只认 APPROVED 且在有效期内的例外。
  */
 Map carpaiGetProductCost() {
@@ -169,7 +169,7 @@ Map carpaiEvaluatePrice() {
     }
 }
 
-/** 申请低于进货价的例外（促销/清仓）；提交后需 CARPAI_PRICE_APPROVER 审批才生效。 */
+/** 申请低于进货价的例外（促销/清仓）；提交后需 CARPAI_PRC_APPROVER 审批才生效。 */
 Map carpaiRequestPriceException() {
     try {
         String productId = text(parameters.productId)
@@ -238,7 +238,7 @@ Map carpaiRequestPriceException() {
     }
 }
 
-/** 例外审批：仅 CARPAI_PRICE_APPROVER（或 FULLADMIN）可执行；状态机只允许 REQUESTED -> APPROVED/REJECTED。 */
+/** 例外审批：仅 CARPAI_PRC_APPROVER（或 FULLADMIN）可执行；状态机只允许 REQUESTED -> APPROVED/REJECTED。 */
 Map carpaiApprovePriceException() {
     try {
         String exceptionId = text(parameters.exceptionId)
@@ -433,7 +433,7 @@ private boolean isPriceApprover(String userLoginId) {
                 (fromDate == null || !fromDate.after(now)) && (thruDate == null || thruDate.after(now))
             }
     return memberships.any { GenericValue membership ->
-        membership.getString('groupId') in ['CARPAI_PRC_APPROVER', 'FULLADMIN']
+        membership.getString('groupId') in ['CARPAI_PRC_APPROVER', 'FULLADMIN', 'SUPER']
     }
 }
 

@@ -23,6 +23,10 @@ under the License.
         xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/ofbiz-component.xsd">
     <!-- CarpAI 侧通过 /rest/carpai/* 读取业务数据；api 目录由 OFBizApiConfig 自动扫描。 -->
     <resource-loader name="main" type="component"/>
+    <entity-resource type="model" reader-name="main" loader="main" location="entitydef/entitymodel-warehouse-foundation.xml"/>
+    <entity-resource type="model" reader-name="main" loader="main" location="entitydef/entitymodel-sales-correction.xml"/>
+    <entity-resource type="data" reader-name="seed" loader="main" location="data/WarehouseFoundationSeedData.xml"/>
+    <entity-resource type="data" reader-name="ext" loader="main" location="data/WarehouseFoundationDealerDemoData.xml"/>
     <service-resource type="model" loader="main" location="servicedef/services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/aftersale-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/live-services.xml"/>
@@ -32,12 +36,17 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/seller-profit-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/seller-stocking-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/seller-compliance-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/warehouse-foundation-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/purchase-cost-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/live-stock-policy-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/sales-correction-services.xml"/>
     <service-resource type="eca" loader="main" location="servicedef/bizac.xml"/>
     <test-suite loader="main" location="testdef/push-e2e-tests.xml"/>
     <test-suite loader="main" location="testdef/live-services-tests.xml"/>
     <test-suite loader="main" location="testdef/seller-profit-tests.xml"/>
     <test-suite loader="main" location="testdef/seller-stocking-tests.xml"/>
     <test-suite loader="main" location="testdef/seller-compliance-tests.xml"/>
+    <test-suite loader="main" location="testdef/facility-mapping-tests.xml"/>
 
     <!-- SOFBiz 统一登录换票入口：/sso/control/login?ticket=... 建立 OFBiz Web 会话后跳 /webtools -->
     <webapp name="carpai-sso"

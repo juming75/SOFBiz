@@ -630,6 +630,65 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
+  /carpai/live/products/{liveProductId}/stock-policy:
+    parameters:
+      - $ref: "#/components/parameters/LiveProductId"
+    get:
+      tags: [live-products]
+      operationId: carpaiLiveGetStockPolicy
+      summary: 查询直播商品 ATP 软配额策略
+      responses:
+        "200":
+          description: 直播库存策略；未配置时返回 INDEPENDENT 默认策略
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStockPolicyEnvelope"
+        "404":
+          $ref: "#/components/responses/LiveProductNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      tags: [live-products]
+      operationId: carpaiLiveUpsertStockPolicy
+      summary: 新增或更新直播商品 ATP 软配额策略
+      description: |
+        `INDEPENDENT` 保持直播间手工配额；`FACILITY_ATP` 使用 OFBiz 分仓可承诺量扣减安全库存后的软上限。
+        该配额用于直播加车/结算前提示与预校验，不是强库存预留；最终库存一致性由订单创建同事务硬扣减保证。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveStockPolicyUpsertRequest"
+      responses:
+        "200":
+          description: 更新后的策略
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStockPolicyEnvelope"
+        "201":
+          description: 新建的策略
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStockPolicyEnvelope"
+        "403":
+          description: 无直播库存策略管理权限（40310）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "422":
+          description: 策略参数或仓库映射非法（42258）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
   # ── 4.5 直播价与库存校验（T9） ─────────────────────────────────────────
   /carpai/live/sessions/{liveSessionId}/validate:
     parameters:
@@ -2112,6 +2171,24 @@ components:
         - type: object
           properties:
             data: { $ref: "#/components/schemas/ProductClickResult" }
+    LiveStockPolicy:
+      type: object
+      properties:
+        liveProductId: { type: string }
+        liveSessionId: { type: string }
+        productId: { type: string }
+        stockSourceTypeId: { type: string, enum: [INDEPENDENT, FACILITY_ATP] }
+        facilityId: { type: string, nullable: true }
+        safetyStock: { type: integer, minimum: 0 }
+        activeFlag: { type: string, enum: [Y, N] }
+        note: { type: string, nullable: true }
+        hardDeductionAuthority: { type: string, example: OFBIZ_ORDER_TRANSACTION }
+    LiveStockPolicyEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveStockPolicy" }
     LiveCheckoutValidateEnvelope:
       allOf:
         - $ref: "#/components/schemas/LiveEnvelope"
@@ -2288,6 +2365,15 @@ components:
         displaySeq: { type: integer }
         stockQuota: { type: integer }
         lpStatusId: { type: string, enum: [LP_PENDING, LP_SHOWING, LP_PINNED, LP_REMOVED] }
+    LiveStockPolicyUpsertRequest:
+      type: object
+      required: [stockSourceTypeId]
+      properties:
+        stockSourceTypeId: { type: string, enum: [INDEPENDENT, FACILITY_ATP] }
+        facilityId: { type: string, description: FACILITY_ATP 来源仓；为空时按 GW 角色映射解析 }
+        safetyStock: { type: integer, minimum: 0, default: 0 }
+        activeFlag: { type: string, enum: [Y, N], default: Y }
+        note: { type: string }
     LiveCheckoutValidateRequest:
       type: object
       description: items 与 productId+quantity 二选一；quantity 缺省 1

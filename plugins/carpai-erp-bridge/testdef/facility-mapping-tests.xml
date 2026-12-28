@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+D2 主体-店铺-仓库角色映射回归（40307/40412/40430/40914/42255）。
+运行方式: gradle ofbiz 测试任务，component=carpai-erp-bridge，suitename=carpaifacilitymapping。
+前提: 新实体 CarpaiFacilityMapping 已随 entitymodel-warehouse-foundation.xml 装载。
+-->
+<test-suite suite-name="carpaifacilitymapping"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/test-suite.xsd">
+    <test-case case-name="facilityMappingServices">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiFacilityMappingServicesTests"/>
+    </test-case>
+</test-suite>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  仓储共同底座 D2 经销商仓型模板（ext only）：
+  商品仓/批次仓/在途仓/售后仓/海外仓。仅本地演示与 ext reader 装载，不进入生产 seed。
+-->
+<entity-engine-xml>
+    <FacilityType facilityTypeId="CARPAI_WH_BATCH" parentTypeId="WAREHOUSE" hasTable="N" description="经销商批次仓"/>
+    <FacilityType facilityTypeId="CARPAI_WH_INTRANSIT" parentTypeId="WAREHOUSE" hasTable="N" description="在途仓"/>
+
+    <!-- Facility.facilityId 物理列宽为 varchar(20)，经销商演示仓统一使用短键 CDLR_* -->
+    <Facility facilityId="CDLR_GOODS" facilityTypeId="CARPAI_WH_GOODS" ownerPartyId="_NA_" facilityName="经销商演示商品仓"/>
+    <Facility facilityId="CDLR_BATCH" facilityTypeId="CARPAI_WH_BATCH" ownerPartyId="_NA_" facilityName="经销商演示批次仓"/>
+    <Facility facilityId="CDLR_TRNST" facilityTypeId="CARPAI_WH_INTRANSIT" ownerPartyId="_NA_" facilityName="经销商演示在途仓"/>
+    <Facility facilityId="CDLR_AS" facilityTypeId="CARPAI_WH_AS" ownerPartyId="_NA_" facilityName="经销商演示售后仓"/>
+    <Facility facilityId="CDLR_OVRS" facilityTypeId="CARPAI_WH_OVERSEAS" ownerPartyId="_NA_" facilityName="经销商演示海外仓"/>
+
+    <CarpaiFacilityMapping mappingId="FM_DLR_GOODS" storeCode="dlr-demo" facilityRole="GW" facilityId="CDLR_GOODS" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_DLR_BATCH" storeCode="dlr-demo" facilityRole="BATCH" facilityId="CDLR_BATCH" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_DLR_TRANSIT" storeCode="dlr-demo" facilityRole="IN_TRANSIT" facilityId="CDLR_TRNST" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_DLR_AS" storeCode="dlr-demo" facilityRole="AS" facilityId="CDLR_AS" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+    <CarpaiFacilityMapping mappingId="FM_DLR_OVERSEAS" storeCode="dlr-demo" facilityRole="OVERSEAS" facilityId="CDLR_OVRS" priority="100" statusId="ACTIVE" sourceType="SEED" createdByUserLogin="system" createdDate="2026-12-28 00:00:00.0"/>
+</entity-engine-xml>
