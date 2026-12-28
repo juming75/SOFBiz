@@ -38,6 +38,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/carpai/inventory/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 仓间库存调拨（成品仓 -> 商品仓等），事务 + 幂等 + 源仓 ATP 校验 */
+        post: operations["transferErpInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/facility-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询主体-店铺-商品-仓库角色映射 */
+        get: operations["carpaiListFacilityMappings"];
+        put?: never;
+        /** 创建或更新仓库角色映射（同作用域 ACTIVE 唯一） */
+        post: operations["carpaiUpsertFacilityMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/facility-mappings/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 按商品/品类/店铺/主体解析目标仓库角色
+         * @description 评分顺序为精确商品 1000、商品前缀 500、品类 100、店铺 50、Party 20，再加 priority；仅返回 ACTIVE 且角色匹配的映射。
+         */
+        post: operations["carpaiResolveFacilityMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/facility-mappings/{mappingId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启用/停用仓库映射 */
+        post: operations["carpaiSetFacilityMappingStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/channels/{channelCode}/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询渠道库存分配列表 */
+        get: operations["listChannelAllocations"];
+        put?: never;
+        /**
+         * 创建渠道库存分配批次（不改变物理 onHand，自由可分配校验 + requestId 幂等）
+         * @description 自由可分配 = 仓物理 ATP - 所有渠道 ACTIVE 分配余量；不足返回 422/42244。
+         *     同 requestId 同内容返回 200 且 `idempotentReplay=true`；同 requestId 不同内容返回 409/40901。
+         *     每笔写操作写入 `CarpaiChannelAllocationEntry(entryType=ALLOCATE)` 流水。
+         */
+        post: operations["createChannelAllocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/channels/{channelCode}/allocations/{allocationId}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 释放渠道库存分配余量（幂等键 release:allocationId:requestId）
+         * @description quantity 省略时释放全部剩余量；超过剩余可释放量返回 422/42245；
+         *     批次已关闭返回 409/40909；不存在或跨渠道返回 404/40420。
+         */
+        post: operations["releaseChannelAllocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/channels/{channelCode}/inventory/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询渠道分仓库存与可售快照
+         * @description freeToAllocate = atp - 所有渠道 ACTIVE 分配余量；
+         *     DEDICATED 卖可售 = max(0, 本渠道 allocatedRemaining - buffer)；
+         *     SHARED 可售 = max(0, freeToAllocate - buffer)。
+         */
+        get: operations["getChannelInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/channels/{channelCode}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 只读渠道对账快照（分配头/流水、DEDICATED 扣减、相关库存余额）
+         * @description 只读聚合，不做任何写入；差异分类与平台侧 blocked 标注由 Medusa 侧 reconcileSummary 完成。
+         */
+        get: operations["reconcileChannel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/carpai/prices/{productId}": {
         parameters: {
             query?: never;
@@ -77,6 +235,264 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/carpai/orders/{orderId}/inventory-deduct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * R3 销售出库硬扣减（历史订单补扣/重放，一订单仅扣减一次）
+         * @description 订单创建时已在同一事务内自动扣减商品仓镜像仓库存（唯一硬扣减点）；
+         *     本接口用于历史订单补扣或排障重放：首次执行返回 201，已存在扣减单返回 200 且 `idempotentReplay=true`。
+         *     可用量不足时按可用量扣减并把短缺量写入扣减明细，不产生负库存。
+         */
+        post: operations["deductErpOrderInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/orders/{orderId}/inventory-deduction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询订单销售出库扣减单（含请求量/实扣量/短缺量与扣减仓库） */
+        get: operations["getErpOrderInventoryDeduction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/sales-deduction-reversals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询销售扣减人工冲销单列表（仅 FULLADMIN/CARPAI_INV_ADJUSTER） */
+        get: operations["listSalesDeductionReversals"];
+        put?: never;
+        /**
+         * 创建销售扣减人工冲销单并正向回补目标仓库存
+         * @description 仅允许 `FULLADMIN` 或 `CARPAI_INV_ADJUSTER`。客户退货必须走
+         *     `/carpai/after-sales/{channelAfterSaleId}/receive`；`reasonCode=CUSTOMER_RETURN`
+         *     会返回 422/42257。
+         *
+         *     `requestId` 为幂等键：同键同业务指纹返回 200 与 `idempotentReplay=true`；
+         *     同键不同业务内容返回 409/40915。累计冲销量不得超过原扣减明细的
+         *     `deductedQuantity`，否则返回 422/42257。
+         *
+         *     本接口只追加 `CarpaiSalesDeductionReversal/Item` 与正向库存流水，
+         *     不修改或删除原 `CarpaiSalesDeduction/Item`。强一致销售扣减的唯一权威仍为
+         *     `carpaiCreateOrder` 同事务。
+         */
+        post: operations["createSalesDeductionReversal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/sales-deduction-reversals/{reversalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询单张销售扣减人工冲销单（含明细和库存流水锚点） */
+        get: operations["getSalesDeductionReversal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/auth/sso-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 统一登录服务端补签一次性换票（Storefront → Medusa Admin SSO）
+         * @description 需服务账号 Bearer 鉴权。仅用于已由 Storefront 校验统一会话角色的服务端调用，
+         *     为 FACTORY/MERCHANT/BUYER 账号重新签发 60s 单次消费换票；账号禁用或无业务角色返回 40303。
+         */
+        post: operations["issueErpSsoTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/auth/bind-medusa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 绑定 OFBiz 统一账号 ↔ Medusa 管理员用户（写 CarpaiIdentityMap.medusaUserId）
+         * @description 仅 FACTORY/MERCHANT 且启用账号可绑定；BUYER 或无业务角色返回 40303。
+         */
+        post: operations["bindErpMedusaIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/auth/unified-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 统一登录历史账号迁移清单（服务鉴权，仅返回脱敏邮箱与邮箱哈希）
+         * @description 返回已分配 SOFBiz 业务角色的 OFBiz 账号（含 BUYER 以便迁移脚本输出 excluded_buyer），不返回明文邮箱或密钥。
+         */
+        get: operations["listErpUnifiedAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/auth/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 统一登录认证审计抽样查询（服务鉴权，脱敏标识） */
+        get: operations["listErpAuthAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/after-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 渠道售后/退货/退款/换货/质量异议写入 OFBiz
+         * @description 统一售后入口。`type=return/refund/exchange` 映射 OFBiz ReturnHeader/ReturnItem；
+         *     `type=quality_dispute` 写入 CarpaiQualityDispute，并可关联 Return。
+         *     幂等键取 `idempotencyKey`，重复请求返回首次 OFBiz 单据。
+         */
+        post: operations["createErpAfterSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/after-sales/{channelAfterSaleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按渠道售后 ID 查询 OFBiz 售后与状态历史 */
+        get: operations["getErpAfterSale"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/after-sales/{channelAfterSaleId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 更新 OFBiz 售后状态并向 Medusa 发送 Webhook
+         * @description 供 OFBiz 内部售后处理或集成测试驱动状态迁移；服务必须幂等并产生稳定 eventId。
+         */
+        post: operations["updateErpAfterSaleStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/reconciliation/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 拉取日对账所需订单、行、退款/退货/质量异议快照 */
+        get: operations["getErpDailyReconciliationSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hooks/ofbiz/after-sale-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** OFBiz 向 Medusa 回传售后状态 */
+        post: operations["onErpAfterSaleStatusChanged"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hooks/ofbiz/order-status": {
         parameters: {
             query?: never;
@@ -98,10 +514,585 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/carpai/cost-snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询采购/制造成本快照（敏感，仅成本管理员） */
+        get: operations["carpaiListCostSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/purchase-cost-backfills/{backfillId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重试/补偿采购收货成本回填台账 */
+        post: operations["retryPurchaseCostBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/purchase-receipts/{receiptId}/cost-backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按收货单手动触发采购成本回填 */
+        post: operations["backfillPurchaseReceiptCost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/costs/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询成本要素费率（P1a 利润瀑布） */
+        get: operations["listCostRates"];
+        put?: never;
+        /** 新增成本要素费率（rateKey 幂等，同键不同体 40910） */
+        post: operations["createCostRate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/costs/rates/{rateId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用成本要素费率（不改历史快照，重复停用幂等） */
+        post: operations["disableCostRate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/costs/fx-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询人工维护汇率 */
+        get: operations["listFxRates"];
+        put?: never;
+        /** 新增人工汇率（fxKey 幂等，同键不同体 40910） */
+        post: operations["createFxRate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/margin/waterfall/compute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按订单行计算/重算利润瀑布快照 */
+        post: operations["computeMarginWaterfall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/margin/waterfall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询落地成本快照与要素明细 */
+        get: operations["queryMarginWaterfall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/margin/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 聚合真实毛利与覆盖率 */
+        get: operations["getMarginSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/margin/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 检查必需成本要素配置缺口 */
+        get: operations["listMarginGaps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/warehouses/overseas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询海外仓档案 */
+        get: operations["listOverseasWarehouses"];
+        put?: never;
+        /** 登记海外仓（映射 OFBiz Facility） */
+        post: operations["createOverseasWarehouse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/params": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询备货参数（支持 asOf 生效过滤） */
+        get: operations["listStockingParams"];
+        put?: never;
+        /** 新增备货参数（paramKey 幂等） */
+        post: operations["createStockingParam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/inbounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询在途登记 */
+        get: operations["listStockingInbounds"];
+        put?: never;
+        /** 登记在途（requestId 幂等） */
+        post: operations["createStockingInbound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询规则版本 */
+        get: operations["listStockingRules"];
+        put?: never;
+        /** 创建规则版本（DRAFT） */
+        post: operations["createStockingRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/rules/{ruleVersionId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 激活规则并自动 RETIRED 旧版本 */
+        post: operations["activateStockingRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/advice/compute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 计算备货建议（同日同信号幂等） */
+        post: operations["computeStockingAdvice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询备货建议（默认每仓×商品最新） */
+        get: operations["queryStockingAdvice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/advice/{adviceId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 人工确认（只写决策表+审计） */
+        post: operations["confirmStockingAdvice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/stocking/advice/{adviceId}/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询备货确认记录 */
+        get: operations["listStockingConfirmations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询合规规则（品类/市场/类型/状态/编码过滤） */
+        get: operations["listComplianceRules"];
+        put?: never;
+        /** 录入候选合规规则（DRAFT，ruleKey 幂等） */
+        post: operations["createComplianceRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询合规规则详情与全部版本 */
+        get: operations["getComplianceRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/rules/{ruleId}/submit-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交候选规则给商家财务复核（DRAFT → PENDING_REVIEW） */
+        post: operations["submitComplianceRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/rules/{ruleId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 商家财务复核规则（VERIFY → VERIFIED；REJECT → DRAFT） */
+        post: operations["reviewComplianceRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/rules/{ruleId}/expire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标记合规规则过期（保留版本与审计） */
+        post: operations["expireComplianceRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询合规证据 */
+        get: operations["listComplianceEvidence"];
+        put?: never;
+        /** 登记合规证据（evidenceKey 幂等） */
+        post: operations["createComplianceEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 品类×市场合规清单（适用规则/证据缺口/估算成本；未复核不视为通过） */
+        get: operations["lookupCompliance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/gate/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 合规门禁检查（Listing 发布预检接入，记录检查与审计） */
+        post: operations["checkComplianceGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/compliance/gate/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询合规门禁检查记录 */
+        get: operations["listComplianceGateChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AfterSaleCreateRequest: {
+            idempotencyKey: string;
+            /** @description Medusa 售后单 ID */
+            channelAfterSaleId: string;
+            /** @description OFBiz externalId 使用的确定性短键 */
+            channelOrderId: string;
+            medusaOrderId?: string;
+            /** @enum {string} */
+            type: "return" | "refund" | "exchange" | "quality_dispute";
+            status?: string;
+            /** @example RTN_DEFECTIVE_ITEM */
+            reasonCode?: string;
+            reason?: string;
+            description?: string;
+            /** @description 十进制金额字符串；退货可省略，退款/质量索赔建议提供 */
+            requestedAmount?: string;
+            /** @example CNY */
+            currencyUomId?: string;
+            /** Format: email */
+            customerEmail?: string;
+            items?: components["schemas"]["AfterSaleItem"][];
+            /** Format: date-time */
+            occurredAt?: string;
+        };
+        AfterSaleItem: {
+            /** @description Medusa 订单行 ID；服务端转换为 OFBiz 短键/OrderItem externalId */
+            orderLineId: string;
+            lineExternalId?: string;
+            productId?: string;
+            quantity: number;
+            unitAmount?: string;
+            reasonCode?: string;
+            note?: string;
+        };
+        AfterSaleStatusUpdateRequest: {
+            eventId: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "ACCEPTED" | "RECEIVED" | "COMPLETED" | "REFUNDED" | "MAN_REFUND" | "CANCELLED" | "REJECTED";
+            /** Format: date-time */
+            occurredAt?: string;
+            message?: string;
+        };
+        AfterSaleStatusEvent: {
+            eventId: string;
+            channelAfterSaleId: string;
+            channelOrderId?: string;
+            ofbizReturnId?: string;
+            ofbizDisputeId?: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "ACCEPTED" | "RECEIVED" | "COMPLETED" | "REFUNDED" | "MAN_REFUND" | "CANCELLED" | "REJECTED";
+            /** Format: date-time */
+            occurredAt: string;
+            message?: string;
+        };
+        AfterSaleDocument: {
+            channelAfterSaleId?: string;
+            afterSaleId?: string;
+            returnId?: string;
+            disputeId?: string;
+            channelOrderId?: string;
+            orderId?: string;
+            type?: string;
+            status?: string;
+            totalAmount?: string;
+            items?: {
+                [key: string]: unknown;
+            }[];
+            statusHistory?: {
+                [key: string]: unknown;
+            }[];
+        };
+        AfterSaleEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["AfterSaleDocument"];
+        };
+        ReconciliationSnapshotEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                /** Format: date-time */
+                windowStart?: string;
+                /** Format: date-time */
+                windowEnd?: string;
+                orders?: {
+                    [key: string]: unknown;
+                }[];
+                afterSales?: {
+                    [key: string]: unknown;
+                }[];
+                totals?: {
+                    [key: string]: unknown;
+                };
+            };
+        };
         Envelope: {
             /**
              * @description 0 = 成功；非 0 为业务错误码
@@ -171,6 +1162,53 @@ export interface components {
             /** Format: date-time */
             asOf: string;
         };
+        InventoryTransferRequest: {
+            /** @example CTN-001 */
+            productId: string;
+            /**
+             * @description 源仓，如成品仓 CARPAI_FAC_CTN_FG
+             * @example CARPAI_FAC_CTN_FG
+             */
+            fromFacilityId: string;
+            /**
+             * @description 目标仓，如商品仓镜像仓 CARPAI_FAC_CTN_GW
+             * @example CARPAI_FAC_CTN_GW
+             */
+            toFacilityId: string;
+            /** @example 100 */
+            quantity: number;
+            /**
+             * @description 幂等请求键（同键同内容重放返回 200 与原结果）
+             * @example alloc-20261226-0001
+             */
+            requestId: string;
+            note?: string;
+        };
+        InventoryTransferEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["InventoryTransferResult"];
+        };
+        InventoryTransferResult: {
+            transferId: string;
+            requestId: string;
+            productId: string;
+            fromFacilityId: string;
+            toFacilityId: string;
+            quantity: number;
+            /** @example TRANSFER_COMPLETED */
+            statusId: string;
+            /** Format: date-time */
+            completedAt?: string;
+            idempotentReplay?: boolean;
+            balances?: {
+                from?: components["schemas"]["FacilityInventoryBalance"];
+                to?: components["schemas"]["FacilityInventoryBalance"];
+            };
+        };
+        FacilityInventoryBalance: {
+            facilityId: string;
+            onHand: number;
+            availableToPromise: number;
+        };
         PriceEnvelope: components["schemas"]["Envelope"] & {
             data?: components["schemas"]["PriceQuote"];
         };
@@ -217,6 +1255,17 @@ export interface components {
             /** Format: date-time */
             placedAt: string;
             note?: string;
+            /**
+             * @description 可选渠道短码；写入 OrderAttribute CARPAI_CHANNEL_CODE
+             * @example PARK
+             */
+            channelCode?: string;
+            /**
+             * @description DEDICATED 仅消耗匹配渠道分配且只从有分配仓扣减；SHARED 保持原行为
+             * @default SHARED
+             * @enum {string}
+             */
+            inventoryMode: "SHARED" | "DEDICATED";
         };
         OrderLine: {
             /** @description Medusa line_item.id */
@@ -265,6 +1314,498 @@ export interface components {
             /** Format: date-time */
             acceptedAt: string;
             warnings?: string[];
+            inventoryDeduction?: components["schemas"]["SalesDeductionDocument"];
+        };
+        SalesDeductionItem: {
+            /** @description 原销售扣减明细 ID，D5 人工冲销优先使用该定位键 */
+            deductionItemId: string;
+            deductionId: string;
+            orderItemSeqId: string;
+            /** @example CTN-001 */
+            productId: string;
+            /** @example CARPAI_FAC_CTN_GW */
+            facilityId: string;
+            /** @example 2 */
+            requestedQuantity: number;
+            /** @example 2 */
+            deductedQuantity: number;
+            /** @example 0 */
+            shortQuantity: number;
+            /**
+             * @description 备用扣减仓（对应成品仓，商品仓镜像仓可用不足时补扣；未触发补扣时缺省）
+             * @example CARPAI_FAC_CTN_FG
+             */
+            fallbackFacilityId?: string | null;
+            /**
+             * @description 从备用成品仓补扣的数量（未补扣为 0）
+             * @example 2
+             */
+            fallbackDeductedQuantity?: number;
+            inventoryItemId?: string;
+        };
+        SalesDeductionDocument: {
+            deductionId?: string;
+            orderId: string;
+            channelOrderId?: string;
+            storeId?: string;
+            /** @enum {string} */
+            statusId: "DEDUCTION_PENDING" | "DEDUCTION_COMPLETED" | "DEDUCTION_SHORTAGE";
+            totalRequested: number;
+            totalDeducted: number;
+            totalShortage: number;
+            /** Format: date-time */
+            createdDate?: string;
+            idempotentReplay: boolean;
+            channelAllocation?: components["schemas"]["OrderChannelAllocationSummary"];
+            items: components["schemas"]["SalesDeductionItem"][];
+        };
+        SalesDeductionEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["SalesDeductionDocument"];
+        };
+        FacilityMappingUpsertRequest: {
+            mappingId?: string;
+            partyId?: string;
+            storeId?: string;
+            /** @description 店铺/渠道编码；直播场次若只有 ProductStore ID，需先映射到 storeCode */
+            storeCode?: string;
+            productId?: string;
+            productPrefix?: string;
+            categoryId?: string;
+            /** @enum {string} */
+            facilityRole: "RAW" | "WIP" | "FG" | "GW" | "AS" | "BATCH" | "IN_TRANSIT" | "OVERSEAS";
+            facilityId: string;
+            /** @default 100 */
+            priority: number;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            statusId: "ACTIVE" | "DISABLED";
+            /**
+             * @default MANUAL
+             * @enum {string}
+             */
+            sourceType: "SEED" | "MANUAL" | "IMPORT";
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+            note?: string;
+        };
+        FacilityMappingResolveRequest: {
+            /** @enum {string} */
+            facilityRole: "RAW" | "WIP" | "FG" | "GW" | "AS" | "BATCH" | "IN_TRANSIT" | "OVERSEAS";
+            productId?: string;
+            storeId?: string;
+            storeCode?: string;
+            partyId?: string;
+            categoryId?: string;
+            /** @description 显式仓库 ID；提供后直接返回 EXPLICIT 解析结果，跳过评分 */
+            facilityId?: string;
+        };
+        FacilityMappingDocument: {
+            mappingId: string;
+            partyId?: string | null;
+            storeId?: string | null;
+            storeCode?: string | null;
+            productId?: string | null;
+            productPrefix?: string | null;
+            categoryId?: string | null;
+            facilityRole: string;
+            facilityId: string;
+            priority?: number;
+            /** @enum {string} */
+            statusId: "ACTIVE" | "DISABLED";
+            sourceType?: string;
+            /** @description RESOLVE 接口返回 MAPPING/EXPLICIT */
+            source?: string;
+            score?: number;
+            note?: string | null;
+            /** Format: date-time */
+            validFrom?: string | null;
+            /** Format: date-time */
+            validTo?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        FacilityMappingEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["FacilityMappingDocument"];
+        };
+        FacilityMappingListEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                items: components["schemas"]["FacilityMappingDocument"][];
+                count: number;
+                total?: number;
+                limit?: number;
+                offset?: number;
+            };
+        };
+        CostSnapshotDocument: {
+            snapshotId: string;
+            productId: string;
+            facilityId?: string | null;
+            /** @enum {string} */
+            costDomain: "PURCHASE" | "MANUFACTURING" | "LANDED" | "ADJUSTMENT";
+            sourceType?: string | null;
+            sourceId?: string | null;
+            unitCost?: number | string | null;
+            quantity?: number | string | null;
+            totalCost?: number | string | null;
+            currencyUomId?: string | null;
+            weightedAvgUnitCost?: number | string | null;
+            cumulativeQuantity?: number | string | null;
+            cumulativeCost?: number | string | null;
+            detail?: unknown;
+            createdByUserLogin?: string | null;
+            /** Format: date-time */
+            createdDate?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        CostSnapshotListEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                items: components["schemas"]["CostSnapshotDocument"][];
+                count: number;
+            };
+        };
+        PurchaseCostRetryRequest: {
+            receiptId?: string;
+            productId?: string;
+            facilityId?: string;
+            orderId?: string;
+            orderItemSeqId?: string;
+            inventoryItemId?: string;
+            unitCost?: number;
+            quantityAccepted?: number;
+        } & {
+            [key: string]: unknown;
+        };
+        PurchaseCostBackfillDocument: {
+            backfillId?: string;
+            receiptId?: string;
+            productId?: string;
+            facilityId?: string | null;
+            orderId?: string | null;
+            orderItemSeqId?: string | null;
+            inventoryItemId?: string | null;
+            statusId?: string;
+            attemptCount?: number;
+            lastError?: string | null;
+            weightedAvgUnitCost?: number | null;
+            idempotentReplay?: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        PurchaseCostBackfillEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["PurchaseCostBackfillDocument"];
+        };
+        SalesDeductionReversalItemInput: {
+            /** @description 原扣减明细 ID；优先使用，缺失时用 orderItemSeqId/productId 唯一定位 */
+            deductionItemId?: string;
+            orderItemSeqId?: string;
+            productId?: string;
+            quantity: number;
+        };
+        SalesDeductionReversalCreateRequest: {
+            /** @description 客户端幂等键；同键同体返回原单，同键异体返回 409/40915 */
+            requestId: string;
+            /** @description 原销售扣减单 ID；与 orderId 至少提供一个 */
+            deductionId?: string;
+            orderId?: string;
+            /**
+             * @description 人工冲销原因码；CUSTOMER_RETURN 被拒绝并引导走售后收货
+             * @example ERROR_DEDUCTION
+             */
+            reasonCode: string;
+            /**
+             * @description 冲销库存正向调回的目标仓
+             * @example CARPAI_FAC_CTN_GW
+             */
+            targetFacilityId: string;
+            note?: string;
+            /** @description 可选预留审批/执行人；缺省取当前登录态 */
+            approvalUserLoginId?: string;
+            items: components["schemas"]["SalesDeductionReversalItemInput"][];
+        };
+        SalesDeductionReversalItem: {
+            reversalItemId: string;
+            deductionItemId: string;
+            deductionId: string;
+            orderId: string;
+            orderItemSeqId?: string | null;
+            productId: string;
+            /** @description 原扣减明细记录的扣减仓（追溯用） */
+            facilityId?: string | null;
+            targetFacilityId: string;
+            inventoryItemId?: string | null;
+            inventoryItemDetailSeqId?: string | null;
+            quantity: number;
+            originalDeductedQuantity: number;
+            cumulativeReversedQuantity: number;
+            reasonCode: string;
+        };
+        SalesDeductionReversalDocument: {
+            reversalId: string;
+            requestId: string;
+            deductionId: string;
+            orderId: string;
+            channelOrderId?: string | null;
+            targetFacilityId: string;
+            reasonCode: string;
+            note?: string | null;
+            /** @enum {string} */
+            statusId: "REVERSAL_COMPLETED";
+            totalQuantity: number;
+            approvedByUserLogin?: string | null;
+            /** Format: date-time */
+            approvedDate?: string | null;
+            createdByUserLogin?: string | null;
+            /** Format: date-time */
+            createdDate?: string | null;
+            updatedByUserLogin?: string | null;
+            /** Format: date-time */
+            updatedDate?: string | null;
+            idempotentReplay: boolean;
+            items: components["schemas"]["SalesDeductionReversalItem"][];
+        };
+        SalesDeductionReversalEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["SalesDeductionReversalDocument"];
+        };
+        SalesDeductionReversalList: {
+            items: components["schemas"]["SalesDeductionReversalDocument"][];
+            count: number;
+            total?: number;
+            limit?: number;
+            offset?: number;
+        };
+        SalesDeductionReversalListEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["SalesDeductionReversalList"];
+        };
+        ChannelAllocationCreateRequest: {
+            /**
+             * @description 分配创建幂等键；与 Idempotency-Key 同时提供时必须一致
+             * @example ALLOC-PARK-20261227-001
+             */
+            requestId: string;
+            /** @example CTN-001 */
+            productId: string;
+            /**
+             * @description 缺省为商品默认商品仓（CARPAI_FAC_<SKU前缀>_GW 或 CARPAI_FAC_GOODS）
+             * @example CARPAI_FAC_CTN_GW
+             */
+            facilityId?: string;
+            /** @example 20 */
+            quantity: number;
+            note?: string;
+        };
+        ChannelAllocationReleaseRequest: {
+            /**
+             * @description 释放幂等键（流水键 release:allocationId:requestId）
+             * @example REL-PARK-20261227-001
+             */
+            requestId: string;
+            /**
+             * @description 省略时释放全部剩余量
+             * @example 5
+             */
+            quantity?: number;
+            note?: string;
+        };
+        ChannelAllocationDocument: {
+            /** @example 10001 */
+            allocationId: string;
+            requestId: string;
+            /** @example PARK */
+            channelCode: string;
+            /** @example CTN-001 */
+            productId: string;
+            /** @example CARPAI_FAC_CTN_GW */
+            facilityId: string;
+            /** @example 20 */
+            quantity: number;
+            /** @example 0 */
+            consumedQuantity: number;
+            /** @example 0 */
+            releasedQuantity: number;
+            /** @example 20 */
+            remainingQuantity: number;
+            /** @enum {string} */
+            statusId: "ACTIVE" | "CLOSED";
+            note?: string;
+            /** Format: date-time */
+            createdDate: string;
+            idempotentReplay: boolean;
+        };
+        ChannelAllocationEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["ChannelAllocationDocument"];
+        };
+        ChannelAllocationList: {
+            items: components["schemas"]["ChannelAllocationDocument"][];
+            total: number;
+        };
+        ChannelAllocationListEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["ChannelAllocationList"];
+        };
+        ChannelInventoryFacility: {
+            /** @example CARPAI_FAC_CTN_GW */
+            facilityId: string;
+            onHand: number;
+            atp: number;
+            /** @description 本渠道该仓 ACTIVE 分配余量 */
+            allocatedRemaining: number;
+            /** @description 其他渠道该仓 ACTIVE 分配余量 */
+            otherAllocated: number;
+            /** @description facilityAtp - 所有渠道 ACTIVE 分配余量 */
+            freeToAllocate: number;
+            /** @description DEDICATED=max(0, allocatedRemaining-buffer)；SHARED=max(0, freeToAllocate-buffer) */
+            sellable: number;
+        };
+        ChannelInventoryResponse: {
+            channelCode: string;
+            productId: string;
+            /** @enum {string} */
+            inventoryModeHint?: "SHARED" | "DEDICATED";
+            buffer?: number;
+            facilities: components["schemas"]["ChannelInventoryFacility"][];
+        };
+        ChannelInventoryEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["ChannelInventoryResponse"];
+        };
+        ChannelReconcileEntry: {
+            entryId: string;
+            allocationId: string;
+            channelCode: string;
+            productId: string;
+            facilityId: string;
+            /** @enum {string} */
+            entryType: "ALLOCATE" | "CONSUME" | "RELEASE" | "RETURN";
+            quantity: number;
+            orderId?: string;
+            orderItemSeqId?: string;
+            requestId?: string;
+            idempotencyKey: string;
+            /** Format: date-time */
+            createdDate: string;
+        };
+        ChannelReconcileDeduction: {
+            orderId: string;
+            deductionId?: string;
+            orderItemSeqId?: string;
+            productId: string;
+            facilityId?: string;
+            requestedQuantity?: number;
+            deductedQuantity: number;
+            shortQuantity?: number;
+            deductionStatusId?: string;
+            missingDeduction?: boolean;
+        };
+        ChannelReconcileInventory: {
+            productId: string;
+            facilityId: string;
+            onHand: number;
+            atp: number;
+            allocatedRemaining: number;
+            otherAllocated: number;
+            freeToAllocate: number;
+        };
+        ChannelReconcileResponse: {
+            channelCode: string;
+            /** Format: date-time */
+            generatedAt: string;
+            allocations: components["schemas"]["ChannelAllocationDocument"][];
+            entries: components["schemas"]["ChannelReconcileEntry"][];
+            deductions: components["schemas"]["ChannelReconcileDeduction"][];
+            inventory: components["schemas"]["ChannelReconcileInventory"][];
+        };
+        ChannelReconcileEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["ChannelReconcileResponse"];
+        };
+        OrderChannelAllocationConsumption: {
+            allocationId: string;
+            facilityId: string;
+            consumedQuantity: number;
+        };
+        OrderChannelAllocationSummary: {
+            channelCode: string;
+            /** @enum {string} */
+            inventoryMode: "SHARED" | "DEDICATED";
+            consumedTotal: number;
+            shortageQuantity: number;
+            allocations: components["schemas"]["OrderChannelAllocationConsumption"][];
+        };
+        SsoTicketRequest: {
+            /** @example admin */
+            userLoginId: string;
+        };
+        SsoTicketResult: {
+            userLoginId: string;
+            partyId?: string;
+            /** @enum {string} */
+            roleTypeId: "FACTORY" | "MERCHANT" | "BUYER";
+            identityId?: string;
+            ssoTicket: string;
+            /** @example 60 */
+            expiresIn: number;
+        };
+        SsoTicketEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["SsoTicketResult"];
+        };
+        BindMedusaIdentityRequest: {
+            /** @example admin */
+            userLoginId: string;
+            /** @example user_01MASNYHS5Q7ZAD76T1EJER42B */
+            medusaUserId: string;
+        };
+        BindMedusaIdentityResult: {
+            identityId: string;
+            userLoginId: string;
+            partyId?: string;
+            /** @enum {string} */
+            roleTypeId: "FACTORY" | "MERCHANT";
+            medusaUserId: string;
+        };
+        BindMedusaIdentityEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["BindMedusaIdentityResult"];
+        };
+        UnifiedAccountRecord: {
+            userLoginId: string;
+            /** @enum {string} */
+            roleTypeId: "FACTORY" | "MERCHANT" | "BUYER";
+            partyId?: string;
+            enabled: boolean;
+            emailMasked?: string;
+            /** @description 小写邮箱的 SHA-256 hex，用于与 Medusa 管理员邮箱匹配 */
+            emailHash?: string;
+            medusaUserId?: string;
+        };
+        UnifiedAccountsResponse: {
+            accounts: components["schemas"]["UnifiedAccountRecord"][];
+            total: number;
+        };
+        UnifiedAccountsEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["UnifiedAccountsResponse"];
+        };
+        AuthAuditRecord: {
+            auditId: string;
+            /** @example LOGIN_SUCCESS */
+            eventType: string;
+            userLoginId?: string;
+            roleTypeId?: string;
+            identifierMasked?: string;
+            /** @enum {string} */
+            result: "success" | "failure";
+            reason?: string;
+            /** Format: date-time */
+            createdDate: string;
+        };
+        AuthAuditListResponse: {
+            items: components["schemas"]["AuthAuditRecord"][];
+            total: number;
+            limit: number;
+            eventType?: string;
+        };
+        AuthAuditListEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["AuthAuditListResponse"];
         };
         OrderStatusEvent: {
             /** @description 事件唯一 ID，用于 Medusa 侧幂等 */
@@ -289,10 +1830,58 @@ export interface components {
                 detail?: string;
             } | null;
         };
+        SellerProfitEnvelope: components["schemas"]["Envelope"] & {
+            /** @description 利润瀑布/成本费率/汇率/缺口查询结果（字段见 contracts/mappings/seller-profit-stocking.md） */
+            data?: Record<string, never>;
+        };
+        SellerStockingEnvelope: components["schemas"]["Envelope"] & {
+            /** @description 海外仓/备货参数/在途/规则/建议/确认查询结果（字段见 contracts/mappings/seller-profit-stocking.md） */
+            data?: Record<string, never>;
+        };
+        SellerComplianceEnvelope: components["schemas"]["Envelope"] & {
+            /** @description 合规规则/证据/清单/门禁检查结果（字段见 contracts/mappings/seller-compliance.md） */
+            data?: Record<string, never>;
+        };
     };
     responses: {
         /** @description 对象不存在 */
         NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 缺少或无效的认证凭据（OFBiz JWT/Basic 换票失败） */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 账号禁用、无 SOFBiz 业务角色或角色不允许该操作（如 BUYER 绑定商户后台） */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 幂等冲突或非法状态迁移 */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 业务校验失败 */
+        UnprocessableEntity: {
             headers: {
                 [name: string]: unknown;
             };
@@ -376,6 +1965,438 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    transferErpInventory: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键；与 body.requestId 同时提供时必须一致 */
+                "Idempotency-Key"?: string;
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description 幂等重放（同 requestId 同内容，返回原调拨结果） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryTransferEnvelope"];
+                };
+            };
+            /** @description 调拨完成（源仓 -quantity，目标仓 +quantity） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryTransferEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    carpaiListFacilityMappings: {
+        parameters: {
+            query?: {
+                partyId?: string;
+                storeId?: string;
+                storeCode?: string;
+                productId?: string;
+                categoryId?: string;
+                facilityRole?: string;
+                statusId?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 映射列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMappingListEnvelope"];
+                };
+            };
+            /** @description 无仓库映射管理权限，业务码 40307 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    carpaiUpsertFacilityMapping: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityMappingUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description 映射已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMappingEnvelope"];
+                };
+            };
+            /** @description 映射已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMappingEnvelope"];
+                };
+            };
+            /** @description 无权限，业务码 40307 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 同作用域 ACTIVE 映射冲突，业务码 40914 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 参数非法，业务码 42255 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    carpaiResolveFacilityMapping: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityMappingResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description 命中的映射与解析评分 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMappingEnvelope"];
+                };
+            };
+            /** @description 未解析到可用映射，业务码 40430 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 参数非法，业务码 42255 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    carpaiSetFacilityMappingStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                mappingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    statusId: "ACTIVE" | "DISABLED";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 状态已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMappingEnvelope"];
+                };
+            };
+            /** @description 无权限，业务码 40307 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 映射不存在，业务码 40430 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listChannelAllocations: {
+        parameters: {
+            query?: {
+                productId?: string;
+                facilityId?: string;
+                statusId?: "ACTIVE" | "CLOSED";
+                /** @description 默认 50，范围 1-200 */
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                /** @example PARK */
+                channelCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分配列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelAllocationListEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createChannelAllocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 如提供必须与 body.requestId 一致 */
+                "Idempotency-Key"?: string;
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                /** @example PARK */
+                channelCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelAllocationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 幂等重放（同 requestId 同内容） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelAllocationEnvelope"];
+                };
+            };
+            /** @description 分配创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelAllocationEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    releaseChannelAllocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 如提供必须与 body.requestId 一致 */
+                "Idempotency-Key"?: string;
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                /** @example PARK */
+                channelCode: string;
+                /** @example 10001 */
+                allocationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelAllocationReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description 幂等重放（同 release 幂等键） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelAllocationEnvelope"];
+                };
+            };
+            /** @description 释放成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelAllocationEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getChannelInventory: {
+        parameters: {
+            query?: {
+                facilityId?: string;
+                buffer?: number;
+                /** @description 可选；缺省按该渠道是否存在有效分配推断 DEDICATED/SHARED */
+                inventoryMode?: "SHARED" | "DEDICATED";
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                /** @example PARK */
+                channelCode: string;
+                /** @example CTN-001 */
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 渠道分仓库存与可售快照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelInventoryEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    reconcileChannel: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 可选；仅返回指定 OFBiz 商品的相关分配/扣减/库存
+                 * @example CBL-001
+                 */
+                productId?: string;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                /** @example PARK */
+                channelCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 渠道只读对账快照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelReconcileEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["ServerError"];
         };
     };
@@ -466,6 +2487,489 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    deductErpOrderInventory: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                /** @example M2SO00001 */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 幂等重放（已存在扣减单） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDeductionEnvelope"];
+                };
+            };
+            /** @description 已执行扣减 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDeductionEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getErpOrderInventoryDeduction: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                /** @example M2SO00001 */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 扣减单（未扣减时 statusId=DEDUCTION_PENDING 且 items 为空） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDeductionEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listSalesDeductionReversals: {
+        parameters: {
+            query?: {
+                reversalId?: string;
+                requestId?: string;
+                deductionId?: string;
+                orderId?: string;
+                statusId?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 冲销单分页列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDeductionReversalListEnvelope"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createSalesDeductionReversal: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesDeductionReversalCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 同 requestId 同内容幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDeductionReversalEnvelope"];
+                };
+            };
+            /** @description 冲销单已创建，库存已回补 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDeductionReversalEnvelope"];
+                };
+            };
+            /** @description 无库存调整权限，业务码 40309 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 原扣减单或扣减明细不存在，业务码 40432 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description requestId 业务指纹冲突或状态冲突，业务码 40915 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 冲销数量、原因码、目标仓或退货流程误用，业务码 42257 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getSalesDeductionReversal: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                reversalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 冲销单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesDeductionReversalEnvelope"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description 冲销单不存在，业务码 40432 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    issueErpSsoTicket: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description 换票已签发 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoTicketEnvelope"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    bindErpMedusaIdentity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindMedusaIdentityRequest"];
+            };
+        };
+        responses: {
+            /** @description 绑定成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindMedusaIdentityEnvelope"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listErpUnifiedAccounts: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 账号清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnifiedAccountsEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listErpAuthAuditLogs: {
+        parameters: {
+            query?: {
+                /** @example LOGIN_SUCCESS */
+                eventType?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 认证审计样本 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthAuditListEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createErpAfterSale: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfterSaleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 幂等命中 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AfterSaleEnvelope"];
+                };
+            };
+            /** @description 已创建 OFBiz 售后/退货/质量异议单 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AfterSaleEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getErpAfterSale: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                channelAfterSaleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 售后单快照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AfterSaleEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateErpAfterSaleStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                channelAfterSaleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfterSaleStatusUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 状态已更新或重复事件已忽略 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AfterSaleEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getErpDailyReconciliationSnapshot: {
+        parameters: {
+            query?: {
+                date?: string;
+                windowStart?: string;
+                windowEnd?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OFBiz 对账快照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconciliationSnapshotEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    onErpAfterSaleStatusChanged: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-SOFBiz-Signature": string;
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfterSaleStatusEvent"];
+            };
+        };
+        responses: {
+            /** @description 已接收或重复/乱序事件已忽略 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 签名校验失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Medusa 售后单不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     onErpOrderStatusChanged: {
         parameters: {
             query?: never;
@@ -492,6 +2996,1425 @@ export interface operations {
             };
             /** @description 签名校验失败 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    carpaiListCostSnapshots: {
+        parameters: {
+            query?: {
+                productId?: string;
+                facilityId?: string;
+                costDomain?: "PURCHASE" | "MANUFACTURING" | "LANDED" | "ADJUSTMENT";
+                sourceType?: string;
+                sourceId?: string;
+                currencyUomId?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成本快照列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostSnapshotListEnvelope"];
+                };
+            };
+            /** @description 无成本管理员权限，业务码 40308 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    retryPurchaseCostBackfill: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                backfillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PurchaseCostRetryRequest"];
+            };
+        };
+        responses: {
+            /** @description 重试成功或幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseCostBackfillEnvelope"];
+                };
+            };
+            /** @description 无成本管理员权限，业务码 40308 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 回填台账不存在，业务码 40431 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 收货、数量或成本参数无效，业务码 42256 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    backfillPurchaseReceiptCost: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                receiptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PurchaseCostRetryRequest"];
+            };
+        };
+        responses: {
+            /** @description 回填成功或幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseCostBackfillEnvelope"];
+                };
+            };
+            /** @description 无成本管理员权限，业务码 40308 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 收货、数量或成本参数无效，业务码 42256 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listCostRates: {
+        parameters: {
+            query?: {
+                rateTypeId?: string;
+                productId?: string;
+                categoryCode?: string;
+                marketCode?: string;
+                channelCode?: string;
+                asOf?: string;
+                statusId?: string;
+                currencyUomId?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 费率列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            /** @description limit 等参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createCostRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            /** @description 请求参数缺失 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    disableCostRate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                rateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 已停用 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFxRates: {
+        parameters: {
+            query?: {
+                fromCurrencyUomId?: string;
+                toCurrencyUomId?: string;
+                asOf?: string;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 汇率列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createFxRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    computeMarginWaterfall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    orderId?: string;
+                    orderIds?: string[];
+                    recalculate?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 计算完成 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            /** @description 缺少 orderId/orderIds */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    queryMarginWaterfall: {
+        parameters: {
+            query?: {
+                orderId?: string;
+                productId?: string;
+                storeId?: string;
+                from?: string;
+                to?: string;
+                statusId?: string;
+                currencyUomId?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 快照列表与缺口 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            /** @description limit 等参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getMarginSummary: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                storeId?: string;
+                groupBy?: string;
+                currencyUomId?: string;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 聚合结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listMarginGaps: {
+        parameters: {
+            query?: {
+                productId?: string;
+                marketCode?: string;
+                channelCode?: string;
+                asOf?: string;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 缺口与已解析费率 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfitEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listOverseasWarehouses: {
+        parameters: {
+            query?: {
+                platformCode?: string;
+                marketCode?: string;
+                statusId?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 海外仓列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createOverseasWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    warehouseCode: string;
+                    warehouseName: string;
+                    warehouseType: string;
+                    platformCode: string;
+                    marketCode: string;
+                    countryCode: string;
+                    facilityId: string;
+                    sourceType: string;
+                    sourceRef?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listStockingParams: {
+        parameters: {
+            query?: {
+                paramType?: string;
+                warehouseId?: string;
+                categoryCode?: string;
+                productId?: string;
+                asOf?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 参数列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createStockingParam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    paramType: string;
+                    scopeType: string;
+                    warehouseId?: string;
+                    categoryCode?: string;
+                    productId?: string;
+                    paramValue: number;
+                    effectiveFrom: string;
+                    effectiveTo?: string;
+                    sourceType: string;
+                    sourceRef?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listStockingInbounds: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                productId?: string;
+                statusId?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 在途列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createStockingInbound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    requestId: string;
+                    warehouseId: string;
+                    productId: string;
+                    quantity: number;
+                    etaDate?: string;
+                    sourceType: string;
+                    sourceRef?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listStockingRules: {
+        parameters: {
+            query?: {
+                statusId?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 规则列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createStockingRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ruleVersionId: string;
+                    name: string;
+                    effectiveFrom: string;
+                    effectiveTo?: string;
+                    configJson: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    activateStockingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                ruleVersionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 激活成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 规则版本不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    computeStockingAdvice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    warehouseId?: string;
+                    warehouseIds?: string[];
+                    productId?: string;
+                    productIds?: string[];
+                    categoryCode?: string;
+                    categoryCodes?: string[];
+                    asOfDate?: string;
+                    ruleVersionId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 计算完成 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 缺少 warehouseId/warehouseIds */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 海外仓不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    queryStockingAdvice: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                productId?: string;
+                categoryCode?: string;
+                marketCode?: string;
+                adviceType?: string;
+                batchId?: string;
+                asOfDate?: string;
+                latestOnly?: boolean;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 建议列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    confirmStockingAdvice: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                adviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "ADOPTED" | "ADJUSTED" | "REJECTED";
+                    confirmedQtyMin?: number;
+                    confirmedQtyMax?: number;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 确认成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 建议不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listStockingConfirmations: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                adviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 确认记录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerStockingEnvelope"];
+                };
+            };
+            /** @description 建议不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listComplianceRules: {
+        parameters: {
+            query?: {
+                categoryCode?: string;
+                marketCode?: string;
+                ruleTypeId?: string;
+                statusId?: string;
+                ruleCode?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 规则列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createComplianceRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ruleCode: string;
+                    version: string;
+                    /** @enum {string} */
+                    categoryCode: "CONNECTED_VEHICLE" | "DRONE" | "UGV" | "TEXTILE";
+                    /** @enum {string} */
+                    marketCode: "US" | "EU" | "GB" | "JP" | "SEA" | "ME";
+                    /** @enum {string} */
+                    ruleTypeId: "CERTIFICATION" | "TAX_REGISTRATION" | "IMPORTER_QUALIFICATION" | "PRIVACY" | "LABELING" | "HS_TARIFF";
+                    title: string;
+                    requirement: string;
+                    /** @description JSON 数组字符串 [{code,name,mandatory}] */
+                    requiredEvidence: string;
+                    /** @enum {string} */
+                    mandatoryFlag?: "Y" | "N";
+                    estimatedCost?: number;
+                    costCurrencyUomId?: string;
+                    costNote?: string;
+                    effectiveFrom: string;
+                    effectiveTo?: string;
+                    sourceUrl: string;
+                    sourceExcerpt: string;
+                    sourceRetrievedDate: string;
+                    supersedesRuleId?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getComplianceRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 规则详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 合规规则不存在（40428） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    submitComplianceRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 提交成功或幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 合规规则不存在（40428） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    reviewComplianceRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "VERIFY" | "REJECT";
+                    /** @description 复核人（商家财务，OFBiz userLoginId） */
+                    reviewer: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 复核成功或幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 合规规则不存在（40428） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    expireComplianceRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 过期成功或幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 合规规则不存在（40428） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listComplianceEvidence: {
+        parameters: {
+            query?: {
+                ruleId?: string;
+                productId?: string;
+                categoryCode?: string;
+                marketCode?: string;
+                evidenceType?: string;
+                statusId?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 证据列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createComplianceEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ruleId: string;
+                    productId?: string;
+                    categoryCode?: string;
+                    marketCode?: string;
+                    evidenceType: string;
+                    evidenceRef: string;
+                    /** @enum {string} */
+                    statusId?: "PROVIDED" | "ACCEPTED" | "REJECTED";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 登记成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    lookupCompliance: {
+        parameters: {
+            query: {
+                categoryCode?: string;
+                marketCode: string;
+                productId?: string;
+                asOf?: string;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 合规清单（status: NO_RULES/PENDING_REVIEW/EXPIRED/PENDING_EFFECTIVE/GAPS/COMPLIANT） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description asOf 时间格式非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    checkComplianceGate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    channelId?: string;
+                    listingId?: string;
+                    productId?: string;
+                    categoryCode?: string;
+                    marketCode: string;
+                    channelCode?: string;
+                    requestId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 幂等重放 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 检查完成（result: PASS/WARN/BLOCK） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listComplianceGateChecks: {
+        parameters: {
+            query?: {
+                channelId?: string;
+                listingId?: string;
+                productId?: string;
+                categoryCode?: string;
+                marketCode?: string;
+                result?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 检查记录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerComplianceEnvelope"];
+                };
+            };
+            /** @description 查询参数非法 */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

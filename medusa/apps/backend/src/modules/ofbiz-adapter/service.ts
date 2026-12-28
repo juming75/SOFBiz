@@ -12,6 +12,13 @@ import type {
   ErpInventoryAvailability,
   ErpInventoryTransferRequest,
   ErpInventoryTransferResult,
+  ErpFacilityMapping,
+  ErpFacilityMappingList,
+  ErpFacilityMappingListQuery,
+  ErpFacilityMappingResolveRequest,
+  ErpFacilityMappingResolveResult,
+  ErpFacilityMappingStatusRequest,
+  ErpFacilityMappingUpsertRequest,
   ErpOrderCreateRequest,
   ErpOrderCreateResponse,
   ErpPriceException,
@@ -21,9 +28,16 @@ import type {
   ErpPriceQuote,
   ErpProduct,
   ErpProductCost,
+  ErpCostSnapshot,
+  ErpCostSnapshotListQuery,
+  ErpPurchaseCostBackfillRetryRequest,
   ErpReturnReceiptRequest,
   ErpReturnReceiptResult,
   ErpSalesDeductionDocument,
+  ErpSalesDeductionReversalCreateRequest,
+  ErpSalesDeductionReversalDocument,
+  ErpSalesDeductionReversalList,
+  ErpSalesDeductionReversalListQuery,
 } from "./types"
 import type {
   CostRateListResult,
@@ -74,6 +88,8 @@ import type {
   LiveRoomDto,
   LiveSessionAnalytics,
   LiveSessionDto,
+  LiveStockPolicy,
+  LiveStockPolicyUpsertRequest,
 } from "./live-types"
 
 /**
@@ -109,12 +125,49 @@ class OfbizAdapterModuleService extends MedusaService({
     return this.client.deductOrderInventory(orderId)
   }
 
+  listSalesDeductionReversals(
+    query?: ErpSalesDeductionReversalListQuery
+  ): Promise<ErpSalesDeductionReversalList> {
+    return this.client.listSalesDeductionReversals(query)
+  }
+
+  createSalesDeductionReversal(
+    payload: ErpSalesDeductionReversalCreateRequest
+  ): Promise<ErpSalesDeductionReversalDocument> {
+    return this.client.createSalesDeductionReversal(payload)
+  }
+
+  getSalesDeductionReversal(reversalId: string): Promise<ErpSalesDeductionReversalDocument> {
+    return this.client.getSalesDeductionReversal(reversalId)
+  }
+
   getInventory(productId: string, facilityId?: string): Promise<ErpInventoryAvailability[]> {
     return this.client.getInventory(productId, facilityId)
   }
 
   transferInventory(payload: ErpInventoryTransferRequest): Promise<ErpInventoryTransferResult> {
     return this.client.transferInventory(payload)
+  }
+
+  listFacilityMappings(query?: ErpFacilityMappingListQuery): Promise<ErpFacilityMappingList> {
+    return this.client.listFacilityMappings(query)
+  }
+
+  upsertFacilityMapping(payload: ErpFacilityMappingUpsertRequest): Promise<ErpFacilityMapping> {
+    return this.client.upsertFacilityMapping(payload)
+  }
+
+  resolveFacilityMapping(
+    payload: ErpFacilityMappingResolveRequest
+  ): Promise<ErpFacilityMappingResolveResult> {
+    return this.client.resolveFacilityMapping(payload)
+  }
+
+  setFacilityMappingStatus(
+    mappingId: string,
+    payload: ErpFacilityMappingStatusRequest
+  ): Promise<ErpFacilityMapping> {
+    return this.client.setFacilityMappingStatus(mappingId, payload)
   }
 
   getPrice(productId: string, params: { partyId?: string; quantity?: number } = {}): Promise<ErpPriceQuote> {
@@ -187,6 +240,27 @@ class OfbizAdapterModuleService extends MedusaService({
 
   getProductCost(productId: string, currencyUomId?: string): Promise<ErpProductCost> {
     return this.client.getProductCost(productId, currencyUomId)
+  }
+
+  listCostSnapshots(
+    productIdOrQuery?: string | ErpCostSnapshotListQuery,
+    params?: Omit<ErpCostSnapshotListQuery, "productId">
+  ): Promise<ErpCostSnapshot[]> {
+    return this.client.listCostSnapshots(productIdOrQuery, params)
+  }
+
+  retryPurchaseCostBackfill(
+    backfillId: string,
+    payload?: ErpPurchaseCostBackfillRetryRequest
+  ): Promise<Record<string, unknown>> {
+    return this.client.retryPurchaseCostBackfill(backfillId, payload)
+  }
+
+  retryPurchaseReceiptCostBackfill(
+    receiptId: string,
+    payload?: ErpPurchaseCostBackfillRetryRequest
+  ): Promise<Record<string, unknown>> {
+    return this.client.retryPurchaseReceiptCostBackfill(receiptId, payload)
   }
 
   evaluatePrice(payload: ErpPriceGuardRequest): Promise<ErpPriceGuardResult> {
@@ -319,6 +393,17 @@ class OfbizAdapterModuleService extends MedusaService({
 
   removeLiveProduct(liveProductId: string): Promise<{ deleted: string }> {
     return this.client.removeLiveProduct(liveProductId)
+  }
+
+  getLiveProductStockPolicy(liveProductId: string): Promise<LiveStockPolicy> {
+    return this.client.getLiveProductStockPolicy(liveProductId)
+  }
+
+  upsertLiveProductStockPolicy(
+    liveProductId: string,
+    payload: LiveStockPolicyUpsertRequest
+  ): Promise<LiveStockPolicy> {
+    return this.client.upsertLiveProductStockPolicy(liveProductId, payload)
   }
 
   moderateLiveMessage(

@@ -13,7 +13,7 @@ interface AdapterLike {
 }
 
 /**
- * 价格例外审批（人工确认）：仅具备 CARPAI_PRICE_APPROVER 的 OFBiz 账号可通过；
+ * 价格例外审批（人工确认）：仅具备 CARPAI_PRC_APPROVER 的 OFBiz 账号可通过；
  * 审批结果与操作人写 OFBiz CarpaiPriceAudit，Medusa 侧写管理端审计日志。
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {

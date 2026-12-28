@@ -53,6 +53,30 @@ export interface LiveProductDto {
   [key: string]: unknown
 }
 
+export interface LiveStockPolicy {
+  liveProductId: string
+  liveSessionId?: string | null
+  productId?: string | null
+  stockSourceTypeId: "INDEPENDENT" | "FACILITY_ATP" | string
+  facilityId?: string | null
+  safetyStock?: number | null
+  activeFlag?: "Y" | "N" | string
+  note?: string | null
+  updatedByUserLogin?: string | null
+  createdDate?: string | null
+  updatedDate?: string | null
+  defaulted?: boolean
+  hardDeductionAuthority?: "OFBIZ_ORDER_TRANSACTION" | string
+}
+
+export interface LiveStockPolicyUpsertRequest {
+  stockSourceTypeId?: "INDEPENDENT" | "FACILITY_ATP" | string
+  facilityId?: string | null
+  safetyStock?: number
+  activeFlag?: "Y" | "N" | boolean
+  note?: string | null
+}
+
 export interface LiveCheckoutValidateItem {
   productId: string
   liveProductId: string

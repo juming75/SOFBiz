@@ -15,6 +15,11 @@ const StoreProfile = model.define("store_profile", {
   currency_code: model.text().nullable(),
   status: model.text().default("active"),
   metadata: model.json().nullable(),
+  /**
+   * D2 仓库角色映射投影（OFBiz CarpaiFacilityMapping 权威）。
+   * 仅保存最近一次从 OFBiz 拉取/解析的快照，Medusa 侧不做权威写入。
+   */
+  facility_mappings: model.json().nullable(),
 })
 
 export default StoreProfile

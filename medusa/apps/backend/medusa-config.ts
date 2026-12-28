@@ -96,6 +96,7 @@ module.exports = defineConfig({
   },
   modules: [
     { resolve: "./src/modules/store-profile" },
+    { resolve: "./src/modules/erp-cost" },
     { resolve: "./src/modules/settlement" },
     { resolve: "./src/modules/ofbiz-adapter" },
     { resolve: "./src/modules/live-attribution" },

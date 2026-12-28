@@ -18,10 +18,10 @@ export type ErpAddress = components['schemas']['Address']
 export type ErpCustomer = NonNullable<components['schemas']['OrderCreateRequest']['customer']>
 export type ErpChannelInventoryMode = 'SHARED' | 'DEDICATED'
 
-export type ErpOrderCreateRequest = components['schemas']['OrderCreateRequest'] & {
+export type ErpOrderCreateRequest = Omit<components['schemas']['OrderCreateRequest'], 'inventoryMode'> & {
   /** 渠道短码（写入 OFBiz OrderAttribute CARPAI_CHANNEL_CODE） */
   channelCode?: string
-  /** DEDICATED 仅消耗匹配渠道分配桶；缺省 SHARED */
+  /** DEDICATED 仅消耗匹配渠道分配桶；缺省不传，由 OFBiz 按 SHARED 处理 */
   inventoryMode?: ErpChannelInventoryMode
 }
 export interface ErpSalesDeductionItem {
@@ -62,6 +62,80 @@ export interface ErpSalesDeductionDocument {
   /** DEDICATED 订单的渠道分配消耗摘要（SHARED 不返回） */
   channelAllocation?: ErpOrderChannelAllocationSummary
   items: ErpSalesDeductionItem[]
+}
+
+export interface ErpSalesDeductionReversalItemInput {
+  deductionItemId?: string
+  orderItemSeqId?: string
+  productId?: string
+  quantity: number
+}
+
+export interface ErpSalesDeductionReversalCreateRequest {
+  requestId: string
+  deductionId?: string
+  orderId?: string
+  reasonCode: string
+  targetFacilityId: string
+  note?: string
+  approvalUserLoginId?: string
+  items: ErpSalesDeductionReversalItemInput[]
+}
+
+export interface ErpSalesDeductionReversalItem {
+  reversalItemId: string
+  deductionItemId: string
+  deductionId: string
+  orderId: string
+  orderItemSeqId?: string | null
+  productId: string
+  facilityId?: string | null
+  targetFacilityId: string
+  inventoryItemId?: string | null
+  inventoryItemDetailSeqId?: string | null
+  quantity: number
+  originalDeductedQuantity: number
+  cumulativeReversedQuantity: number
+  reasonCode: string
+}
+
+export interface ErpSalesDeductionReversalDocument {
+  reversalId: string
+  requestId: string
+  deductionId: string
+  orderId: string
+  channelOrderId?: string | null
+  targetFacilityId: string
+  reasonCode: string
+  note?: string | null
+  statusId: 'REVERSAL_COMPLETED' | string
+  totalQuantity: number
+  approvedByUserLogin?: string | null
+  approvedDate?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+  updatedByUserLogin?: string | null
+  updatedDate?: string | null
+  idempotentReplay: boolean
+  items: ErpSalesDeductionReversalItem[]
+}
+
+export interface ErpSalesDeductionReversalList {
+  items: ErpSalesDeductionReversalDocument[]
+  count: number
+  total?: number
+  limit?: number
+  offset?: number
+}
+
+export interface ErpSalesDeductionReversalListQuery {
+  reversalId?: string
+  requestId?: string
+  deductionId?: string
+  orderId?: string
+  statusId?: string
+  limit?: number
+  offset?: number
 }
 
 export interface ErpChannelAllocationCreateRequest {
@@ -213,6 +287,96 @@ export interface ErpInventoryTransferResult {
   balances: { from: ErpFacilityBalance; to: ErpFacilityBalance }
 }
 
+/** D2 主体-店铺-商品-仓库角色映射，对齐 OFBiz CarpaiFacilityMapping 视图。 */
+export type ErpFacilityRole =
+  | 'RAW'
+  | 'WIP'
+  | 'FG'
+  | 'GW'
+  | 'AS'
+  | 'BATCH'
+  | 'IN_TRANSIT'
+  | 'OVERSEAS'
+
+export interface ErpFacilityMapping {
+  mappingId: string
+  partyId?: string | null
+  storeId?: string | null
+  storeCode?: string | null
+  productId?: string | null
+  productPrefix?: string | null
+  categoryId?: string | null
+  facilityRole: ErpFacilityRole | string
+  facilityId: string
+  priority?: number | null
+  statusId?: string | null
+  validFrom?: string | null
+  validTo?: string | null
+  sourceType?: string | null
+  note?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+  updatedByUserLogin?: string | null
+  updatedDate?: string | null
+}
+
+export interface ErpFacilityMappingListQuery {
+  partyId?: string
+  storeId?: string
+  storeCode?: string
+  productId?: string
+  productPrefix?: string
+  categoryId?: string
+  facilityRole?: string
+  facilityId?: string
+  statusId?: string
+  [key: string]: string | number | undefined
+}
+
+export interface ErpFacilityMappingList {
+  items: ErpFacilityMapping[]
+  count: number
+}
+
+export interface ErpFacilityMappingUpsertRequest {
+  mappingId?: string
+  partyId?: string | null
+  storeId?: string | null
+  storeCode?: string | null
+  productId?: string | null
+  productPrefix?: string | null
+  categoryId?: string | null
+  facilityRole: ErpFacilityRole | string
+  facilityId: string
+  priority?: number
+  statusId?: 'ACTIVE' | 'DISABLED' | string
+  validFrom?: string | null
+  validTo?: string | null
+  sourceType?: 'SEED' | 'MANUAL' | 'IMPORT' | string
+  note?: string | null
+}
+
+export interface ErpFacilityMappingResolveRequest {
+  productId?: string
+  storeCode?: string
+  partyId?: string
+  categoryId?: string
+  facilityRole: ErpFacilityRole | string
+  /** 显式指定仓库时 OFBiz 直接返回 source=EXPLICIT，不再评分解析。 */
+  facilityId?: string
+}
+
+export interface ErpFacilityMappingResolveResult extends Partial<ErpFacilityMapping> {
+  facilityId: string
+  facilityRole: ErpFacilityRole | string
+  /** MAPPING=评分命中；EXPLICIT=显式仓直通。 */
+  source: 'MAPPING' | 'EXPLICIT' | string
+}
+
+export interface ErpFacilityMappingStatusRequest {
+  statusId: 'ACTIVE' | 'DISABLED' | string
+}
+
 export const ERP_ORDER_STATUSES: readonly ErpOrderStatus[] = [
   'ORDER_CREATED',
   'ORDER_APPROVED',
@@ -269,6 +433,53 @@ export interface ErpProductCost {
   effectiveDate?: string | null
   updatedByUserLogin?: string | null
   lastUpdated?: string | null
+}
+
+/** D3 OFBiz 采购/制造成本快照；敏感数据仅允许进入 Medusa admin-only 模块。 */
+export interface ErpCostSnapshot {
+  snapshotId: string
+  productId: string
+  facilityId?: string | null
+  costDomain: string
+  sourceType?: string | null
+  sourceId?: string | null
+  unitCost?: number | string | null
+  quantity?: number | string | null
+  totalCost?: number | string | null
+  currencyUomId?: string | null
+  weightedAvgUnitCost?: number | string | null
+  cumulativeQuantity?: number | string | null
+  cumulativeCost?: number | string | null
+  detail?: string | Record<string, unknown> | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface ErpCostSnapshotList {
+  items: ErpCostSnapshot[]
+  count: number
+}
+
+export interface ErpCostSnapshotListQuery {
+  productId?: string
+  facilityId?: string
+  costDomain?: string
+  sourceType?: string
+  sourceId?: string
+  currencyUomId?: string
+  limit?: number
+}
+
+export interface ErpPurchaseCostBackfillRetryRequest {
+  backfillId?: string
+  receiptId?: string
+  productId?: string
+  facilityId?: string
+  orderId?: string
+  orderItemSeqId?: string
+  inventoryItemId?: string
+  unitCost?: number
+  quantityAccepted?: number
 }
 
 export interface ErpPriceGuardRequest {

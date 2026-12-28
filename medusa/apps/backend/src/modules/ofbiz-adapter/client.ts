@@ -11,6 +11,13 @@ import type {
   ErpInventoryAvailability,
   ErpInventoryTransferRequest,
   ErpInventoryTransferResult,
+  ErpFacilityMapping,
+  ErpFacilityMappingList,
+  ErpFacilityMappingListQuery,
+  ErpFacilityMappingResolveRequest,
+  ErpFacilityMappingResolveResult,
+  ErpFacilityMappingStatusRequest,
+  ErpFacilityMappingUpsertRequest,
   ErpOrderCreateRequest,
   ErpOrderCreateResponse,
   ErpPriceException,
@@ -20,9 +27,16 @@ import type {
   ErpPriceQuote,
   ErpProduct,
   ErpProductCost,
+  ErpCostSnapshot,
+  ErpCostSnapshotListQuery,
+  ErpPurchaseCostBackfillRetryRequest,
   ErpReturnReceiptRequest,
   ErpReturnReceiptResult,
   ErpSalesDeductionDocument,
+  ErpSalesDeductionReversalCreateRequest,
+  ErpSalesDeductionReversalDocument,
+  ErpSalesDeductionReversalList,
+  ErpSalesDeductionReversalListQuery,
 } from './types'
 import type {
   CostRateListResult,
@@ -73,6 +87,8 @@ import type {
   LiveRoomDto,
   LiveSessionAnalytics,
   LiveSessionDto,
+  LiveStockPolicy,
+  LiveStockPolicyUpsertRequest,
 } from './live-types'
 
 const REQUEST_TIMEOUT_MS = 5000
@@ -265,6 +281,39 @@ export class OfbizClient {
     })
   }
 
+  listSalesDeductionReversals(
+    query: ErpSalesDeductionReversalListQuery = {}
+  ): Promise<ErpSalesDeductionReversalList> {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        search.set(key, String(value))
+      }
+    }
+    const queryString = search.toString() ? `?${search.toString()}` : ''
+    return this.request<ErpSalesDeductionReversalList>({
+      path: `/carpai/sales-deduction-reversals${queryString}`,
+    })
+  }
+
+  createSalesDeductionReversal(
+    payload: ErpSalesDeductionReversalCreateRequest
+  ): Promise<ErpSalesDeductionReversalDocument> {
+    return this.request<ErpSalesDeductionReversalDocument>({
+      method: 'POST',
+      path: '/carpai/sales-deduction-reversals',
+      body: payload,
+      idempotencyKey: payload.requestId,
+      timeoutMs: 15_000,
+    })
+  }
+
+  getSalesDeductionReversal(reversalId: string): Promise<ErpSalesDeductionReversalDocument> {
+    return this.request<ErpSalesDeductionReversalDocument>({
+      path: `/carpai/sales-deduction-reversals/${encodeURIComponent(reversalId)}`,
+    })
+  }
+
   getInventory(productId: string, facilityId?: string): Promise<ErpInventoryAvailability[]> {
     const query = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : ''
     return this.request<ErpInventoryAvailability[]>({
@@ -278,6 +327,55 @@ export class OfbizClient {
       path: '/carpai/inventory/transfer',
       body: payload,
       idempotencyKey: payload.requestId,
+    })
+  }
+
+  // ── D2 主体-店铺-商品-仓库角色映射（OFBiz 权威，Medusa 仅代理/投影） ──
+
+  listFacilityMappings(
+    query: ErpFacilityMappingListQuery = {}
+  ): Promise<ErpFacilityMappingList> {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        search.set(key, String(value))
+      }
+    }
+    const queryString = search.toString() ? `?${search.toString()}` : ''
+    return this.request<ErpFacilityMappingList>({
+      path: `/carpai/facility-mappings${queryString}`,
+    })
+  }
+
+  upsertFacilityMapping(
+    payload: ErpFacilityMappingUpsertRequest
+  ): Promise<ErpFacilityMapping> {
+    return this.request<ErpFacilityMapping>({
+      method: 'POST',
+      path: '/carpai/facility-mappings',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  resolveFacilityMapping(
+    payload: ErpFacilityMappingResolveRequest
+  ): Promise<ErpFacilityMappingResolveResult> {
+    return this.request<ErpFacilityMappingResolveResult>({
+      method: 'POST',
+      path: '/carpai/facility-mappings/resolve',
+      body: payload,
+    })
+  }
+
+  setFacilityMappingStatus(
+    mappingId: string,
+    payload: ErpFacilityMappingStatusRequest
+  ): Promise<ErpFacilityMapping> {
+    return this.request<ErpFacilityMapping>({
+      method: 'POST',
+      path: `/carpai/facility-mappings/${encodeURIComponent(mappingId)}/status`,
+      body: payload,
     })
   }
 
@@ -435,6 +533,50 @@ export class OfbizClient {
     const query = currencyUomId ? `?currencyUomId=${encodeURIComponent(currencyUomId)}` : ''
     return this.request<ErpProductCost>({
       path: `/carpai/costs/${encodeURIComponent(productId)}${query}`,
+    })
+  }
+
+  async listCostSnapshots(
+    productIdOrQuery: string | ErpCostSnapshotListQuery = {},
+    params: Omit<ErpCostSnapshotListQuery, 'productId'> = {}
+  ): Promise<ErpCostSnapshot[]> {
+    const query: ErpCostSnapshotListQuery = typeof productIdOrQuery === 'string'
+      ? { productId: productIdOrQuery, ...params }
+      : productIdOrQuery
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        search.set(key, String(value))
+      }
+    }
+    const queryString = search.toString() ? `?${search.toString()}` : ''
+    const result = await this.request<{ items: ErpCostSnapshot[]; count: number }>({
+      path: `/carpai/cost-snapshots${queryString}`,
+    })
+    return Array.isArray(result?.items) ? result.items : []
+  }
+
+  retryPurchaseCostBackfill(
+    backfillId: string,
+    payload: ErpPurchaseCostBackfillRetryRequest = {}
+  ): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/carpai/purchase-cost-backfills/${encodeURIComponent(backfillId)}/retry`,
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  retryPurchaseReceiptCostBackfill(
+    receiptId: string,
+    payload: ErpPurchaseCostBackfillRetryRequest = {}
+  ): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/carpai/purchase-receipts/${encodeURIComponent(receiptId)}/cost-backfill`,
+      body: payload,
+      timeoutMs: 15_000,
     })
   }
 
@@ -662,6 +804,24 @@ export class OfbizClient {
     return this.request({
       method: 'DELETE',
       path: `/carpai/live/products/${encodeURIComponent(liveProductId)}`,
+    })
+  }
+
+  getLiveProductStockPolicy(liveProductId: string): Promise<LiveStockPolicy> {
+    return this.request<LiveStockPolicy>({
+      path: `/carpai/live/products/${encodeURIComponent(liveProductId)}/stock-policy`,
+    })
+  }
+
+  upsertLiveProductStockPolicy(
+    liveProductId: string,
+    payload: LiveStockPolicyUpsertRequest
+  ): Promise<LiveStockPolicy> {
+    return this.request<LiveStockPolicy>({
+      method: 'POST',
+      path: `/carpai/live/products/${encodeURIComponent(liveProductId)}/stock-policy`,
+      body: payload,
+      timeoutMs: 15_000,
     })
   }
 
