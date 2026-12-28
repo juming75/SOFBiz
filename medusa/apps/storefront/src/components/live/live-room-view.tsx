@@ -90,6 +90,16 @@ export function LiveRoomView({
         ...readInviteSource(),
       })
     }
+    // 无头渲染模式（?automation=1）：自动启用双通道语音 + 启动预生成循环轨
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("automation") === "1") {
+      speech.setEnabled(true)
+      // 用当前讲解 cue 列表作为循环轨素材（若无 cue 则跳过，只保留实时轨）
+      const cues = initialState.cues?.map((c) => c.cueText ?? "").filter(Boolean) ?? []
+      if (cues.length > 0) {
+        speech.startLoop(cues)
+      }
+    }
   }, [
     initialState.session.liveSessionId,
     initialState.room.liveRoomId,

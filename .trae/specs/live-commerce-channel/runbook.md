@@ -40,7 +40,7 @@ npx medusa exec ./src/scripts/seed-m3-stores.ts
 npx medusa exec ./src/scripts/seed-growth-content.ts
 # 启动后确认 framework/security/config/security.properties 未被误提交（git status 应为空）
 ```
-> 演示数据：店铺 `9000`、直播间 `LIVE-ROOM-9000`、场次 `LIVE-SES-9001`、商品 `LIVE-LP-9001/9002/9003` 来自独立 ext reader [CarpaiLiveDemoData.xml](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp/data/CarpaiLiveDemoData.xml)，生产环境不要加载演示 reader。
+> 演示数据：店铺 `9000`、直播间 `LIVE-ROOM-9000`、场次 `LIVE-SES-9001`、商品 `LIVE-LP-9001/9002/9003` 来自独立 ext reader [CarpaiLiveDemoData.xml](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp/data/CarpaiLiveDemoData.xml)；生产域演示工单 `WO-2026-1128`～`WO-2026-1215`、`CARPAI-WE-001` 及近期加工成材率来自 [CarpaiProductionDemoData.xml](file:///d:/studying/Carpfamily/SOFBiz/plugins/carpai-erp/data/CarpaiProductionDemoData.xml)，均挂 ext reader，生产环境不要加载演示 reader。
 
 ---
 

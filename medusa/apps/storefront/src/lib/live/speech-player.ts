@@ -1,5 +1,15 @@
 /**
- * 直播语音播报单例（浏览器侧）：
+ * 直播语音播报单例（浏览器侧）——双通道混音状态机：
+ *
+ * 【双通道模型】
+ * - 预生成循环轨（looper）：常态背景讲解，音频片段挂 CDN，零实时算力。
+ *   启动 startLoopedLoop(segments) 后按序循环播放，仅作背景音，不抢占实时轨；
+ * - 实时互动轨（realtime）：买家提问/弹幕触发的流式 TTS，按组队列播放。
+ *   触发时自动 ducking（压低循环轨），播完自动恢复循环轨满音量；
+ * - 混音状态机：IDLE → REALTIME_SPEAKING（ducking=0.18）→ LOOPING（ducking=1.0）。
+ *   切换全部由 audio.onended 终态事件驱动，不用 currentTime 阈值，避免断音。
+ *
+ * 【原有能力】
  * - 长回复按中文意群标点分句，第一意群（通常 8–24 字）优先请求出声（实测首音 P50≈0.6s）；
  * - 同组子句在入队时并行预取 blob，第一句播放期间其余子句已在下载，句间接近无间隙；
  * - 队列顺序播放机器人弹幕 / 讲解 cue 的 TTS 音频（经同源 /api/live/tts 代理到本地 Piper）；
@@ -116,6 +126,20 @@ class LiveSpeechPlayer {
   private visemeText: string | null = null
   private visemeDuration = 0
   private visemeTimeline: VisemeSegment[] = []
+
+  // ===== 双通道混音状态机 =====
+  /** 混音状态：IDLE / REALTIME（实时轨播放中，循环轨 ducking）/ LOOPING（仅循环轨） */
+  private mixState: "IDLE" | "REALTIME" | "LOOPING" = "IDLE"
+  /** 预生成循环轨的音频片段列表（每个含已解析的 blob URL 或待解析文本） */
+  private loopSegments: { text: string; url?: string }[] = []
+  /** 循环轨当前播放的片段索引 */
+  private loopIndex = 0
+  /** 循环轨当前 Audio 元素 */
+  private loopAudio: HTMLAudioElement | null = null
+  /** 循环轨音量增益节点（ducking 用，仅 AudioContext 可用时生效） */
+  private loopGain: GainNode | null = null
+  /** 循环轨是否已启动（防止重复启动） */
+  private loopStarted = false
 
   constructor() {
     this.enabled = readEnabled()
@@ -322,13 +346,131 @@ class LiveSpeechPlayer {
     }
     this.currentKey = null
     this.currentText = null
+    this.mixState = "IDLE"
     this.emit()
+  }
+
+  // ===== 双通道混音状态机实现 =====
+
+  /**
+   * 启动预生成循环轨：把给定讲解文本列表按序循环播放。
+   * 每个片段走 resolveUrl（带缓存），零实时算力。
+   * 实时轨触发时自动 ducking 到 0.18 倍，播完自动恢复满音量。
+   */
+  startLoopedLoop(texts: string[]) {
+    if (!isBrowser() || this.loopStarted) return
+    if (texts.length === 0) return
+    this.loopSegments = texts.map((t) => ({ text: t }))
+    this.loopIndex = 0
+    this.loopStarted = true
+    this.mixState = "LOOPING"
+    void this.pumpLoop()
+  }
+
+  /** 停止循环轨（清理音频元素与状态，不影响实时轨）。 */
+  stopLoopedLoop() {
+    this.loopStarted = false
+    this.loopSegments = []
+    this.loopIndex = 0
+    if (this.loopAudio) {
+      this.loopAudio.onended = null
+      this.loopAudio.onerror = null
+      this.loopAudio.pause()
+      this.loopAudio.src = ""
+      this.loopAudio = null
+    }
+    if (this.mixState === "LOOPING") this.mixState = "IDLE"
+  }
+
+  /** 当前混音状态（供外部观测）："IDLE" | "REALTIME" | "LOOPING" */
+  getMixState() {
+    return this.mixState
+  }
+
+  /**
+   * ducking 循环轨：实时轨触发时压低音量（0.18 倍），播完恢复（1.0 倍）。
+   * 通过 loopGain（AudioContext）平滑过渡，不支持时退化为直接暂停/恢复。
+   */
+  private duckLoop(d: "duck" | "unduck") {
+    const target = d === "duck" ? 0.18 : 1.0
+    try {
+      if (this.loopGain && this.audioCtx) {
+        this.loopGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, 0.08)
+      } else if (this.loopAudio) {
+        // 无 AudioContext 时退化为直接音量控制
+        this.loopAudio.volume = target
+      }
+    } catch {
+      // ducking 失败不影响主链路
+    }
+  }
+
+  /** 循环轨播放泵：顺序播放 loopSegments，播完自动回绕。 */
+  private async pumpLoop() {
+    if (!this.loopStarted || this.loopSegments.length === 0) return
+    // 实时轨播放中时，循环轨暂停等待，避免抢听
+    if (this.mixState === "REALTIME") return
+
+    const seg = this.loopSegments[this.loopIndex]
+    if (!seg) return
+    const audio = new Audio()
+    this.loopAudio = audio
+
+    // 接入增益节点（若 AudioContext 可用）
+    this.attachLoopGain(audio)
+
+    try {
+      if (!seg.url) {
+        seg.url = await this.resolveUrl(seg.text)
+      }
+      // 等待期间可能已被停止
+      if (!this.loopStarted || this.loopAudio !== audio) return
+      audio.src = seg.url
+      await audio.play()
+    } catch {
+      console.warn("[live-speech] loop playback failed", seg.text.slice(0, 20))
+      // 跳过当前片段，继续下一段
+      this.loopIndex = (this.loopIndex + 1) % this.loopSegments.length
+      void this.pumpLoop()
+      return
+    }
+
+    audio.onended = () => {
+      if (this.loopAudio !== audio) return
+      this.loopAudio = null
+      this.loopIndex = (this.loopIndex + 1) % this.loopSegments.length
+      void this.pumpLoop()
+    }
+  }
+
+  /** 把循环轨音频元素接入 gainNode（ducking 用）。 */
+  private attachLoopGain(audio: HTMLAudioElement) {
+    try {
+      const ctx = this.audioCtx
+      if (!ctx) return
+      if (!this.loopGain) {
+        this.loopGain = ctx.createGain()
+        this.loopGain.gain.value = this.mixState === "REALTIME" ? 0.18 : 1.0
+        this.loopGain.connect(ctx.destination)
+      }
+      const source = ctx.createMediaElementSource(audio)
+      source.connect(this.loopGain)
+    } catch {
+      // 分析链失败不影响播放
+    }
   }
 
   private async pump() {
     if (this.current || this.queue.length === 0) return
     const item = this.queue.shift()
     if (!item) return
+
+    // ===== 双通道：实时轨触发，ducking 循环轨 =====
+    const wasLooping = this.mixState === "LOOPING"
+    if (wasLooping) {
+      this.mixState = "REALTIME"
+      this.duckLoop("duck")
+    }
 
     const audio = new Audio()
     this.current = audio
@@ -343,6 +485,12 @@ class LiveSpeechPlayer {
         this.currentKey = null
         this.currentText = null
         this.emit()
+      }
+      // ===== 双通道：实时轨播完，恢复循环轨 =====
+      if (wasLooping && this.mixState === "REALTIME") {
+        this.mixState = "LOOPING"
+        this.duckLoop("unduck")
+        void this.pumpLoop() // 恢复循环轨播放
       }
       void this.pump()
     }
