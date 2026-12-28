@@ -100,6 +100,9 @@
 | 400 | `LIVE_ITEMS_REQUIRED` | 加购缺少 `items` | Medusa | 不重试；补齐待加购商品 |
 | 404 | `CART_NOT_FOUND` | 购物车不存在 | Medusa | 不重试；重新创建或刷新购物车 |
 | 404 | `LIVE_PRODUCT_NOT_SYNCED` | 直播商品未同步到商城 | Medusa | 不重试；先同步商品或转人工 |
+| 200 | `COMPLIANCE_CONTEXT_MISSING` | 渠道 Listing 预检缺少目标市场 `marketCode`，合规门禁未执行（提示性 WARN，不阻断） | Medusa | 不视为合规通过；补齐市场上下文后重试预检 |
+| 200 | `COMPLIANCE_CONTEXT_INVALID` | 合规门禁参数不完整（OFBiz 返回 `42253/40003`，降级为提示性 WARN，不阻断） | Medusa | 不视为合规通过；按合规规则补齐品类/市场/商品后重试 |
+| 200 | `COMPLIANCE_UNAVAILABLE` | 合规门禁服务暂不可用（故障隔离为提示性 WARN，不影响既有预检，不阻断） | Medusa | 不视为合规通过；稍后重试或检查 OFBiz 状态 |
 
 ### 2.3 增长域（growth）错误码（2026-12-26 冻结）
 

@@ -12,6 +12,8 @@ import {
   type QueryGraphFn,
 } from "../../../../../../../lib/channel-hub/adapters"
 import { loadChannelOr404 } from "../../../../../../../lib/channel-hub/ofbiz-proxy"
+import { evaluateListingCompliance, type ListingComplianceOutcome } from "../../../../../../../lib/channel-hub/compliance-gate"
+import { resolveSellerComplianceAdapter } from "../../../../../../../lib/seller/compliance-proxy"
 import {
   listingToSnapshot,
   type ChannelHubServiceLike,
@@ -78,6 +80,50 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       return
     }
 
+    // Task 8：合规门禁接入（已复核必需证据缺失 BLOCK；未复核/过期/暂无规则 WARN 不阻断）
+    let compliance: ListingComplianceOutcome
+    try {
+      const complianceAdapter = resolveSellerComplianceAdapter(req)
+      compliance = await evaluateListingCompliance(complianceAdapter, {
+        channelId: channel.id,
+        listingId: listing.id,
+        productId: listing.ofbiz_product_id,
+        channelCode: channel.ofbiz_channel_code ?? channel.code,
+        channelConfig: channel.config,
+        attributeOverrides: listing.attribute_overrides,
+        requestBody: (req.body ?? {}) as Record<string, unknown>,
+        listingVersion: listing.listing_version,
+      })
+    } catch (error) {
+      compliance = {
+        result: "WARN" as const,
+        summary: `合规门禁服务暂不可用：${error instanceof Error ? error.message : String(error)}（不影响既有预检，不直接阻断）`,
+        warnings: [
+          {
+            code: "COMPLIANCE_UNAVAILABLE",
+            message: error instanceof Error ? error.message : String(error),
+          },
+        ],
+        gaps: [],
+        gateCheckId: null,
+        lookupStatus: null,
+        context: {},
+      }
+    }
+    if (compliance.result === "BLOCK") {
+      const updated = await service.updateChannelListings({
+        id: listing.id,
+        status: nextStatusOnFailure(listing.status),
+        last_error: compliance.summary,
+      })
+      sendChannelError(res, 422, 42242, "渠道 Listing 预检失败", {
+        errors: [{ field: "compliance", message: compliance.summary }],
+        compliance,
+        listing: updated,
+      })
+      return
+    }
+
     let adapter
     try {
       adapter = resolveAdapter(channel.adapter_key, { queryGraph: queryGraphFromReq(req) })
@@ -134,6 +180,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       valid: true,
       errors: [],
       details: adapterResult.details ?? null,
+      compliance,
     })
   } catch (error) {
     sendChannelUnexpected(res, "admin.channels.listings.validate", error)
