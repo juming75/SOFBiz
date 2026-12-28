@@ -20,9 +20,10 @@ under the License.
 <site-conf xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xmlns="http://ofbiz.apache.org/Site-Conf"
         xsi:schemaLocation="http://ofbiz.apache.org/Site-Conf http://ofbiz.apache.org/dtds/site-conf.xsd">
-    <description>SOFBiz 统一登录换票入口（/sso/control/login?ticket=...）</description>
-
+    <!-- XSD 顺序要求：include 必须在 description/request-map 等元素之前（site-conf.xsd siteConfType sequence） -->
     <include location="component://common/webcommon/WEB-INF/handlers-controller.xml"/>
+
+    <description>SOFBiz 统一登录换票入口（/sso/control/login?ticket=...）</description>
 
     <!--
       一次性换票建立 OFBiz Web 会话：

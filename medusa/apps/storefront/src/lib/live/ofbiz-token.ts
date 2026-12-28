@@ -48,9 +48,14 @@ function serviceCredentials(): { user: string; password: string } | null {
 export function ofbizTokenEndpoint(): string {
   const explicit = process.env.OFBIZ_TOKEN_URL?.trim()
   if (explicit) return explicit
-  const base = (process.env.OFBIZ_REST_BASE ?? "http://localhost:8089/rest/carpai").replace(/\/+$/, "")
-  const origin = base.replace(/\/rest\/carpai$/, "")
-  return `${origin}${TOKEN_PATH}`
+  const base = (process.env.OFBIZ_REST_BASE ?? "http://localhost:8089/rest/carpai").trim()
+  try {
+    // 兼容 /rest/carpai（直播约定）与 /rest（后端 OFBIZ_REST_URL 约定）两种基址
+    return `${new URL(base).origin}${TOKEN_PATH}`
+  } catch {
+    const origin = base.replace(/\/+$/, "").replace(/\/rest(?:\/carpai)?$/, "")
+    return `${origin}${TOKEN_PATH}`
+  }
 }
 
 /** 当前配置是否支持自动续期（配置了服务账号凭据且未固定静态令牌） */
