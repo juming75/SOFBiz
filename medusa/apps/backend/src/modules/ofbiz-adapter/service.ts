@@ -26,6 +26,40 @@ import type {
   ErpSalesDeductionDocument,
 } from "./types"
 import type {
+  CostRateListResult,
+  FxRateListResult,
+  MarginComputeResult,
+  MarginGapsResult,
+  MarginSummaryData,
+  MarginWaterfallResult,
+} from "./seller-profit-types"
+import type {
+  StockingAdviceComputeResult,
+  StockingAdviceQueryResult,
+  StockingConfirmResult,
+  StockingConfirmationListResult,
+  StockingInboundCreateResult,
+  StockingInboundListResult,
+  StockingParamCreateResult,
+  StockingParamListResult,
+  StockingRuleActivateResult,
+  StockingRuleCreateResult,
+  StockingRuleListResult,
+  StockingWarehouseCreateResult,
+  StockingWarehouseListResult,
+} from "./seller-stocking-types"
+import type {
+  ComplianceEvidenceCreateResult,
+  ComplianceEvidenceListResult,
+  ComplianceGateCheckListResult,
+  ComplianceGateCheckResult,
+  ComplianceLookupResult,
+  ComplianceRuleCreateResult,
+  ComplianceRuleDetailResult,
+  ComplianceRuleListResult,
+  ComplianceRuleTransitionResult,
+} from "./seller-compliance-types"
+import type {
   LiveCheckoutValidateRequest,
   LiveCheckoutValidateResult,
   LiveCouponGrantDto,
@@ -317,6 +351,157 @@ class OfbizAdapterModuleService extends MedusaService({
   async findStatusEvent(eventId: string) {
     const [event] = await this.listOfbizOrderStatusEvents({ id: eventId }, { take: 1 })
     return event ?? null
+  }
+
+  // ── P1a 利润瀑布与落地成本 ──
+
+  listCostRates(params: Record<string, string | number | undefined> = {}): Promise<CostRateListResult> {
+    return this.client.listCostRates(params)
+  }
+
+  createCostRate(payload: Record<string, unknown>): Promise<{ rate: Record<string, unknown>; replayed: boolean }> {
+    return this.client.createCostRate(payload)
+  }
+
+  disableCostRate(
+    rateId: string,
+    payload: { note?: string } = {}
+  ): Promise<{ rateId: string; statusId: string; replayed: boolean }> {
+    return this.client.disableCostRate(rateId, payload)
+  }
+
+  listFxRates(params: Record<string, string | number | undefined> = {}): Promise<FxRateListResult> {
+    return this.client.listFxRates(params)
+  }
+
+  createFxRate(payload: Record<string, unknown>): Promise<{ fxRate: Record<string, unknown>; replayed: boolean }> {
+    return this.client.createFxRate(payload)
+  }
+
+  computeMarginWaterfall(payload: {
+    orderId?: string
+    orderIds?: string[]
+    recalculate?: boolean
+  }): Promise<MarginComputeResult> {
+    return this.client.computeMarginWaterfall(payload)
+  }
+
+  queryMarginWaterfall(params: Record<string, string | number | undefined> = {}): Promise<MarginWaterfallResult> {
+    return this.client.queryMarginWaterfall(params)
+  }
+
+  getMarginSummary(params: {
+    from: string
+    to: string
+    storeId?: string
+    groupBy?: string
+    currencyUomId?: string
+  }): Promise<MarginSummaryData> {
+    return this.client.getMarginSummary(params)
+  }
+
+  listMarginGaps(params: Record<string, string | number | undefined> = {}): Promise<MarginGapsResult> {
+    return this.client.listMarginGaps(params)
+  }
+
+  // ── P1b 海外仓备货决策 ──
+
+  listOverseasWarehouses(params: Record<string, string | number | undefined> = {}): Promise<StockingWarehouseListResult> {
+    return this.client.listOverseasWarehouses(params)
+  }
+
+  createOverseasWarehouse(payload: Record<string, unknown>): Promise<StockingWarehouseCreateResult> {
+    return this.client.createOverseasWarehouse(payload)
+  }
+
+  listStockingParams(params: Record<string, string | number | undefined> = {}): Promise<StockingParamListResult> {
+    return this.client.listStockingParams(params)
+  }
+
+  createStockingParam(payload: Record<string, unknown>): Promise<StockingParamCreateResult> {
+    return this.client.createStockingParam(payload)
+  }
+
+  listStockingInbounds(params: Record<string, string | number | undefined> = {}): Promise<StockingInboundListResult> {
+    return this.client.listStockingInbounds(params)
+  }
+
+  createStockingInbound(payload: Record<string, unknown>): Promise<StockingInboundCreateResult> {
+    return this.client.createStockingInbound(payload)
+  }
+
+  listStockingRules(params: Record<string, string | number | undefined> = {}): Promise<StockingRuleListResult> {
+    return this.client.listStockingRules(params)
+  }
+
+  createStockingRule(payload: Record<string, unknown>): Promise<StockingRuleCreateResult> {
+    return this.client.createStockingRule(payload)
+  }
+
+  activateStockingRule(ruleVersionId: string): Promise<StockingRuleActivateResult> {
+    return this.client.activateStockingRule(ruleVersionId)
+  }
+
+  computeStockingAdvice(payload: Record<string, unknown>): Promise<StockingAdviceComputeResult> {
+    return this.client.computeStockingAdvice(payload)
+  }
+
+  queryStockingAdvice(params: Record<string, string | number | undefined> = {}): Promise<StockingAdviceQueryResult> {
+    return this.client.queryStockingAdvice(params)
+  }
+
+  confirmStockingAdvice(adviceId: string, payload: Record<string, unknown>): Promise<StockingConfirmResult> {
+    return this.client.confirmStockingAdvice(adviceId, payload)
+  }
+
+  listStockingConfirmations(adviceId: string): Promise<StockingConfirmationListResult> {
+    return this.client.listStockingConfirmations(adviceId)
+  }
+
+  // ── P1c 合规知识库与门禁 ──
+
+  listComplianceRules(params: Record<string, string | number | undefined> = {}): Promise<ComplianceRuleListResult> {
+    return this.client.listComplianceRules(params)
+  }
+
+  getComplianceRule(ruleId: string): Promise<ComplianceRuleDetailResult> {
+    return this.client.getComplianceRule(ruleId)
+  }
+
+  createComplianceRule(payload: Record<string, unknown>): Promise<ComplianceRuleCreateResult> {
+    return this.client.createComplianceRule(payload)
+  }
+
+  submitComplianceRule(ruleId: string): Promise<ComplianceRuleTransitionResult> {
+    return this.client.submitComplianceRule(ruleId)
+  }
+
+  reviewComplianceRule(ruleId: string, payload: Record<string, unknown>): Promise<ComplianceRuleTransitionResult> {
+    return this.client.reviewComplianceRule(ruleId, payload)
+  }
+
+  expireComplianceRule(ruleId: string, payload: Record<string, unknown> = {}): Promise<ComplianceRuleTransitionResult> {
+    return this.client.expireComplianceRule(ruleId, payload)
+  }
+
+  listComplianceEvidence(params: Record<string, string | number | undefined> = {}): Promise<ComplianceEvidenceListResult> {
+    return this.client.listComplianceEvidence(params)
+  }
+
+  createComplianceEvidence(payload: Record<string, unknown>): Promise<ComplianceEvidenceCreateResult> {
+    return this.client.createComplianceEvidence(payload)
+  }
+
+  lookupCompliance(params: Record<string, string | number | undefined> = {}): Promise<ComplianceLookupResult> {
+    return this.client.lookupCompliance(params)
+  }
+
+  checkComplianceGate(payload: Record<string, unknown>): Promise<ComplianceGateCheckResult> {
+    return this.client.checkComplianceGate(payload)
+  }
+
+  listComplianceGateChecks(params: Record<string, string | number | undefined> = {}): Promise<ComplianceGateCheckListResult> {
+    return this.client.listComplianceGateChecks(params)
   }
 }
 

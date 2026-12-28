@@ -1,6 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework/subscribers"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ensureOfbizOrderExists } from "../lib/erp-order-sync"
+import { syncConversionOfbizOrder } from "../lib/seller/attribution-sync"
 
 /**
  * 所有 Medusa 订单成立后可靠回写 OFBiz。
@@ -19,6 +20,15 @@ export default async function ofbizOrderSyncHandler({
     logger.info(
       `[erp-order-sync] order=${orderId} ofbiz=${result.orderId} reused=${result.reused}`
     )
+    try {
+      await syncConversionOfbizOrder(container, orderId, result.orderId)
+    } catch (syncError) {
+      logger.warn(
+        `[growth-attribution] backfill ofbiz_order_id failed: ${
+          syncError instanceof Error ? syncError.message : String(syncError)
+        }`
+      )
+    }
   } catch (error) {
     logger.warn(
       `[erp-order-sync] order=${orderId} failed: ${

@@ -4,6 +4,13 @@ export const MEDUSA_BACKEND_URL =
 export const MEDUSA_PUBLISHABLE_KEY =
   process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY ?? ""
 
+/**
+ * 增长域行级 scope（R1）：仅在服务端 BFF 代理中使用，按部署站点/店铺配置；
+ * 浏览器请求体中的 scope_id 会被 BFF 以此值强制覆盖，防止跨 scope 写入。
+ */
+export const GROWTH_SCOPE_ID =
+  process.env.GROWTH_SCOPE_ID ?? process.env.NEXT_PUBLIC_GROWTH_SCOPE_ID ?? "default"
+
 export const DEFAULT_COUNTRY_CODE =
   process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE ?? "cn"
 

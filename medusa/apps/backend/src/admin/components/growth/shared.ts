@@ -102,6 +102,106 @@ export interface GrowthListResponse<T> {
   limit?: number
 }
 
+export interface HealthDrilldown {
+  kind: string
+  label: string
+  api_path: string
+  metric_key?: string
+}
+
+export interface HealthOverall {
+  score: number | null
+  status: string
+  coverage: number
+  weights: Record<string, number>
+  blocked_dimensions: string[]
+  missing_dimensions: string[]
+  explanation: string
+}
+
+export interface HealthDimension {
+  key: string
+  name: string
+  weight: number
+  status: string
+  score: number | null
+  window: string
+  window_days: number | null
+  formula: string
+  reason: string | null
+  evidence: Record<string, unknown>
+  drilldown: HealthDrilldown | null
+  missing_data: boolean
+}
+
+export interface HealthRiskSignal {
+  code: string
+  severity: string
+  title: string
+  detail: string
+  dimension: string
+  evidence: Record<string, unknown>
+  suggested_action: string
+  drilldown: HealthDrilldown | null
+}
+
+export interface HealthChecklistItem {
+  key: string
+  name: string
+  category: string
+  status: string
+  detail: string
+  evidence: Record<string, unknown>
+  drilldown: HealthDrilldown | null
+}
+
+export interface HealthActionItem {
+  id: string
+  priority: string
+  title: string
+  detail: string
+  source: string
+  related: Record<string, unknown>
+  drilldown: HealthDrilldown | null
+  status: string
+}
+
+export interface HealthBlockedItem {
+  source: string
+  code: string
+  reason: string
+  dimension?: string
+  checklist_key?: string
+}
+
+export interface HealthMissingDataItem {
+  scope: string
+  key: string
+  status: string
+  reason: string
+}
+
+export interface SellerHealthReport {
+  report_version: string
+  report_hash: string
+  generated_at: string
+  health_version: string
+  metric_dict_version: string
+  window: { days: number; from: string; to: string }
+  scope_id: string
+  overall: HealthOverall
+  dimensions: HealthDimension[]
+  risk_signals: HealthRiskSignal[]
+  activation_checklist: HealthChecklistItem[]
+  action_plan: HealthActionItem[]
+  blocked: HealthBlockedItem[]
+  missing_data: HealthMissingDataItem[]
+  data_sources: Record<string, string>
+  disclaimer: string
+  code?: number
+  message?: string
+}
+
 export class GrowthAdminError extends Error {
   status: number
 

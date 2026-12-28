@@ -6,6 +6,7 @@ import { model } from "@medusajs/framework/utils"
  */
 const GrowthRfq = model.define("growth_rfq", {
   id: model.id().primaryKey(),
+  scope_id: model.text().default("default"),
   reference: model.text().unique(),
   name: model.text(),
   phone: model.text().nullable(),

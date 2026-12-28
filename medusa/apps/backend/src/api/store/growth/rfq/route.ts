@@ -4,6 +4,7 @@ import { bodyObject, clientIp, sendGrowthError, sendGrowthUnexpected } from "../
 import { rfqRateLimiter } from "../../../../lib/growth/rate-limit"
 import { notifyRfqWebhook } from "../../../../lib/growth/notify"
 import { validateRfqInput } from "../../../../lib/growth/validation"
+import { resolvePublicWriteScope, SCOPE_ID_HEADER } from "../../../../lib/seller/scope-runtime"
 import type { GrowthServiceLike } from "../../../../lib/growth/types"
 
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000
@@ -11,7 +12,15 @@ const DEDUPE_WINDOW_MS = 5 * 60 * 1000
 /** POST /store/growth/rfq — 提交询价线索（仅线索，不生成报价单/订单） */
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const body = bodyObject(req)
-  const validation = validateRfqInput(body)
+  const scopeResolution = resolvePublicWriteScope({
+    bodyScope: body.scope_id,
+    headerScope: req.headers[SCOPE_ID_HEADER],
+  })
+  if (!scopeResolution.ok) {
+    sendGrowthError(res, scopeResolution.statusCode, scopeResolution.code, scopeResolution.message)
+    return
+  }
+  const validation = validateRfqInput(body, scopeResolution.scopeId)
   if (!validation.ok) {
     sendGrowthError(res, 400, 40003, validation.message)
     return
@@ -29,6 +38,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   try {
     const service = req.scope.resolve(GROWTH_MODULE) as unknown as GrowthServiceLike
     const duplicate = await service.findDuplicateRfq(
+      input.scope_id,
       input.visitor_id,
       input.message,
       new Date(Date.now() - DEDUPE_WINDOW_MS)

@@ -25,6 +25,40 @@ import type {
   ErpSalesDeductionDocument,
 } from './types'
 import type {
+  CostRateListResult,
+  FxRateListResult,
+  MarginComputeResult,
+  MarginGapsResult,
+  MarginSummaryData,
+  MarginWaterfallResult,
+} from './seller-profit-types'
+import type {
+  StockingAdviceComputeResult,
+  StockingAdviceQueryResult,
+  StockingConfirmResult,
+  StockingConfirmationListResult,
+  StockingInboundCreateResult,
+  StockingInboundListResult,
+  StockingParamCreateResult,
+  StockingParamListResult,
+  StockingRuleActivateResult,
+  StockingRuleCreateResult,
+  StockingRuleListResult,
+  StockingWarehouseCreateResult,
+  StockingWarehouseListResult,
+} from './seller-stocking-types'
+import type {
+  ComplianceEvidenceCreateResult,
+  ComplianceEvidenceListResult,
+  ComplianceGateCheckListResult,
+  ComplianceGateCheckResult,
+  ComplianceLookupResult,
+  ComplianceRuleCreateResult,
+  ComplianceRuleDetailResult,
+  ComplianceRuleListResult,
+  ComplianceRuleTransitionResult,
+} from './seller-compliance-types'
+import type {
   LiveCheckoutValidateRequest,
   LiveCheckoutValidateResult,
   LiveCouponGrantDto,
@@ -65,7 +99,9 @@ interface RequestOptions {
 }
 
 /**
- * Minimal OFBiz REST client: Basic auth, timeout, retries and envelope unwrapping.
+ * Minimal OFBiz REST client: all business calls use a short-lived Bearer JWT
+ * obtained via HTTP Basic against /rest/auth/carpai/token, with proactive
+ * refresh, single-flight token exchange, one 401 retry, timeout and retries.
  */
 export class OfbizClient {
   private get baseUrl(): string {
@@ -144,11 +180,29 @@ export class OfbizClient {
   }
 
   private token: { value: string; expiresAt: number } | null = null
+  /** 冷启动/过期瞬间的并发请求共享同一次换票，避免并发 Basic 登录打爆 UserLoginHistory */
+  private tokenInflight: Promise<string> | null = null
 
   private async getAccessToken(force: boolean): Promise<string> {
     if (!force && this.token && this.token.expiresAt - 60_000 > Date.now()) {
       return this.token.value
     }
+    if (!force && this.tokenInflight) {
+      return this.tokenInflight
+    }
+    const inflight = this.fetchAccessToken()
+    if (!force) {
+      this.tokenInflight = inflight
+      try {
+        return await inflight
+      } finally {
+        this.tokenInflight = null
+      }
+    }
+    return inflight
+  }
+
+  private async fetchAccessToken(): Promise<string> {
     const response = await fetch(`${this.baseUrl}/auth/carpai/token`, {
       method: 'POST',
       headers: {
@@ -654,6 +708,279 @@ export class OfbizClient {
     const query = search.toString() ? `?${search.toString()}` : ''
     return this.request({ path: `/carpai/live/analytics/overview${query}` })
   }
+
+  // ── P1a 利润瀑布与落地成本（/carpai/costs/*、/carpai/margin/*） ──
+
+  listCostRates(params: Record<string, string | number | undefined> = {}): Promise<CostRateListResult> {
+    return this.request<CostRateListResult>({
+      path: `/carpai/costs/rates${buildQuery(params)}`,
+    })
+  }
+
+  createCostRate(payload: Record<string, unknown>): Promise<{ rate: Record<string, unknown>; replayed: boolean }> {
+    return this.request<{ rate: Record<string, unknown>; replayed: boolean }>({
+      method: 'POST',
+      path: '/carpai/costs/rates',
+      body: payload,
+    })
+  }
+
+  disableCostRate(rateId: string, payload: { note?: string } = {}): Promise<{ rateId: string; statusId: string; replayed: boolean }> {
+    return this.request<{ rateId: string; statusId: string; replayed: boolean }>({
+      method: 'POST',
+      path: `/carpai/costs/rates/${encodeURIComponent(rateId)}/disable`,
+      body: payload,
+    })
+  }
+
+  listFxRates(params: Record<string, string | number | undefined> = {}): Promise<FxRateListResult> {
+    return this.request<FxRateListResult>({
+      path: `/carpai/costs/fx-rates${buildQuery(params)}`,
+    })
+  }
+
+  createFxRate(payload: Record<string, unknown>): Promise<{ fxRate: Record<string, unknown>; replayed: boolean }> {
+    return this.request<{ fxRate: Record<string, unknown>; replayed: boolean }>({
+      method: 'POST',
+      path: '/carpai/costs/fx-rates',
+      body: payload,
+    })
+  }
+
+  computeMarginWaterfall(payload: {
+    orderId?: string
+    orderIds?: string[]
+    recalculate?: boolean
+  }): Promise<MarginComputeResult> {
+    return this.request<MarginComputeResult>({
+      method: 'POST',
+      path: '/carpai/margin/waterfall/compute',
+      body: payload,
+      timeoutMs: 20_000,
+    })
+  }
+
+  queryMarginWaterfall(params: Record<string, string | number | undefined> = {}): Promise<MarginWaterfallResult> {
+    return this.request<MarginWaterfallResult>({
+      path: `/carpai/margin/waterfall${buildQuery(params)}`,
+    })
+  }
+
+  getMarginSummary(params: {
+    from: string
+    to: string
+    storeId?: string
+    groupBy?: string
+    currencyUomId?: string
+  }): Promise<MarginSummaryData> {
+    return this.request<MarginSummaryData>({
+      path: `/carpai/margin/summary${buildQuery(params)}`,
+    })
+  }
+
+  listMarginGaps(params: Record<string, string | number | undefined> = {}): Promise<MarginGapsResult> {
+    return this.request<MarginGapsResult>({
+      path: `/carpai/margin/gaps${buildQuery(params)}`,
+    })
+  }
+
+  // ── P1b 海外仓备货决策 ──
+
+  listOverseasWarehouses(params: Record<string, string | number | undefined> = {}): Promise<StockingWarehouseListResult> {
+    return this.request<StockingWarehouseListResult>({
+      path: `/carpai/warehouses/overseas${buildQuery(params)}`,
+    })
+  }
+
+  createOverseasWarehouse(payload: Record<string, unknown>): Promise<StockingWarehouseCreateResult> {
+    return this.request<StockingWarehouseCreateResult>({
+      method: 'POST',
+      path: '/carpai/warehouses/overseas',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  listStockingParams(params: Record<string, string | number | undefined> = {}): Promise<StockingParamListResult> {
+    return this.request<StockingParamListResult>({
+      path: `/carpai/stocking/params${buildQuery(params)}`,
+    })
+  }
+
+  createStockingParam(payload: Record<string, unknown>): Promise<StockingParamCreateResult> {
+    return this.request<StockingParamCreateResult>({
+      method: 'POST',
+      path: '/carpai/stocking/params',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  listStockingInbounds(params: Record<string, string | number | undefined> = {}): Promise<StockingInboundListResult> {
+    return this.request<StockingInboundListResult>({
+      path: `/carpai/stocking/inbounds${buildQuery(params)}`,
+    })
+  }
+
+  createStockingInbound(payload: Record<string, unknown>): Promise<StockingInboundCreateResult> {
+    return this.request<StockingInboundCreateResult>({
+      method: 'POST',
+      path: '/carpai/stocking/inbounds',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  listStockingRules(params: Record<string, string | number | undefined> = {}): Promise<StockingRuleListResult> {
+    return this.request<StockingRuleListResult>({
+      path: `/carpai/stocking/rules${buildQuery(params)}`,
+    })
+  }
+
+  createStockingRule(payload: Record<string, unknown>): Promise<StockingRuleCreateResult> {
+    return this.request<StockingRuleCreateResult>({
+      method: 'POST',
+      path: '/carpai/stocking/rules',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  activateStockingRule(ruleVersionId: string): Promise<StockingRuleActivateResult> {
+    return this.request<StockingRuleActivateResult>({
+      method: 'POST',
+      path: `/carpai/stocking/rules/${encodeURIComponent(ruleVersionId)}/activate`,
+      body: {},
+      timeoutMs: 15_000,
+    })
+  }
+
+  computeStockingAdvice(payload: Record<string, unknown>): Promise<StockingAdviceComputeResult> {
+    return this.request<StockingAdviceComputeResult>({
+      method: 'POST',
+      path: '/carpai/stocking/advice/compute',
+      body: payload,
+      timeoutMs: 30_000,
+    })
+  }
+
+  queryStockingAdvice(params: Record<string, string | number | undefined> = {}): Promise<StockingAdviceQueryResult> {
+    return this.request<StockingAdviceQueryResult>({
+      path: `/carpai/stocking/advice${buildQuery(params)}`,
+    })
+  }
+
+  confirmStockingAdvice(adviceId: string, payload: Record<string, unknown>): Promise<StockingConfirmResult> {
+    return this.request<StockingConfirmResult>({
+      method: 'POST',
+      path: `/carpai/stocking/advice/${encodeURIComponent(adviceId)}/confirm`,
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  listStockingConfirmations(adviceId: string): Promise<StockingConfirmationListResult> {
+    return this.request<StockingConfirmationListResult>({
+      path: `/carpai/stocking/advice/${encodeURIComponent(adviceId)}/confirmations`,
+    })
+  }
+
+  // ── P1c 合规知识库与门禁 ──
+
+  listComplianceRules(params: Record<string, string | number | undefined> = {}): Promise<ComplianceRuleListResult> {
+    return this.request<ComplianceRuleListResult>({
+      path: `/carpai/compliance/rules${buildQuery(params)}`,
+    })
+  }
+
+  getComplianceRule(ruleId: string): Promise<ComplianceRuleDetailResult> {
+    return this.request<ComplianceRuleDetailResult>({
+      path: `/carpai/compliance/rules/${encodeURIComponent(ruleId)}`,
+    })
+  }
+
+  createComplianceRule(payload: Record<string, unknown>): Promise<ComplianceRuleCreateResult> {
+    return this.request<ComplianceRuleCreateResult>({
+      method: 'POST',
+      path: '/carpai/compliance/rules',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  submitComplianceRule(ruleId: string): Promise<ComplianceRuleTransitionResult> {
+    return this.request<ComplianceRuleTransitionResult>({
+      method: 'POST',
+      path: `/carpai/compliance/rules/${encodeURIComponent(ruleId)}/submit-review`,
+      body: {},
+      timeoutMs: 15_000,
+    })
+  }
+
+  reviewComplianceRule(ruleId: string, payload: Record<string, unknown>): Promise<ComplianceRuleTransitionResult> {
+    return this.request<ComplianceRuleTransitionResult>({
+      method: 'POST',
+      path: `/carpai/compliance/rules/${encodeURIComponent(ruleId)}/review`,
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  expireComplianceRule(ruleId: string, payload: Record<string, unknown> = {}): Promise<ComplianceRuleTransitionResult> {
+    return this.request<ComplianceRuleTransitionResult>({
+      method: 'POST',
+      path: `/carpai/compliance/rules/${encodeURIComponent(ruleId)}/expire`,
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  listComplianceEvidence(params: Record<string, string | number | undefined> = {}): Promise<ComplianceEvidenceListResult> {
+    return this.request<ComplianceEvidenceListResult>({
+      path: `/carpai/compliance/evidence${buildQuery(params)}`,
+    })
+  }
+
+  createComplianceEvidence(payload: Record<string, unknown>): Promise<ComplianceEvidenceCreateResult> {
+    return this.request<ComplianceEvidenceCreateResult>({
+      method: 'POST',
+      path: '/carpai/compliance/evidence',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  lookupCompliance(params: Record<string, string | number | undefined> = {}): Promise<ComplianceLookupResult> {
+    return this.request<ComplianceLookupResult>({
+      path: `/carpai/compliance/lookup${buildQuery(params)}`,
+    })
+  }
+
+  checkComplianceGate(payload: Record<string, unknown>): Promise<ComplianceGateCheckResult> {
+    return this.request<ComplianceGateCheckResult>({
+      method: 'POST',
+      path: '/carpai/compliance/gate/check',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  listComplianceGateChecks(params: Record<string, string | number | undefined> = {}): Promise<ComplianceGateCheckListResult> {
+    return this.request<ComplianceGateCheckListResult>({
+      path: `/carpai/compliance/gate/checks${buildQuery(params)}`,
+    })
+  }
+}
+
+function buildQuery(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      search.set(key, String(value))
+    }
+  }
+  const query = search.toString()
+  return query ? `?${query}` : ''
 }
 
 function unwrap<T>(payload: unknown, httpStatus: number): T {

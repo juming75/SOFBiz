@@ -5,6 +5,9 @@
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; message: string }
 
+/** 未显式指定店铺/卖家范围时的兜底 scope（历史数据与单商户部署均归于此 scope）。 */
+export const DEFAULT_GROWTH_SCOPE_ID = "default"
+
 export const CONTENT_TYPES = ["GUIDE", "CASE", "FAQ"] as const
 export type ContentType = (typeof CONTENT_TYPES)[number]
 
@@ -32,6 +35,8 @@ export const EVENT_NAMES = [
   "assistant_chat",
   "clip_view",
   "live_view",
+  "add_to_cart",
+  "begin_checkout",
 ] as const
 export type GrowthEventName = (typeof EVENT_NAMES)[number]
 
@@ -139,6 +144,7 @@ export function maskSensitiveText(text: string): string {
 }
 
 export interface NormalizedRfqInput {
+  scope_id: string
   name: string
   phone: string | null
   email: string | null
@@ -168,7 +174,7 @@ export function normalizeUtm(value: unknown): Record<string, string> | null {
   return Object.keys(result).length ? result : null
 }
 
-export function validateRfqInput(body: unknown): ValidationResult<NormalizedRfqInput> {
+export function validateRfqInput(body: unknown, scopeId: string = DEFAULT_GROWTH_SCOPE_ID): ValidationResult<NormalizedRfqInput> {
   if (!isPlainObject(body)) return { ok: false, message: "请求体必须是 JSON 对象" }
 
   const name = trimmedString(body.name)
@@ -262,6 +268,7 @@ export function validateRfqInput(body: unknown): ValidationResult<NormalizedRfqI
   return {
     ok: true,
     value: {
+      scope_id: scopeId,
       name,
       phone: phoneRaw ?? null,
       email: emailRaw ?? null,
@@ -491,6 +498,8 @@ const METADATA_KEYS = new Set([
   "result_count",
   "type",
   "product_id",
+  "variant_id",
+  "quantity",
   "content_id",
   "clip_id",
   "live_session_id",
@@ -506,10 +515,11 @@ export function sanitizeEventMetadata(value: unknown): Record<string, unknown> |
   for (const [key, raw] of Object.entries(value)) {
     if (!METADATA_KEYS.has(key)) continue
     if (SENSITIVE_METADATA_KEY.test(key)) continue
-    if (key === "duration_ms" || key === "position" || key === "result_count") {
+    if (key === "duration_ms" || key === "position" || key === "result_count" || key === "quantity") {
       const num = integerValue(raw)
       if (num === undefined) continue
       if (key === "duration_ms" && (num < 0 || num > 3_600_000)) continue
+      if (key === "quantity" && (num < 1 || num > 1_000_000_000)) continue
       result[key] = num
       continue
     }
@@ -525,6 +535,7 @@ export function sanitizeEventMetadata(value: unknown): Record<string, unknown> |
 }
 
 export interface NormalizedEventInput {
+  scope_id: string
   event_name: GrowthEventName
   visitor_id: string
   session_id: string | null
@@ -543,7 +554,8 @@ export interface NormalizedEventInput {
 
 export function validateEventInput(
   raw: unknown,
-  now: Date = new Date()
+  now: Date = new Date(),
+  scopeId: string = DEFAULT_GROWTH_SCOPE_ID
 ): ValidationResult<NormalizedEventInput> {
   if (!isPlainObject(raw)) return { ok: false, message: "事件必须为对象" }
 
@@ -609,6 +621,7 @@ export function validateEventInput(
   return {
     ok: true,
     value: {
+      scope_id: scopeId,
       event_name: eventName as GrowthEventName,
       visitor_id: visitorId,
       session_id: sessionId,

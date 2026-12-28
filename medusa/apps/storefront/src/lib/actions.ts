@@ -9,6 +9,7 @@ import { sdk } from "./medusa"
 import { CART_FIELDS, getCart, getCartId } from "./data/cart"
 import { getDefaultRegion } from "./data/regions"
 import { attachLiveAttributionToCart } from "./live/attribution-server"
+import { attachGrowthAttributionToCart, trackServerGrowthEvent } from "./growth/server"
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -50,6 +51,14 @@ export async function addToCart(formData: FormData) {
     })
     // 从直播间带来的归因 cookie 并入 cart.metadata（无 cookie 时为空操作）
     await attachLiveAttributionToCart(cartId)
+    // 同意后把匿名归因（visitor/utm/click_id）并入 cart.metadata，供订单转化归因
+    const token = await getAuthToken()
+    await attachGrowthAttributionToCart(cartId, token)
+    void trackServerGrowthEvent("add_to_cart", {
+      path: failurePath,
+      object_id: variantId,
+      metadata: { variant_id: variantId, quantity },
+    })
   } catch {
     fail(failurePath, "加入购物车失败，请稍后重试")
   }
@@ -114,6 +123,7 @@ export async function placeOrder(formData: FormData) {
   if (!cart.items?.length) {
     redirect("/products")
   }
+  void trackServerGrowthEvent("begin_checkout", { path: "/checkout" })
 
   const email = String(formData.get("email") ?? "").trim()
   const firstName = String(formData.get("first_name") ?? "").trim()
@@ -198,6 +208,8 @@ export async function placeOrder(formData: FormData) {
       {},
       authHeaders(token)
     )
+    // 下单前确保匿名归因已写入 cart metadata（随订单复制到 order.metadata）
+    await attachGrowthAttributionToCart(cart.id, token)
     const result = await sdk.store.cart.complete(
       cart.id,
       {},

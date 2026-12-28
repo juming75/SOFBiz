@@ -40,6 +40,11 @@
 | `OFBIZ_DEFAULT_STORE_ID` | 推荐 | `9000` | 否 | 直播/M3 订单落 OFBiz 默认店铺 |
 | `OFBIZ_DEFAULT_CUSTOMER_PARTY_ID` / `OFBIZ_LIVE_CUSTOMER_PARTY_ID` | 推荐 | `DemoCustCompany` | 否 | 渠道默认客户 party |
 | `LIVE_ADMIN_STORE_MAP` / `LIVE_ADMIN_STORE_IDS` | 必填（多店） | `{"admin@sofbiz.local":["9000"]}` | 否 | 管理端直播代理店铺隔离（T30 P1-4R）；未配置时单店不限制 |
+| `SELLER_SCOPE_PARTY_MAP` | 必填（多商户/多卖家） | `{"default":"DemoCustCompany","store-9001":"PartyB"}` | 否 | 卖家决策层 `/admin/growth/*` 的 scope→OFBiz 主体归属守卫（seller Task 10 P1-1）；配置后 MERCHANT 仅能访问本 party 的 scope，未知 scope/无主体 fail-closed；**未配置时为单商户模式放行，禁止在多商户生产环境缺省**。表级行隔离由 R1 迁移的 `scope_id` 谓词+复合唯一索引保证（2026-12-28 已落地，见 seller-data.md §3.1） |
+| `SELLER_SCOPE_STORE_MAP` | 推荐（多店） | `{"default":"9000"}` | 否 | 卖家利润/毛利查询的 scope→OFBiz `storeId` 下推映射；未配置时 OFBiz 汇总查询不带 storeId（单商户口径） |
+| `GROWTH_DEFAULT_SCOPE_ID` | 可选 | `default` | 否 | growth 行级隔离的兜底 scope；缺省 `default`，须匹配 `^[A-Za-z0-9_-]{1,64}$` |
+| `GROWTH_PUBLIC_SCOPE_IDS` | 必填（多店铺公开采集） | `default,store-9001,store-9002` | 否 | `/store/growth/*` 匿名写入允许的 scope 白名单（始终包含默认 scope）；**未配置时公开端只能写 `default`，伪造其他 scope 返回 403/40303**；每个独立店铺/站点需显式列出 |
+| `GROWTH_SCOPE_ID`（Storefront） | 必填（多店铺 BFF） | `store-9001` | 否 | Storefront 同源 BFF 注入 `x-growth-scope` 并强制覆盖浏览器 body 中的 scope_id；每个店铺前端部署配置为该店 scope，缺省 `default`（见 seller-data.md §3.1，R1 行级隔离） |
 | `ALIYUN_SMS_ACCESS_KEY_ID` / `ALIYUN_SMS_ACCESS_KEY_SECRET` | 推荐 | 阿里云 RAM 子账号 | 是 | 短信验证码登录；缺失时验证码仅打印后端日志（禁止生产裸跑） |
 | `ALIYUN_SMS_SIGN_NAME` / `ALIYUN_SMS_TEMPLATE_CODE` / `ALIYUN_SMS_TEMPLATE_PARAM_KEY` | 推荐 | 短信模板 | 否 | 同上 |
 | `WECHAT_APP_ID` / `WECHAT_APP_SECRET` / `WECHAT_CALLBACK_URL` | 可选 | 微信开放平台网站应用 | 是 | 三项齐全才启用微信扫码登录 |

@@ -6,6 +6,18 @@ import GrowthEvent from "./models/growth-event"
 import GrowthClip from "./models/growth-clip"
 import GrowthAssistantConversation from "./models/growth-assistant-conversation"
 import GrowthAssistantMessage from "./models/growth-assistant-message"
+import GrowthTouch from "./models/growth-touch"
+import GrowthIdentityLink from "./models/growth-identity-link"
+import GrowthConversion from "./models/growth-conversion"
+import GrowthMetricThreshold from "./models/growth-metric-threshold"
+import GrowthTrafficObservation from "./models/growth-traffic-observation"
+import type {
+  NormalizedConversionInput,
+  NormalizedIdentityLinkInput,
+  NormalizedTouchInput,
+} from "../../lib/growth/attribution"
+import type { NormalizedThresholdInput } from "../../lib/seller/metrics"
+import type { TrafficObservationInput } from "../../lib/seller/adapters"
 import {
   canTransitionRfq,
   isRfqStatus,
@@ -40,6 +52,11 @@ class GrowthModuleService extends MedusaService({
   GrowthClip,
   GrowthAssistantConversation,
   GrowthAssistantMessage,
+  GrowthTouch,
+  GrowthIdentityLink,
+  GrowthConversion,
+  GrowthMetricThreshold,
+  GrowthTrafficObservation,
 }) {
   /** 幂等种子：按 slug 只创建不存在的记录，不覆盖运营已编辑内容 */
   async seedContent(input: NormalizedContentInput) {
@@ -110,11 +127,11 @@ class GrowthModuleService extends MedusaService({
     throw new Error("RFQ reference generation failed")
   }
 
-  /** 同一匿名访客 5 分钟内相同需求描述去重 */
-  async findDuplicateRfq(visitorId: string | null, message: string, since: Date) {
+  /** 同一 scope 同一匿名访客 5 分钟内相同需求描述去重 */
+  async findDuplicateRfq(scopeId: string, visitorId: string | null, message: string, since: Date) {
     if (!visitorId) return null
     const [existing] = await this.listGrowthRfqs(
-      { visitor_id: visitorId, message },
+      { scope_id: scopeId, visitor_id: visitorId, message },
       { take: 5, order: { created_at: "DESC" } }
     )
     if (!existing) return null
@@ -163,6 +180,246 @@ class GrowthModuleService extends MedusaService({
     return this.createGrowthEvents(events)
   }
 
+  /** 幂等写入归因触达（scope 内 dedupe_key 唯一，重复事件不重复记录） */
+  async upsertTouches(touches: NormalizedTouchInput[]) {
+    let created = 0
+    for (const touch of touches) {
+      const [existing] = await this.listGrowthTouches(
+        { scope_id: touch.scope_id, dedupe_key: touch.dedupe_key },
+        { take: 1 }
+      )
+      if (existing) continue
+      try {
+        await this.createGrowthTouches(touch as never)
+        created += 1
+      } catch (error) {
+        const [raced] = await this.listGrowthTouches(
+          { scope_id: touch.scope_id, dedupe_key: touch.dedupe_key },
+          { take: 1 }
+        )
+        if (!raced) throw error
+      }
+    }
+    return { created, total: touches.length }
+  }
+
+  /** 幂等写入身份关联（scope 内 idempotency_key 唯一，后续补全缺失字段） */
+  async upsertIdentityLink(link: NormalizedIdentityLinkInput) {
+    const [existing] = await this.listGrowthIdentityLinks(
+      { scope_id: link.scope_id, idempotency_key: link.idempotency_key },
+      { take: 1 }
+    )
+    if (existing) {
+      const patch: Record<string, unknown> = { id: existing.id }
+      let changed = false
+      const fillFields: Array<keyof NormalizedIdentityLinkInput> = [
+        "visitor_id",
+        "customer_id",
+        "order_id",
+        "channel_order_id",
+        "ofbiz_order_id",
+      ]
+      for (const field of fillFields) {
+        const next = link[field]
+        if (!existing[field as keyof typeof existing] && next) {
+          patch[field] = next
+          changed = true
+        }
+      }
+      if (!changed) return { link: existing, created: false }
+      const updated = await this.updateGrowthIdentityLinks(patch as never)
+      return { link: updated, created: false }
+    }
+    try {
+      const created = await this.createGrowthIdentityLinks(link as never)
+      return { link: created, created: true }
+    } catch (error) {
+      const [raced] = await this.listGrowthIdentityLinks(
+        { scope_id: link.scope_id, idempotency_key: link.idempotency_key },
+        { take: 1 }
+      )
+      if (raced) return { link: raced, created: false }
+      throw error
+    }
+  }
+
+  /** 幂等写入订单转化（order_id 唯一，重复事件仅补全缺失字段） */
+  async upsertConversion(conversion: NormalizedConversionInput) {
+    const [existing] = await this.listGrowthConversions({ order_id: conversion.order_id }, { take: 1 })
+    if (existing) {
+      const patch: Record<string, unknown> = { id: existing.id }
+      let changed = false
+      const fillFields: Array<keyof NormalizedConversionInput> = [
+        "visitor_id",
+        "customer_id",
+        "channel_order_id",
+        "ofbiz_order_id",
+        "attribution_source",
+        "first_touch_id",
+        "last_touch_id",
+      ]
+      for (const field of fillFields) {
+        const next = conversion[field]
+        if (!existing[field as keyof typeof existing] && next) {
+          patch[field] = next
+          changed = true
+        }
+      }
+      if (!changed) return { conversion: existing, created: false }
+      const updated = await this.updateGrowthConversions(patch as never)
+      return { conversion: updated, created: false }
+    }
+    try {
+      const created = await this.createGrowthConversions(conversion as never)
+      return { conversion: created, created: true }
+    } catch (error) {
+      const [raced] = await this.listGrowthConversions({ order_id: conversion.order_id }, { take: 1 })
+      if (raced) return { conversion: raced, created: false }
+      throw error
+    }
+  }
+
+  /** OFBiz 订单同步成功后回填转化与身份关联的 ofbiz_order_id / channel_order_id */
+  async updateConversionOfbizOrder(orderId: string, ofbizOrderId: string, channelOrderId?: string | null) {
+    let conversionUpdated = 0
+    const [conversion] = await this.listGrowthConversions({ order_id: orderId }, { take: 1 })
+    if (conversion && conversion.ofbiz_order_id !== ofbizOrderId) {
+      await this.updateGrowthConversions({
+        id: conversion.id,
+        ofbiz_order_id: ofbizOrderId,
+        ...(channelOrderId && !conversion.channel_order_id
+          ? { channel_order_id: channelOrderId }
+          : {}),
+      } as never)
+      conversionUpdated = 1
+    }
+    let linksUpdated = 0
+    const links = await this.listGrowthIdentityLinks({ order_id: orderId }, { take: 10 })
+    for (const link of links) {
+      const patch: Record<string, unknown> = { id: link.id }
+      let changed = false
+      if (link.ofbiz_order_id !== ofbizOrderId) {
+        patch.ofbiz_order_id = ofbizOrderId
+        changed = true
+      }
+      if (channelOrderId && !link.channel_order_id) {
+        patch.channel_order_id = channelOrderId
+        changed = true
+      }
+      if (changed) {
+        await this.updateGrowthIdentityLinks(patch as never)
+        linksUpdated += 1
+      }
+    }
+    return { conversionUpdated, linksUpdated }
+  }
+
+  /** 新增/更新卖家指标阈值覆盖（同 scope+metric 唯一，恢复启用并更新值） */
+  async setMetricThresholdOverride(input: NormalizedThresholdInput) {
+    const [existing] = await this.listGrowthMetricThresholds(
+      { scope_type: "seller", scope_id: input.scope_id, metric_key: input.metric_key },
+      { take: 1 }
+    )
+    if (existing) {
+      const updated = await this.updateGrowthMetricThresholds({
+        id: existing.id,
+        threshold_value: input.threshold_value,
+        target_value: input.target_value,
+        updated_by: input.updated_by,
+        enabled: true,
+      } as never)
+      return { threshold: updated, created: false }
+    }
+    try {
+      const created = await this.createGrowthMetricThresholds({
+        scope_type: "seller",
+        scope_id: input.scope_id,
+        metric_key: input.metric_key,
+        threshold_value: input.threshold_value,
+        target_value: input.target_value,
+        enabled: true,
+        updated_by: input.updated_by,
+      } as never)
+      return { threshold: created, created: true }
+    } catch (error) {
+      const [raced] = await this.listGrowthMetricThresholds(
+        { scope_type: "seller", scope_id: input.scope_id, metric_key: input.metric_key },
+        { take: 1 }
+      )
+      if (raced) {
+        const updated = await this.updateGrowthMetricThresholds({
+          id: raced.id,
+          threshold_value: input.threshold_value,
+          target_value: input.target_value,
+          updated_by: input.updated_by,
+          enabled: true,
+        } as never)
+        return { threshold: updated, created: false }
+      }
+      throw error
+    }
+  }
+
+  /** 删除卖家阈值覆盖，恢复平台默认（幂等） */
+  async resetMetricThresholdOverride(scopeId: string, metricKey: string) {
+    const [existing] = await this.listGrowthMetricThresholds(
+      { scope_type: "seller", scope_id: scopeId, metric_key: metricKey },
+      { take: 1 }
+    )
+    if (!existing) return { reset: false }
+    await this.deleteGrowthMetricThresholds(existing.id)
+    return { reset: true }
+  }
+
+  /** 幂等写入外部流量观测（scope 内 dedupe_key 唯一，重复同步更新观测值） */
+  async upsertTrafficObservations(observations: TrafficObservationInput[]) {
+    let created = 0
+    let updated = 0
+    for (const observation of observations) {
+      const scopeId = observation.scope_id ?? "default"
+      const [existing] = await this.listGrowthTrafficObservations(
+        { scope_id: scopeId, dedupe_key: observation.dedupe_key },
+        { take: 1 }
+      )
+      const payload = {
+        provider: observation.provider,
+        data_origin: observation.data_origin,
+        metric_date: observation.metric_date,
+        channel: observation.channel,
+        campaign: observation.campaign,
+        sessions: observation.sessions,
+        users: observation.users,
+        conversions: observation.conversions,
+        spend_amount: observation.spend_amount,
+        currency_code: observation.currency_code,
+        impressions: observation.impressions,
+        clicks: observation.clicks,
+      }
+      if (existing) {
+        await this.updateGrowthTrafficObservations({ id: existing.id, ...payload } as never)
+        updated += 1
+        continue
+      }
+      try {
+        await this.createGrowthTrafficObservations({
+          ...payload,
+          scope_id: scopeId,
+          dedupe_key: observation.dedupe_key,
+        } as never)
+        created += 1
+      } catch (error) {
+        const [raced] = await this.listGrowthTrafficObservations(
+          { scope_id: scopeId, dedupe_key: observation.dedupe_key },
+          { take: 1 }
+        )
+        if (!raced) throw error
+        await this.updateGrowthTrafficObservations({ id: raced.id, ...payload } as never)
+        updated += 1
+      }
+    }
+    return { created, updated }
+  }
+
   async findConversation(id: string) {
     const [conversation] = await this.listGrowthAssistantConversations({ id }, { take: 1 })
     return conversation ?? null
@@ -205,13 +462,13 @@ class GrowthModuleService extends MedusaService({
     return { items, count }
   }
 
-  /** 增长看板聚合：按窗口读取模块数据并交给纯函数汇总 */
-  async buildGrowthOverview(days: number) {
+  /** 增长看板聚合：按窗口读取指定 scope 的模块数据并交给纯函数汇总（scopeId 缺省 default） */
+  async buildGrowthOverview(days: number, scopeId: string = "default") {
     const now = new Date()
     const from = new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
     const [events, rfqs, contents, clips, conversations, messages] = await Promise.all([
-      this.listGrowthEvents({}, { take: 20000 }),
-      this.listGrowthRfqs({}, { take: 5000 }),
+      this.listGrowthEvents({ scope_id: scopeId }, { take: 20000 }),
+      this.listGrowthRfqs({ scope_id: scopeId }, { take: 5000 }),
       this.listGrowthContents({}, { take: 1000 }),
       this.listGrowthClips({}, { take: 1000 }),
       this.listGrowthAssistantConversations({}, { take: 5000 }),

@@ -25,6 +25,7 @@ import {
   validateAddress,
 } from "../address"
 import { transferGuestCart } from "../cart-transfer"
+import { linkGrowthIdentity } from "../growth/server"
 import { sdk } from "../medusa"
 
 function fail(path: string, message: string): never {
@@ -108,6 +109,7 @@ export async function completeProfile(formData: FormData) {
   )
   store.delete(PENDING_AUTH_COOKIE)
   await transferGuestCart(token)
+  await linkGrowthIdentity(token)
   revalidatePath("/", "layout")
   redirect(next)
 }
@@ -176,6 +178,7 @@ export async function login(formData: FormData) {
     UNIFIED_COOKIE_OPTIONS
   )
   await transferGuestCart(token)
+  await linkGrowthIdentity(token)
   revalidatePath("/", "layout")
   redirect(safeRedirect(requestedRedirect, "/account"))
 }
@@ -243,6 +246,7 @@ export async function register(formData: FormData) {
     UNIFIED_COOKIE_OPTIONS
   )
   await transferGuestCart(token)
+  await linkGrowthIdentity(token)
   revalidatePath("/", "layout")
   redirect("/account")
 }

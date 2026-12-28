@@ -5,6 +5,7 @@ import { model } from "@medusajs/framework/utils"
  */
 const GrowthEvent = model.define("growth_event", {
   id: model.id().primaryKey(),
+  scope_id: model.text().default("default"),
   event_name: model.text(),
   visitor_id: model.text(),
   session_id: model.text().nullable(),

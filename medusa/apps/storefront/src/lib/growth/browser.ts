@@ -3,7 +3,14 @@
  * 仅提交匿名访客 ID、路径与白名单事件字段，不发送个人敏感信息。
  */
 
-import { captureUtmFromLocation, getConsent, getSessionId, getVisitorId, readUtm } from "./visitor"
+import {
+  captureUtmFromLocation,
+  getConsent,
+  getSessionId,
+  getVisitorId,
+  readClickIds,
+  readUtm,
+} from "./visitor"
 
 export class GrowthClientError extends Error {
   constructor(
@@ -86,6 +93,8 @@ export type GrowthEventName =
   | "assistant_chat"
   | "clip_view"
   | "live_view"
+  | "add_to_cart"
+  | "begin_checkout"
 
 export interface TrackEventInput {
   event_name: GrowthEventName
@@ -109,6 +118,7 @@ export function trackGrowthEvent(input: TrackEventInput): void {
     path: path.slice(0, 512),
     referrer: document.referrer ? document.referrer.slice(0, 512) : undefined,
     utm: readUtm() ?? undefined,
+    click_ids: readClickIds() ?? undefined,
     object_type: input.object_type,
     object_id: input.object_id ?? undefined,
     metadata: input.metadata,

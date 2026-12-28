@@ -14,6 +14,8 @@ import {
   maskSensitiveText,
 } from "../../../../lib/growth/validation"
 import type { GrowthRfqRecord, GrowthServiceLike } from "../../../../lib/growth/types"
+import { resolveAdminScopeId, SCOPE_ID_HEADER } from "../../../../lib/seller/scope-runtime"
+import { enforceGrowthScope } from "../../../../lib/seller/scope-guard"
 
 /** 列表最小化展示：联系方式与自由文本中的手机号/邮箱/身份证均脱敏，详情才返回完整字段 */
 function serializeRfqListItem(record: GrowthRfqRecord) {
@@ -70,9 +72,20 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   }
   const page = queryInt(req.query.page, 1, 1, 1000)
   const limit = queryInt(req.query.limit, 20, 1, 100)
+  const scopeResolution = resolveAdminScopeId({
+    queryScope: req.query.scope_id,
+    headerScope: req.headers[SCOPE_ID_HEADER],
+  })
+  if (!scopeResolution.ok) {
+    sendGrowthError(res, 400, 40003, scopeResolution.message)
+    return
+  }
+  if (!(await enforceGrowthScope(req, res, scopeResolution.scopeId))) {
+    return
+  }
   try {
     const service = req.scope.resolve(GROWTH_MODULE) as unknown as GrowthServiceLike
-    const filter: Record<string, unknown> = {}
+    const filter: Record<string, unknown> = { scope_id: scopeResolution.scopeId }
     if (status) filter.status = status
     if (source) filter.source = source
     if (Object.keys(createdRange).length) filter.created_at = createdRange

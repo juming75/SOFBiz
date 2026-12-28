@@ -26,6 +26,7 @@ export interface GrowthContentRecord {
 
 export interface GrowthRfqRecord {
   id: string
+  scope_id: string
   reference: string
   name: string
   phone: string | null
@@ -104,7 +105,7 @@ export interface GrowthServiceLike {
   deleteGrowthClips(id: string): Promise<unknown>
 
   createRfq(input: NormalizedRfqInput): Promise<GrowthRfqRecord>
-  findDuplicateRfq(visitorId: string | null, message: string, since: Date): Promise<GrowthRfqRecord | null>
+  findDuplicateRfq(scopeId: string, visitorId: string | null, message: string, since: Date): Promise<GrowthRfqRecord | null>
   listGrowthRfqs(filter: Record<string, unknown>, config?: Record<string, unknown>): Promise<GrowthRfqRecord[]>
   listAndCountGrowthRfqs(filter: Record<string, unknown>, config?: Record<string, unknown>): Promise<[GrowthRfqRecord[], number]>
   transitionRfq(
@@ -126,7 +127,7 @@ export interface GrowthServiceLike {
   listConversationMessages(conversationId: string): Promise<GrowthMessageRecord[]>
   createGrowthAssistantMessages(input: Record<string, unknown>): Promise<GrowthMessageRecord>
   summarizeConversations(params: { visitor_id?: string; page: number; limit: number }): Promise<{ items: Array<Record<string, unknown>>; count: number }>
-  buildGrowthOverview(days: number): Promise<Record<string, unknown>>
+  buildGrowthOverview(days: number, scopeId?: string): Promise<Record<string, unknown>>
 }
 
 export function contentSummary(record: GrowthContentRecord) {

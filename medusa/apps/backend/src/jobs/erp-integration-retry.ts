@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ERP_INTEGRATION_MODULE } from "../modules/erp-integration"
 import { ensureOfbizOrderExists } from "../lib/erp-order-sync"
 import { pushAfterSalesCase } from "../lib/erp-after-sales-sync"
+import { syncConversionOfbizOrder } from "../lib/seller/attribution-sync"
 
 const MAX_ATTEMPTS = 8
 
@@ -39,7 +40,16 @@ export default async function erpIntegrationRetry(container: MedusaContainer) {
   for (const row of orderSyncs) {
     if (row.status === "synced" || row.attempts >= MAX_ATTEMPTS) continue
     try {
-      await ensureOfbizOrderExists(container, row.order_id)
+      const result = await ensureOfbizOrderExists(container, row.order_id)
+      try {
+        await syncConversionOfbizOrder(container, row.order_id, result.orderId)
+      } catch (syncError) {
+        logger.warn(
+          `[erp-retry] growth attribution backfill failed for order ${row.order_id}: ${
+            syncError instanceof Error ? syncError.message : String(syncError)
+          }`
+        )
+      }
     } catch (error) {
       logger.warn(
         `[erp-retry] order ${row.order_id} failed: ${

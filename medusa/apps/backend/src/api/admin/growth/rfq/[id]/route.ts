@@ -7,20 +7,33 @@ import {
   sendGrowthUnexpected,
 } from "../../../../../lib/growth/http"
 import { isRfqStatus } from "../../../../../lib/growth/validation"
-import type { GrowthServiceLike } from "../../../../../lib/growth/types"
+import type { GrowthRfqRecord, GrowthServiceLike } from "../../../../../lib/growth/types"
+import { resolveAdminScopeId, SCOPE_ID_HEADER } from "../../../../../lib/seller/scope-runtime"
+import { enforceGrowthScope } from "../../../../../lib/seller/scope-guard"
 
 function adminActor(req: MedusaRequest): string {
   const authContext = (req as unknown as { auth_context?: { actor_id?: unknown } }).auth_context
   return typeof authContext?.actor_id === "string" ? authContext.actor_id : "admin"
 }
 
-/** GET /admin/growth/rfq/[id] — 线索详情（管理员可见完整联系方式） */
+/** GET /admin/growth/rfq/[id] — 线索详情（管理员可见完整联系方式；跨 scope 按 404 处理不泄漏存在性） */
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const id = pathParam(req, "id")
+  const scopeResolution = resolveAdminScopeId({
+    queryScope: req.query.scope_id,
+    headerScope: req.headers[SCOPE_ID_HEADER],
+  })
+  if (!scopeResolution.ok) {
+    sendGrowthError(res, 400, 40003, scopeResolution.message)
+    return
+  }
+  if (!(await enforceGrowthScope(req, res, scopeResolution.scopeId))) {
+    return
+  }
   try {
     const service = req.scope.resolve(GROWTH_MODULE) as unknown as GrowthServiceLike
     const [rfq] = await service.listGrowthRfqs({ id }, { take: 1 })
-    if (!rfq) {
+    if (!rfq || (rfq as GrowthRfqRecord).scope_id !== scopeResolution.scopeId) {
       sendGrowthError(res, 404, 40415, "RFQ 线索不存在")
       return
     }
@@ -53,9 +66,26 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
     }
     noteText = body.note.trim()
   }
+  const scopeResolution = resolveAdminScopeId({
+    queryScope: req.query.scope_id,
+    bodyScope: body.scope_id,
+    headerScope: req.headers[SCOPE_ID_HEADER],
+  })
+  if (!scopeResolution.ok) {
+    sendGrowthError(res, 400, 40003, scopeResolution.message)
+    return
+  }
+  if (!(await enforceGrowthScope(req, res, scopeResolution.scopeId))) {
+    return
+  }
 
   try {
     const service = req.scope.resolve(GROWTH_MODULE) as unknown as GrowthServiceLike
+    const [existing] = await service.listGrowthRfqs({ id }, { take: 1 })
+    if (!existing || (existing as GrowthRfqRecord).scope_id !== scopeResolution.scopeId) {
+      sendGrowthError(res, 404, 40415, "RFQ 线索不存在")
+      return
+    }
     const actor = adminActor(req)
     if (hasStatus) {
       const result = await service.transitionRfq(
