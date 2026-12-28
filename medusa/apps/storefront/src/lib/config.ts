@@ -17,4 +17,4 @@ export const AUTH_COOKIE = "sofbiz_auth_token"
 export const PENDING_AUTH_COOKIE = "sofbiz_pending_auth_token"
 
 export const SITE_NAME = "SOFBiz 工业品供应链"
-export const SITE_TAGLINE = "一个平台，四类制造，一套供应链底座"
+export const SITE_TAGLINE = "一个平台，八大产业，一套供应链底座"

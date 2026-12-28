@@ -49,7 +49,7 @@ export default async function HomePage() {
             className="animate-rise mt-6 max-w-3xl text-4xl font-black leading-[1.05] tracking-tight text-white sm:text-6xl lg:text-7xl"
             style={{ animationDelay: "80ms" }}
           >
-            四类制造，
+            八大产业，
             <br />
             一套供应链底座
           </h1>
@@ -57,7 +57,8 @@ export default async function HomePage() {
             className="animate-rise mt-6 max-w-xl text-base leading-relaxed text-white/65 sm:text-lg"
             style={{ animationDelay: "160ms" }}
           >
-            纸箱、线缆、称重传感器与钢材共用同一套主数据、库存与结算。
+            从纺织产业、车联网设备（车载称重、GPS/BD 定位与视频终端）、无人机/无人车成品与配件、
+            通讯电子，到纸箱、线缆、钢材，八大产业共用同一套主数据、库存与结算。
             下单即生成销售订单，生产、发运与对账全程可追溯。
           </p>
           <div
@@ -82,7 +83,7 @@ export default async function HomePage() {
           <div>
             <p className="eyebrow">业务板块 / Industries</p>
             <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
-              四类制造，四种计价逻辑
+              八大产业，各有计价逻辑
             </h2>
           </div>
           <p className="max-w-sm text-sm leading-relaxed text-slate">

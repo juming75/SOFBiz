@@ -36,7 +36,7 @@ export function SiteFooter() {
         <div className="shell flex flex-col gap-2 py-5 text-[11px] text-white/35 sm:flex-row sm:items-center sm:justify-between">
           <span>© {new Date().getFullYear()} SOFBiz</span>
           <span className="font-mono uppercase tracking-[0.16em]">
-            Made for carton · cable · sensor · steel
+            Made for carton · cable · IoV devices · steel · textile · drones · UGV · telecom electronics
           </span>
         </div>
       </div>
