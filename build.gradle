@@ -231,6 +231,20 @@ tasks.withType(Zip) { zip64 = true }
 // FIRST keeps the alphabetically first file during transitional states where two are temporarily enabled.
 processResources {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    // 本地开发：若存在被 .gitignore 忽略的本地密钥文件，用真实密钥覆盖构建产物中的空占位副本，
+    // 不修改受版本控制的 framework/security/config/security.properties。
+    def localSecurityProperties = file('.carpai/local-secrets/security.properties')
+    if (localSecurityProperties.exists()) {
+        inputs.file(localSecurityProperties)
+        doLast {
+            copy {
+                from localSecurityProperties
+                into destinationDirectory.get().asFile
+                rename { 'security.properties' }
+            }
+        }
+    }
 }
 
 // Secret keys written by generateSecretKeys: the file in the source tree, its path on the classpath, and the
