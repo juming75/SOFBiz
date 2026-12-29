@@ -4,6 +4,7 @@ import { getCustomer } from "@/lib/auth"
 import { countCartItems, getCart } from "@/lib/data/cart"
 
 const NAV = [
+  { href: "/shop", label: "店铺" },
   { href: "/live", label: "直播" },
   { href: "/products", label: "全部商品" },
   { href: "/guides", label: "采购指南" },
@@ -52,7 +53,10 @@ export async function SiteHeader() {
           </button>
         </form>
 
-        <div className="ml-auto flex shrink-0 items-center gap-5 text-[13px] md:ml-0">
+        <div className="ml-auto flex shrink-0 items-center gap-4 text-[13px] sm:gap-5 md:ml-0">
+          <Link href="/shop" className="text-white/70 hover:text-white lg:hidden">
+            店铺
+          </Link>
           {customer ? (
             <>
               <Link

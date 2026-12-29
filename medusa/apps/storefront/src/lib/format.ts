@@ -16,6 +16,17 @@ export function formatPrice(
   }
 }
 
+/**
+ * 淘宝式紧凑人民币价格：固定 ¥ 前缀与两位小数（如 ¥4.80）。
+ * 无有效金额返回 null，由调用方决定“待询价”等占位表达。
+ */
+export function formatCny(amount: number | null | undefined): string | null {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) {
+    return null
+  }
+  return `¥${amount.toFixed(2)}`
+}
+
 export function formatDate(input: string | Date | null | undefined) {
   if (!input) {
     return "—"

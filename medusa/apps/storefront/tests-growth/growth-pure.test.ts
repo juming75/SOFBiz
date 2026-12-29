@@ -12,7 +12,10 @@ import {
 } from "../src/lib/seo"
 import {
   catalogHref,
+  filterCatalogProducts,
   normalizeCatalogQuery,
+  productErpCode,
+  shopCategoryOf,
   sortProductList,
 } from "../src/lib/growth/catalog"
 import { extractHeadings, isAllowedLink, renderMarkdown } from "../src/lib/growth/markdown"
@@ -113,6 +116,85 @@ test("catalog: sorting puts missing prices last and keeps filters in hrefs", () 
     catalogHref({ q: "纸箱", page: 2, sort: "price_asc", collection: "carton" }, { page: 3 }),
     "/products?q=%E7%BA%B8%E7%AE%B1&collection=carton&sort=price_asc&page=3"
   )
+})
+
+test("catalog: shop category and price-band query normalization", () => {
+  const parsed = normalizeCatalogQuery({ category: "Cable", band: "50to200" })
+  assert.equal(parsed.category, "cable")
+  assert.equal(parsed.band, "50to200")
+
+  const fallback = normalizeCatalogQuery({ category: "hack", band: "9999" })
+  assert.equal(fallback.category, "all")
+  assert.equal(fallback.band, "all")
+})
+
+test("catalog: erp code resolution order and category inference", () => {
+  assert.equal(
+    productErpCode({
+      title: "x",
+      handle: "ctn-001",
+      metadata: { ofbiz_product_id: "CTN-001" },
+      variants: [{ sku: "SHOULD-NOT-WIN" }],
+    }),
+    "CTN-001"
+  )
+  assert.equal(
+    productErpCode({ title: "x", handle: "cbl-001", variants: [{ sku: "CBL-SKU" }] }),
+    "CBL-SKU"
+  )
+  assert.equal(productErpCode({ title: "x", handle: "sen-001" }), "SEN-001")
+
+  assert.equal(shopCategoryOf({ title: "x", metadata: { ofbiz_product_id: "CTN-001" } }), "packaging")
+  assert.equal(shopCategoryOf({ title: "x", metadata: { ofbiz_product_id: "CBL-001" } }), "cable")
+  assert.equal(shopCategoryOf({ title: "x", metadata: { ofbiz_product_id: "SEN-001" } }), "sensor")
+  assert.equal(shopCategoryOf({ title: "x", metadata: { ofbiz_product_id: "STL-001" } }), "steel")
+  assert.equal(
+    shopCategoryOf({ title: "x", metadata: { shop_category: "sensor", ofbiz_product_id: "CTN-001" } }),
+    "sensor"
+  )
+  assert.equal(shopCategoryOf({ title: "x", handle: "mystery" }), "industrial")
+})
+
+test("catalog: category and price-band filtering with missing prices", () => {
+  const products = [
+    { title: "纸箱", handle: "ctn-001", metadata: { ofbiz_product_id: "CTN-001" }, variants: [{ calculated_price: { calculated_amount: 4.8 } }] },
+    { title: "线缆", handle: "cbl-001", metadata: { ofbiz_product_id: "CBL-001" }, variants: [{ calculated_price: { calculated_amount: 110 } }] },
+    { title: "传感器", handle: "sen-001", metadata: { ofbiz_product_id: "SEN-001" }, variants: [{ calculated_price: { calculated_amount: 880 } }] },
+    { title: "待定价", handle: "new-001", metadata: { ofbiz_product_id: "NEW-001" }, variants: [] },
+  ]
+
+  assert.deepEqual(
+    filterCatalogProducts(products, { category: "packaging" }).map((p) => p.handle),
+    ["ctn-001"]
+  )
+  assert.deepEqual(
+    filterCatalogProducts(products, { band: "under50" }).map((p) => p.handle),
+    ["ctn-001"]
+  )
+  assert.deepEqual(
+    filterCatalogProducts(products, { band: "50to200" }).map((p) => p.handle),
+    ["cbl-001"]
+  )
+  assert.deepEqual(
+    filterCatalogProducts(products, { band: "over200" }).map((p) => p.handle),
+    ["sen-001"]
+  )
+  // 具体价格带排除无价商品，但“全部价格”保留。
+  assert.equal(filterCatalogProducts(products, { band: "all" }).length, 4)
+  assert.equal(filterCatalogProducts(products, { band: "under50" }).some((p) => p.handle === "new-001"), false)
+  assert.deepEqual(
+    filterCatalogProducts(products, { category: "sensor", band: "over200" }).map((p) => p.handle),
+    ["sen-001"]
+  )
+})
+
+test("catalog: shop href keeps category and band on /shop base path", () => {
+  const href = catalogHref(
+    { q: "", page: 1, sort: "newest", category: "cable", band: "50to200" },
+    { page: 2 },
+    { basePath: "/shop" }
+  )
+  assert.equal(href, "/shop?category=cable&band=50to200&page=2")
 })
 
 test("markdown: raw html and unsafe links are neutralized", () => {

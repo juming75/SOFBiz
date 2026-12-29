@@ -8,11 +8,17 @@ import { AssistantChat } from "./assistant-chat"
 export function AssistantWidget() {
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
+  // 商品详情页移动端有 sticky 购买条，AI 入口与聊天面板需要整体上移避让。
+  const isProductDetail = /^\/products\/[^/]+/.test(pathname)
+  const fabPosition = isProductDetail ? "bottom-[76px] lg:bottom-6" : "bottom-6"
+  const panelPosition = isProductDetail ? "bottom-[136px] lg:bottom-24" : "bottom-24"
 
   return (
     <>
       {open ? (
-        <div className="fixed bottom-24 right-4 z-50 w-[min(380px,calc(100vw-2rem))] border border-line bg-white shadow-2xl">
+        <div
+          className={`fixed right-4 z-50 w-[min(380px,calc(100vw-2rem))] border border-line bg-white shadow-2xl ${panelPosition}`}
+        >
           <div className="flex items-center justify-between border-b border-line px-3 py-2">
             <span className="text-xs font-semibold text-ink">SOFBiz AI 助手</span>
             <button
@@ -34,7 +40,7 @@ export function AssistantWidget() {
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="fixed bottom-6 right-4 z-40 flex h-12 items-center gap-2 bg-ink px-4 text-xs font-semibold text-white shadow-xl hover:bg-steel"
+        className={`fixed right-4 z-40 flex h-12 items-center gap-2 bg-ink px-4 text-xs font-semibold text-white shadow-xl hover:bg-steel ${fabPosition}`}
         aria-expanded={open}
       >
         <span aria-hidden>✦</span>

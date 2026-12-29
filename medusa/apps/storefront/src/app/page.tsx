@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { ProductCard } from "@/components/product-card"
 import { listProducts } from "@/lib/data/products"
+import { isErpLinkedProduct } from "@/lib/growth/catalog"
 import { INDUSTRIES } from "@/lib/industries"
 
 export const dynamic = "force-dynamic"
@@ -27,7 +28,9 @@ const FLOW = [
 ]
 
 export default async function HomePage() {
-  const { products } = await listProducts({ limit: 4 })
+  // 首页货架只呈现 OFBiz 挂接工业品：多取一些再按挂接标记过滤，避免演示商品占据前四席。
+  const { products: latestProducts } = await listProducts({ limit: 48 })
+  const products = latestProducts.filter(isErpLinkedProduct).slice(0, 4)
 
   return (
     <>
@@ -122,16 +125,24 @@ export default async function HomePage() {
             <p className="eyebrow">现货目录 / Catalog</p>
             <h2 className="mt-3 text-3xl font-black tracking-tight">本期可下单商品</h2>
           </div>
-          <Link
-            href="/products"
-            className="hidden font-mono text-[11px] uppercase tracking-[0.16em] text-slate hover:text-accent sm:block"
-          >
-            查看全部 →
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/shop"
+              className="hidden rounded-full bg-ink px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-white transition-colors hover:bg-accent sm:inline-block"
+            >
+              进入店铺
+            </Link>
+            <Link
+              href="/products"
+              className="font-mono text-[11px] uppercase tracking-[0.16em] text-slate hover:text-accent"
+            >
+              查看全部 →
+            </Link>
+          </div>
         </div>
 
         {products.length ? (
-          <div className="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
