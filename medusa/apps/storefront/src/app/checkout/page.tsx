@@ -18,22 +18,41 @@ export const metadata = {
   robots: { index: false, follow: false },
 }
 
-type SearchParams = Promise<{ error?: string; address?: string }>
+type SearchParams = Promise<{ error?: string; address?: string; lines?: string }>
 
 export default async function CheckoutPage({
   searchParams,
 }: {
   searchParams: SearchParams
 }) {
-  const { error, address: addressParam } = await searchParams
+  const { error, address: addressParam, lines: linesParam } = await searchParams
+  // 淘宝风勾选结算：/cart 通过 ?lines=id1,id2 带入本次结算的勾选行
+  const selectedLineIds = (linesParam ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+  const selectedMode = selectedLineIds.length > 0
+  // 仅用于登录回跳；整体在 redirect() 处统一 encodeURIComponent，避免逗号被双重编码
+  const checkoutPath = selectedMode
+    ? `/checkout?lines=${selectedLineIds.join(",")}`
+    : "/checkout"
+
   const customer = await getCustomer()
   if (!customer) {
-    redirect("/login?redirect=/checkout")
+    redirect(`/login?redirect=${encodeURIComponent(checkoutPath)}`)
   }
 
   const cart = await getCart()
   if (!cart || !cart.items?.length) {
     redirect("/cart")
+  }
+
+  const selectedIdSet = selectedMode ? new Set(selectedLineIds) : null
+  const selectedItems = selectedIdSet
+    ? cart.items.filter((item) => selectedIdSet.has(item.id))
+    : cart.items
+  if (selectedIdSet && selectedItems.length !== selectedIdSet.size) {
+    redirect("/cart?error=" + encodeURIComponent("勾选的商品已变化，请重新选择结算商品"))
   }
 
   const savedAddresses = await getCustomerAddresses()
@@ -61,8 +80,12 @@ export default async function CheckoutPage({
   const countries =
     cart.region?.countries ?? (await getDefaultRegion()).countries ?? []
   const currencyCode = cart.currency_code ?? ""
-  const storeGroups = groupLineItemsByStore(cart.items)
+  const storeGroups = groupLineItemsByStore(selectedItems)
+  const selectedQuantity = selectedItems.reduce((sum, item) => sum + (item.quantity ?? 0), 0)
+  const selectedGoodsTotal = selectedItems.reduce((sum, item) => sum + (item.total ?? 0), 0)
   const address = selectedSavedAddress ?? cart.shipping_address
+  const addressHref = (id: string) =>
+    selectedMode ? `/checkout?address=${id}&lines=${encodeURIComponent(selectedLineIds.join(","))}` : `/checkout?address=${id}`
   const defaultCountry = (
     address?.country_code ??
     DEFAULT_COUNTRY_CODE
@@ -82,6 +105,9 @@ export default async function CheckoutPage({
       ) : null}
 
       <form action={placeOrder} className="mt-8 grid gap-12 lg:grid-cols-[1.4fr_0.6fr]">
+        {selectedMode ? (
+          <input type="hidden" name="selected_line_ids" value={selectedLineIds.join(",")} />
+        ) : null}
         <div className="space-y-10">
           <section>
             <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate">
@@ -122,7 +148,7 @@ export default async function CheckoutPage({
                   return (
                     <Link
                       key={saved.id}
-                      href={`/checkout?address=${saved.id}`}
+                      href={addressHref(saved.id)}
                       className={`border px-4 py-3 text-sm transition-colors ${
                         active
                           ? "border-ink bg-mist"
@@ -271,8 +297,14 @@ export default async function CheckoutPage({
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="border border-line p-6">
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate">
-              订单汇总 / Summary
+              {selectedMode ? "勾选结算 / Selected" : "订单汇总 / Summary"}
             </p>
+            {selectedMode ? (
+              <p className="mt-3 border border-accent/30 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-accent-dark">
+                本次仅结算勾选的 {selectedQuantity} 件商品（{storeGroups.length} 个店铺分组），
+                未勾选商品会保留在购物车中；运费与税费按勾选商品在提交时计算。
+              </p>
+            ) : null}
             <div className="mt-5 space-y-4 border-b border-line pb-5 text-sm">
               <p className="bg-mist px-3 py-2 text-xs text-slate">
                 一次支付，{storeGroups.length} 个店铺分组将在下单后按店拆单履约。
@@ -297,31 +329,43 @@ export default async function CheckoutPage({
                 </section>
               ))}
             </div>
-            <dl className="mt-5 space-y-3 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-slate">商品小计</dt>
-                <dd>{formatPrice(cart.item_subtotal, currencyCode)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate">运费</dt>
-                <dd>{formatPrice(cart.shipping_total, currencyCode)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate">税费</dt>
-                <dd>{formatPrice(cart.tax_total, currencyCode)}</dd>
-              </div>
-              <div className="flex justify-between border-t border-line pt-3 text-base font-semibold">
-                <dt>应付</dt>
-                <dd>{formatPrice(cart.total, currencyCode)}</dd>
-              </div>
-            </dl>
+            {selectedMode ? (
+              <dl className="mt-5 space-y-3 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-slate">勾选商品金额</dt>
+                  <dd>{formatPrice(selectedGoodsTotal, currencyCode)}</dd>
+                </div>
+                <p className="text-xs leading-relaxed text-slate">
+                  运费、税费与应付总额在订单提交时按勾选商品由 Medusa 实时计算；未勾选商品不会进入本订单。
+                </p>
+              </dl>
+            ) : (
+              <dl className="mt-5 space-y-3 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-slate">商品小计</dt>
+                  <dd>{formatPrice(cart.item_subtotal, currencyCode)}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate">运费</dt>
+                  <dd>{formatPrice(cart.shipping_total, currencyCode)}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate">税费</dt>
+                  <dd>{formatPrice(cart.tax_total, currencyCode)}</dd>
+                </div>
+                <div className="flex justify-between border-t border-line pt-3 text-base font-semibold">
+                  <dt>应付</dt>
+                  <dd>{formatPrice(cart.total, currencyCode)}</dd>
+                </div>
+              </dl>
+            )}
 
             <button
               type="submit"
               className="btn-primary mt-6 w-full"
               disabled={!shippingOptions.length || !providers.length}
             >
-              提交订单
+              {selectedMode ? `提交勾选订单（${selectedQuantity} 件）` : "提交订单"}
             </button>
             <p className="mt-4 text-xs leading-relaxed text-slate">
               提交后将生成 Medusa 订单，并同步为 OFBiz 销售订单。

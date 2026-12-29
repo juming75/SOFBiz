@@ -110,6 +110,46 @@ export async function removeLineItem(formData: FormData) {
   redirect("/cart")
 }
 
+/**
+ * 淘宝风购物车“删除选中”：一次 server action 顺序删除多个勾选行。
+ * 供客户端批量操作调用；返回结构化结果，由调用方 router.refresh() 刷新服务端数据。
+ */
+export async function removeSelectedLineItems(lineIds: string[]) {
+  const cartId = await getCartId()
+  if (!cartId) {
+    return { ok: false as const, removed: 0, failed: 0, error: "购物车不存在" }
+  }
+  const ids = (Array.isArray(lineIds) ? lineIds : [])
+    .map((value) => String(value ?? "").trim())
+    .filter(Boolean)
+  if (!ids.length) {
+    return { ok: false as const, removed: 0, failed: 0, error: "未选择商品" }
+  }
+
+  let failed = 0
+  for (const lineId of ids) {
+    try {
+      await sdk.store.cart.deleteLineItem(cartId, lineId)
+    } catch {
+      failed += 1
+    }
+  }
+
+  revalidatePath("/cart")
+  revalidatePath("/checkout")
+  return { ok: failed === 0, removed: ids.length - failed, failed }
+}
+
+/** 解析结算表单中的勾选行 id（逗号分隔）；缺省表示整辆购物车结算。 */
+function parseSelectedLineIds(value: FormDataEntryValue | null): string[] | null {
+  if (typeof value !== "string" || !value.trim()) return null
+  const ids = value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean)
+  return ids.length ? [...new Set(ids)] : null
+}
+
 export async function placeOrder(formData: FormData) {
   const token = await getAuthToken()
   if (!token) {
@@ -122,6 +162,15 @@ export async function placeOrder(formData: FormData) {
   }
   if (!cart.items?.length) {
     redirect("/products")
+  }
+  // 淘宝风勾选结算：selected_line_ids 存在时只结算勾选行，缺省为整辆购物车
+  const selectedLineIds = parseSelectedLineIds(formData.get("selected_line_ids"))
+  if (selectedLineIds) {
+    const wanted = new Set(selectedLineIds)
+    const matched = cart.items.filter((item) => wanted.has(item.id)).length
+    if (matched !== wanted.size) {
+      fail("/checkout", "勾选的商品已变化，请返回购物车重新选择")
+    }
   }
   void trackServerGrowthEvent("begin_checkout", { path: "/checkout" })
 
@@ -178,7 +227,35 @@ export async function placeOrder(formData: FormData) {
 
   let orderId: string | null = null
   let failure: string | null = null
+  // 勾选结算时被暂存的未选行（variant + 数量），用于失败恢复或下单后重建购物车
+  let suspendedLines: Array<{ variant_id: string; quantity: number }> = []
+  // 下单未成功（抛错或 complete 返回错误态）时把未选行加回原购物车
+  const restoreSuspendedLines = async () => {
+    if (!suspendedLines.length) return
+    for (const line of suspendedLines) {
+      try {
+        await sdk.store.cart.createLineItem(cart.id, {
+          variant_id: line.variant_id,
+          quantity: line.quantity,
+        })
+      } catch {
+        // 恢复失败时仍按原错误跳转；缺失商品可由用户重新加入
+      }
+    }
+  }
   try {
+    if (selectedLineIds) {
+      const wanted = new Set(selectedLineIds)
+      const rest = cart.items.filter((item) => !wanted.has(item.id))
+      // Medusa complete 会结算整辆 cart，因此先移除未选行；下单成功后再重建到新购物车
+      for (const item of rest) {
+        await sdk.store.cart.deleteLineItem(cart.id, item.id)
+      }
+      suspendedLines = rest
+        .map((item) => ({ variant_id: item.variant_id ?? "", quantity: item.quantity }))
+        .filter((line) => Boolean(line.variant_id))
+    }
+
     await sdk.store.cart.update(
       cart.id,
       {
@@ -218,9 +295,15 @@ export async function placeOrder(formData: FormData) {
     if (result.type === "order") {
       orderId = result.order.id
     } else {
+      // complete 以错误态返回（未 throw）：购物车仍有效，先恢复未选行再报错
+      await restoreSuspendedLines()
+      suspendedLines = []
       failure = result.error?.message ?? "下单失败，请稍后重试"
     }
   } catch {
+    // 已剔除未选行但下单失败时，尽力把它们加回原购物车，避免用户购物车被静默清空
+    await restoreSuspendedLines()
+    suspendedLines = []
     failure = "下单失败，请检查收货信息后重试"
   }
 
@@ -229,7 +312,37 @@ export async function placeOrder(formData: FormData) {
   }
 
   const store = await cookies()
-  store.delete(CART_COOKIE)
+  if (suspendedLines.length) {
+    // 勾选结算成功：未选中的商品重建为新购物车并写回 cookie，保留“下次再买”的清单
+    try {
+      const { cart: remainderCart } = await sdk.store.cart.create(
+        { region_id: cart.region_id ?? undefined },
+        {},
+        authHeaders(token)
+      )
+      for (const line of suspendedLines) {
+        await sdk.store.cart.createLineItem(remainderCart.id, {
+          variant_id: line.variant_id,
+          quantity: line.quantity,
+        })
+      }
+      const previousMetadata = (cart.metadata ?? {}) as Record<string, unknown>
+      if (Object.keys(previousMetadata).length > 0) {
+        await sdk.store.cart.update(
+          remainderCart.id,
+          { metadata: previousMetadata },
+          {},
+          authHeaders(token)
+        )
+      }
+      store.set(CART_COOKIE, remainderCart.id, COOKIE_OPTIONS)
+    } catch {
+      // 重建余量购物车失败不影响已生成订单，退化为清除 cookie
+      store.delete(CART_COOKIE)
+    }
+  } else {
+    store.delete(CART_COOKIE)
+  }
   revalidatePath("/")
   revalidatePath("/cart")
   redirect(`/order/${orderId}`)
