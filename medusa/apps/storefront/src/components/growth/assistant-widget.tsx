@@ -8,10 +8,12 @@ import { AssistantChat } from "./assistant-chat"
 export function AssistantWidget() {
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
-  // 商品详情页移动端有 sticky 购买条，AI 入口与聊天面板需要整体上移避让。
+  // 商品详情页移动端有 sticky 购买条、购物车页有底部结算条，AI 入口与聊天面板需要整体上移避让。
   const isProductDetail = /^\/products\/[^/]+/.test(pathname)
-  const fabPosition = isProductDetail ? "bottom-[76px] lg:bottom-6" : "bottom-6"
-  const panelPosition = isProductDetail ? "bottom-[136px] lg:bottom-24" : "bottom-24"
+  const isCart = pathname === "/cart"
+  const liftForBottomBar = isProductDetail || isCart
+  const fabPosition = liftForBottomBar ? "bottom-[76px] lg:bottom-6" : "bottom-6"
+  const panelPosition = liftForBottomBar ? "bottom-[136px] lg:bottom-24" : "bottom-24"
 
   return (
     <>
