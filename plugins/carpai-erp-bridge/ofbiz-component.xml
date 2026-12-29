@@ -36,6 +36,7 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/seller-profit-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/seller-stocking-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/seller-compliance-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/dealer-tenant-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/warehouse-foundation-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/purchase-cost-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/live-stock-policy-services.xml"/>
@@ -46,6 +47,7 @@ under the License.
     <test-suite loader="main" location="testdef/seller-profit-tests.xml"/>
     <test-suite loader="main" location="testdef/seller-stocking-tests.xml"/>
     <test-suite loader="main" location="testdef/seller-compliance-tests.xml"/>
+    <test-suite loader="main" location="testdef/dealer-tenant-tests.xml"/>
     <test-suite loader="main" location="testdef/facility-mapping-tests.xml"/>
 
     <!-- SOFBiz 统一登录换票入口：/sso/control/login?ticket=... 建立 OFBiz Web 会话后跳 /webtools -->

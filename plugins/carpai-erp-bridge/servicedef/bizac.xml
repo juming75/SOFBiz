@@ -41,4 +41,67 @@ under the License.
         <action service="carpaiRecordPurchaseReceiptCost" mode="sync"/>
     </eca>
 
+    <!-- ========== D1 经销商模式守卫（DEALER 关闭 MANUFACTURING/HUMANRES 写服务） ==========
+         auth 事件同步执行：carpaiDealerDomainGuard 返回 responseMessage=fail 时，
+         ServiceDispatcher 在调用目标引擎前跳过执行（ServiceDispatcher.java pre-auth failure 分支）。
+         关键框架语义（已核对 ServiceEcaAction/ServiceDispatcher 源码）：
+         1) <action> 的 ignore-failure 默认为 true，会吞掉守卫 fail，必须显式 ignore-failure="false"；
+         2) <action> 的 new-transaction 默认为 true，守卫审计在独立事务提交，即使外层目标服务
+            随后被 checkAuth 权限校验回滚，DLR_DOMAIN_DENY 审计仍持久（安全审计所需）；
+         3) auth ECA 先于 checkAuth 执行，但 ECA fail 只跳过引擎调用，checkAuth 仍会对缺少 stock
+            权限的账号抛 ServiceAuthException——CARPAI_DEALER 最小权限组是第一道 403，本 ECA 是
+            「账号持有更宽权限但主体为 DEALER」越权误配场景的第二道模式强制。
+         常量经 <set> 注入（ECA action 不支持 field-map）。
+         放行：无登录的系统/内部调用、FULLADMIN、FACTORY 主体、未解析为 DEALER 的上下文；
+         拒绝：CarpaiTenantProfile(partyId).tenantMode=DEALER（或 CARPAI_TENANT_MODE=DEALER）且命中关闭域，
+         并写 CarpaiAuthAudit(eventType=DLR_DOMAIN_DENY)。新增受控服务时在此追加同构 ECA。 -->
+
+    <!-- 制造域：生产工单/工艺任务/工单成本/MRP/BOM -->
+    <eca service="createProductionRun" event="auth" run-on-error="false">
+        <set field-name="domain" value="MANUFACTURING"/>
+        <set field-name="targetService" value="createProductionRun"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+    <eca service="addProductionRunRoutingTask" event="auth" run-on-error="false">
+        <set field-name="domain" value="MANUFACTURING"/>
+        <set field-name="targetService" value="addProductionRunRoutingTask"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+    <eca service="createProductionRunTaskCosts" event="auth" run-on-error="false">
+        <set field-name="domain" value="MANUFACTURING"/>
+        <set field-name="targetService" value="createProductionRunTaskCosts"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+    <eca service="createMrpEvent" event="auth" run-on-error="false">
+        <set field-name="domain" value="MANUFACTURING"/>
+        <set field-name="targetService" value="createMrpEvent"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+    <eca service="createBOMAssoc" event="auth" run-on-error="false">
+        <set field-name="domain" value="MANUFACTURING"/>
+        <set field-name="targetService" value="createBOMAssoc"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+
+    <!-- 人力域：雇佣/员工/任职资格/绩效 -->
+    <eca service="createEmployment" event="auth" run-on-error="false">
+        <set field-name="domain" value="HUMANRES"/>
+        <set field-name="targetService" value="createEmployment"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+    <eca service="createEmployee" event="auth" run-on-error="false">
+        <set field-name="domain" value="HUMANRES"/>
+        <set field-name="targetService" value="createEmployee"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+    <eca service="createPartyQual" event="auth" run-on-error="false">
+        <set field-name="domain" value="HUMANRES"/>
+        <set field-name="targetService" value="createPartyQual"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
+    <eca service="createPerfReview" event="auth" run-on-error="false">
+        <set field-name="domain" value="HUMANRES"/>
+        <set field-name="targetService" value="createPerfReview"/>
+        <action service="carpaiDealerDomainGuard" mode="sync" ignore-failure="false"/>
+    </eca>
 </service-eca>

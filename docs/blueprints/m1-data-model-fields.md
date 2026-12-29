@@ -1,6 +1,7 @@
 # M1 数据模型字段清单（四业态）
 
 > 范围：纸箱厂 / 线缆厂 / 车载称重传感器厂 / 钢材批发与零售。
+> 术语口径（2026-12-28）：本文「钢材批发/零售」为行业业态与字段口径名；在产品模式、租户与配置中统一称**经销商模式（DEALER）**，模式裁剪与交付形态以 [dealer-edition-trim-matrix.md](./dealer-edition-trim-matrix.md) 为权威。
 > 目标：在 OFBiz 现有实体基础上，用「原生实体 + 属性扩展 + 少量自定义实体」完成四业态建模，不重复造主数据。
 > 状态：已建 `plugins/carpai-erp` 组件并加载种子数据（54 个商品、51 个特征、8 个仓库、4 个自定义实体），等待业务复核字段口径。
 
@@ -259,7 +260,7 @@
 > 已知问题已处理（2026-11-28）：`RESULT` 保留字改名为 `calibrationResult` / `inspectionResult`，两表已删除重建并重载种子数据（502 行）；启动日志的 `Column [...] IS NOT a primary key` 误报已修复——根因为 `DatabaseUtil` 把规范化后的大写表名传给 JDBC `getPrimaryKeys`，PostgreSQL 按大小写精确匹配导致返回空集（Reviewed 0）；已改为对 lowercase-storing 数据库使用物理小写表名查询，启动日志现为 `Reviewed 1664 primary key fields`、无主键告警。
 
 文件：
-- [ofbiz-component.xml](plugins/carpai-erp/ofbiz-component.xml)
-- [entitymodel.xml](plugins/carpai-erp/entitydef/entitymodel.xml)
-- [CarpaiErpSeedData.xml](plugins/carpai-erp/data/CarpaiErpSeedData.xml)
+- [ofbiz-component.xml](../../plugins/carpai-erp/ofbiz-component.xml)
+- [entitymodel.xml](../../plugins/carpai-erp/entitydef/entitymodel.xml)
+- [CarpaiErpSeedData.xml](../../plugins/carpai-erp/data/CarpaiErpSeedData.xml)
 - [m1-data-model-fields.md](m1-data-model-fields.md)

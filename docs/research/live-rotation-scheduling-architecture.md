@@ -95,6 +95,26 @@
 - **实时互动轨**：买家弹幕触发 `speak()`，自动 ducking 循环轨到 0.18 倍音量，播完自动恢复；
 - **状态机**：`IDLE → LOOPING → REALTIME → LOOPING`，全部由 `audio.onended` 终态事件驱动。
 
+### 3.4 统一流媒体入口：SRS 6（2026-12-28 选型）
+
+P1 采用 [SRS](https://ossrs.net/) 6 作为统一流媒体服务器，部署套件在 [`docs/research/poc/live-2d-video/srs/`](../docs/research/poc/live-2d-video/srs/)（`docker-compose.yml` + `srs.conf` + `play.html` 拉流验证页）。
+
+| 链路 | 地址（流密钥 `demo`） |
+| --- | --- |
+| 渲染端 RTMP 推流 | `rtmp://SRS_HOST:1935/live/demo` |
+| 观众 HTTP-FLV（低延迟 1–3s，推荐） | `http://SRS_HOST:8080/live/demo.flv` |
+| 观众 HLS（兼容，5–10s） | `http://SRS_HOST:8080/live/demo.m3u8` |
+| 拉流验证页 | `http://SRS_HOST:8080/play.html` |
+| 流监控 API | `http://SRS_HOST:1985/api/v1/streams/` |
+
+P1 刻意关闭 WebRTC（规避 UDP 8000 candidate/公网端口可达性问题，车联网项目已有 Windows SRS 18765 端口踩坑记录）；P3 连麦需要 <1s 延迟时再开。P1 也不开 DVR，合规录制在 P2 后按带时间戳路径开启。
+
+**车联网 TMS（`D:\studying\Carpfamily\carpsani-TMS`）视频代码复用评估（2026-12-28）**：TMS 自带一套完整 Rust 视频网关（`my_server/src/video/`：JT/T1078、GB28181、手写 RTMP/FLV/HLS 分发器、`media_hub` GOP 缓存、WebRTC），但**不直接用于直播**：
+
+- 其 RTMP 模块是把 **JT1078 车载上行帧**（内部 `mpsc<VideoFrame>`）封装后向下订阅分发，不是标准 RTMP **ingest 服务器**，无证据兼容 ffmpeg/OBS 推流；
+- 直播输入是 canvas+ffmpeg 的标准 RTMP，协议方向与封装均不同；为直播编译/改造整套 Rust+PG 网关耦合过重；
+- **可复用**：前端 [`VideoCenter.vue`](../../../carpsani-TMS/my_client/src/views/VideoCenter.vue) 的 `attachHls/attachFlv`（hls.js/flv.js 动态加载）可移植为 storefront React 播放组件；`media_hub/gop_cache.rs` 秒开、弱网对抗与 120 路视频墙并发经验可供 P3/P4 容量设计参考。
+
 ## 4. 下行分发瓶颈与 admission control
 
 **关键认知（2026-12-28 用户澄清）**：

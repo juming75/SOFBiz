@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  D1 经销商模式演示数据（ext reader：本地 readers=seed,seed-initial,ext 装载；生产纯 seed 不装载）。
+  - 演示经销商主体 CARPAI_DLR_DEMO（PARTY_GROUP）
+  - 演示账号 carpai_dealer / ofbiz（{SHA} 口令哈希与 OFBiz 官方 demo 同款，仅本地演示，生产必须改密或走统一注册）
+  - 归属 CARPAI_DEALER（裁剪权限组）+ CARPAI_MERCHANT（统一登录业务角色）
+  - 租户模式档案：DEALER / MULTI_TENANT（A 形态平台多租户示例）
+  加载后需重启 OFBiz；Jupiter 测试在事务内自建 UT 主体，不依赖本文件。
+-->
+<entity-engine-xml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entity-datamodel.xsd">
+
+    <Party partyId="CARPAI_DLR_DEMO" partyTypeId="PARTY_GROUP" statusId="PARTY_ENABLED"/>
+    <PartyGroup partyId="CARPAI_DLR_DEMO" groupName="示例经销商（裁剪版租户）"/>
+    <PartyRole partyId="CARPAI_DLR_DEMO" roleTypeId="CUSTOMER"/>
+
+    <UserLogin userLoginId="carpai_dealer"
+               currentPassword="{SHA}47b56994cbc2b6d10aa1be30f70165adb305a41a"
+               userFullName="Dealer Demo"
+               partyId="CARPAI_DLR_DEMO"
+               enabled="Y"
+               hasLoggedOut="N"
+               requirePasswordChange="N"/>
+
+    <UserLoginSecurityGroup userLoginId="carpai_dealer" groupId="REST-API"
+                            fromDate="2026-12-28 00:00:00"/>
+    <UserLoginSecurityGroup userLoginId="carpai_dealer" groupId="CARPAI_DEALER"
+                            fromDate="2026-12-28 00:00:00"/>
+    <UserLoginSecurityGroup userLoginId="carpai_dealer" groupId="CARPAI_MERCHANT"
+                            fromDate="2026-12-28 00:00:00"/>
+
+    <CarpaiTenantProfile tenantProfileId="UTP_DEALER_DEMO"
+                         partyId="CARPAI_DLR_DEMO"
+                         tenantMode="DEALER"
+                         dealerDeployment="MULTI_TENANT"
+                         statusId="ACTIVE"
+                         createdByUserLogin="admin"
+                         createdDate="2026-12-28 00:00:00"
+                         updatedByUserLogin="admin"
+                         updatedDate="2026-12-28 00:00:00"/>
+
+</entity-engine-xml>

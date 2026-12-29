@@ -7,6 +7,7 @@ import { bagTotal, type LiveBagItem } from "@/lib/live/bag"
 import { formatPrice } from "@/lib/live/labels"
 import { trackLiveEvent } from "@/lib/live/track"
 import { checkoutLiveBagAction } from "@/lib/live/actions"
+import { useLiveLocale } from "@/lib/live/i18n/live-locale-context"
 
 /**
  * 直播袋抽屉：
@@ -32,6 +33,7 @@ export function LiveBagDrawer({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const router = useRouter()
+  const { t } = useLiveLocale()
 
   if (!open) return null
   const total = bagTotal(items)
@@ -101,12 +103,12 @@ export function LiveBagDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="直播购物袋">
-      <button type="button" aria-label="关闭" className="absolute inset-0 bg-black/55" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={t("bagDialogLabel")}>
+      <button type="button" aria-label={t("close")} className="absolute inset-0 bg-black/55" onClick={onClose} />
       <aside className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <h3 className="text-base font-black text-ink">直播购物袋</h3>
-          <button type="button" onClick={onClose} className="text-xl leading-none text-slate hover:text-ink" aria-label="关闭抽屉">
+          <h3 className="text-base font-black text-ink">{t("bagTitle")}</h3>
+          <button type="button" onClick={onClose} className="text-xl leading-none text-slate hover:text-ink" aria-label={t("closeDrawer")}>
             ×
           </button>
         </div>
@@ -116,11 +118,11 @@ export function LiveBagDrawer({
             <span className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl text-green-600" aria-hidden>
               ✓
             </span>
-            <h4 className="text-lg font-bold text-ink">原型下单成功</h4>
+            <h4 className="text-lg font-bold text-ink">{t("orderSuccessTitle")}</h4>
             <p className="text-xs leading-relaxed text-slate">
-              订单号 <span className="font-mono text-ink">{confirmedOrder}</span>
+              {t("orderNoLabel")} <span className="font-mono text-ink">{confirmedOrder}</span>
               <br />
-              已携带直播归因：
+              {t("attributionCarried")}
               <code className="mt-2 block rounded bg-ink/5 px-2 py-1.5 text-[10px] leading-relaxed text-ink/80">
                 liveSessionId={session.liveSessionId}
                 <br />
@@ -130,9 +132,7 @@ export function LiveBagDrawer({
               </code>
             </p>
             <p className="text-[11px] text-slate/70">
-              {mockMode
-                ? "当前为 MOCK 原型：未产生真实订单与支付；真实模式下会复用 Medusa 购物车并在下单后回写 OFBiz OrderAttribute。"
-                : "归因将随真实购物车结算写入订单。"}
+              {mockMode ? t("mockOrderNote") : t("realOrderNote")}
             </p>
             <button
               type="button"
@@ -142,7 +142,7 @@ export function LiveBagDrawer({
               }}
               className="mt-2 bg-ink px-6 py-2.5 text-sm font-bold text-white hover:bg-steel"
             >
-              继续逛直播
+              {t("continueShopping")}
             </button>
           </div>
         ) : items.length === 0 ? (
@@ -150,10 +150,10 @@ export function LiveBagDrawer({
             <span className="text-5xl" aria-hidden>
               🛒
             </span>
-            <p className="text-sm font-semibold text-ink">购物袋还是空的</p>
-            <p className="text-xs text-slate">在下方小黄车选择直播间专享商品</p>
+            <p className="text-sm font-semibold text-ink">{t("bagEmptyTitle")}</p>
+            <p className="text-xs text-slate">{t("bagEmptyHint")}</p>
             <button type="button" onClick={onClose} className="mt-2 border border-ink px-5 py-2 text-xs font-bold text-ink hover:bg-ink hover:text-white">
-              去选品
+              {t("goPick")}
             </button>
           </div>
         ) : (
@@ -166,14 +166,14 @@ export function LiveBagDrawer({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-[13px] font-bold leading-snug text-ink">{item.name}</p>
-                    <p className="mt-1 text-sm font-black text-red-600">{formatPrice(item.price)}</p>
+                    <p className="mt-1 text-sm font-black text-red-600">{formatPrice(item.price, "CNY", t("priceQuote"))}</p>
                     <div className="mt-2 flex items-center justify-between">
                       <div className="flex items-center border border-line">
                         <button
                           type="button"
                           className="h-7 w-7 text-sm text-ink/70 hover:bg-ink/5"
                           onClick={() => updateQty(item.liveProductId, -1)}
-                          aria-label="减少数量"
+                          aria-label={t("decreaseQty")}
                         >
                           −
                         </button>
@@ -182,7 +182,7 @@ export function LiveBagDrawer({
                           type="button"
                           className="h-7 w-7 text-sm text-ink/70 hover:bg-ink/5"
                           onClick={() => updateQty(item.liveProductId, 1)}
-                          aria-label="增加数量"
+                          aria-label={t("increaseQty")}
                         >
                           +
                         </button>
@@ -192,7 +192,7 @@ export function LiveBagDrawer({
                         onClick={() => remove(item.liveProductId)}
                         className="text-[11px] text-slate underline-offset-2 hover:text-red-600 hover:underline"
                       >
-                        移除
+                        {t("remove")}
                       </button>
                     </div>
                   </div>
@@ -202,8 +202,8 @@ export function LiveBagDrawer({
 
             <div className="border-t border-line px-5 py-4">
               <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs text-slate">合计（演示价）</span>
-                <span className="text-xl font-black text-red-600">{formatPrice(total)}</span>
+                <span className="text-xs text-slate">{t("totalDemo")}</span>
+                <span className="text-xl font-black text-red-600">{formatPrice(total, "CNY", t("priceQuote"))}</span>
               </div>
               <button
                 type="button"
@@ -212,8 +212,8 @@ export function LiveBagDrawer({
                 className="w-full bg-red-600 py-3 text-sm font-black tracking-widest text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {pending
-                  ? "正在加入购物车…"
-                  : `去结算（${items.reduce((s, i) => s + i.qty, 0)} 件）`}
+                  ? t("addingToCart")
+                  : t("checkoutCount", { n: items.reduce((s, i) => s + i.qty, 0) })}
               </button>
               {error ? (
                 <p className="mt-2 text-center text-[11px] text-red-600" role="alert">
@@ -221,7 +221,7 @@ export function LiveBagDrawer({
                 </p>
               ) : (
                 <p className="mt-2 text-center text-[10px] text-slate/70">
-                  {mockMode ? "MOCK 原型不会发起真实支付" : "将加入现有购物车并跳转结算，归因随单写入"}
+                  {mockMode ? t("mockNoPayment") : t("realCheckoutNote")}
                 </p>
               )}
             </div>

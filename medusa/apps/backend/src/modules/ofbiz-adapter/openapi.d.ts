@@ -998,6 +998,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/carpai/tenant/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 解析当前登录主体的租户业态模式（FACTORY/DEALER）、来源与经销商关闭域清单
+         * @description 解析顺序：平台管理员（FULLADMIN）/系统调用放行 → `UserLogin.partyId` 对应的 ACTIVE
+         *     `CarpaiTenantProfile` → 环境变量 `CARPAI_TENANT_MODE`（单租户）→ 内置 `FACTORY` 默认。
+         *     多租户 A 形态下模式权威是 Party 级 `CarpaiTenantProfile`，不使用全局环境变量。
+         */
+        get: operations["getErpTenantMode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/tenant/domains/{domain}/guard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前主体访问指定功能域的守卫自检（DEALER 访问 MANUFACTURING/HUMANRES 返回 40305） */
+        get: operations["checkErpTenantDomain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/carpai/tenant/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出租户模式档案（仅 FULLADMIN，否则 40306） */
+        get: operations["listErpTenantProfiles"];
+        put?: never;
+        /** 按 partyId 创建/更新租户模式档案（仅 FULLADMIN；经销商不得自行切换模式） */
+        post: operations["upsertErpTenantProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1841,6 +1898,104 @@ export interface components {
         SellerComplianceEnvelope: components["schemas"]["Envelope"] & {
             /** @description 合规规则/证据/清单/门禁检查结果（字段见 contracts/mappings/seller-compliance.md） */
             data?: Record<string, never>;
+        };
+        TenantProfile: {
+            /** @example UTP_DEALER_DEMO */
+            tenantProfileId?: string;
+            /** @example CARPAI_DLR_DEMO */
+            partyId?: string;
+            /**
+             * @example DEALER
+             * @enum {string}
+             */
+            tenantMode?: "FACTORY" | "DEALER";
+            /** @enum {string|null} */
+            dealerDeployment?: "MULTI_TENANT" | "STANDALONE_TRIM" | "EXTERNAL_ERP" | null;
+            /** @example custom */
+            externalErpVendor?: string | null;
+            /**
+             * @example ACTIVE
+             * @enum {string}
+             */
+            statusId?: "ACTIVE" | "DISABLED";
+            createdByUserLogin?: string | null;
+            /** Format: date-time */
+            createdDate?: string | null;
+            updatedByUserLogin?: string | null;
+            /** Format: date-time */
+            updatedDate?: string | null;
+        };
+        TenantProfileUpsertRequest: {
+            /** @example CARPAI_DLR_DEMO */
+            partyId: string;
+            /** @enum {string} */
+            tenantMode: "FACTORY" | "DEALER";
+            /**
+             * @description tenantMode=DEALER 时必填
+             * @enum {string|null}
+             */
+            dealerDeployment?: "MULTI_TENANT" | "STANDALONE_TRIM" | "EXTERNAL_ERP" | null;
+            externalErpVendor?: string | null;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            statusId: "ACTIVE" | "DISABLED";
+        };
+        TenantModeView: {
+            /** @enum {string} */
+            tenantMode?: "FACTORY" | "DEALER";
+            /**
+             * @description 模式解析来源
+             * @enum {string}
+             */
+            source?: "PLATFORM_ADMIN" | "SYSTEM" | "PROFILE" | "ENV" | "DEFAULT_FACTORY";
+            actorScope?: string | null;
+            partyId?: string | null;
+            dealerDeployment?: string | null;
+            externalErpVendor?: string | null;
+            /** @description 当前是否处于经销商关闭态 */
+            closed?: boolean;
+            /**
+             * @example [
+             *       "MANUFACTURING",
+             *       "HUMANRES"
+             *     ]
+             */
+            enforcedClosedDomains?: string[];
+            knownDomains?: string[];
+            profile?: components["schemas"]["TenantProfile"] | null;
+        };
+        TenantModeEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["TenantModeView"];
+        };
+        TenantDomainGuardEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                /** @example true */
+                allowed?: boolean;
+                /** @example INVENTORY */
+                domain?: string;
+                /** @enum {string} */
+                tenantMode?: "FACTORY" | "DEALER";
+                source?: string;
+            };
+        };
+        TenantProfileEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                profile?: components["schemas"]["TenantProfile"];
+                /** @description 本次是否新建（201） */
+                created?: boolean;
+                /** @description 本次是否更新（200） */
+                updated?: boolean;
+                /** @example false */
+                replayed?: boolean;
+            };
+        };
+        TenantProfileListEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                profiles?: components["schemas"]["TenantProfile"][];
+                count?: number;
+            };
         };
     };
     responses: {
@@ -4420,6 +4575,129 @@ export interface operations {
                 };
                 content?: never;
             };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getErpTenantMode: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前主体模式视图 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantModeEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    checkErpTenantDomain: {
+        parameters: {
+            query?: {
+                targetService?: string;
+            };
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path: {
+                domain: "MANUFACTURING" | "HUMANRES" | "INVENTORY" | "PURCHASE" | "SALES" | "PRICING" | "AFTER_SALES" | "FINANCE" | "CHANNEL" | "GROWTH" | "LIVE" | "CONTENT";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 放行 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDomainGuardEnvelope"];
+                };
+            };
+            /** @description 经销商模式访问已关闭功能域（code=40305），拒绝事件写 CarpaiAuthAudit(DLR_DOMAIN_DENY) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listErpTenantProfiles: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 租户档案列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantProfileListEnvelope"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    upsertErpTenantProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantProfileUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description 已存在档案并更新（data.updated=true） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantProfileEnvelope"];
+                };
+            };
+            /** @description 新建档案（data.created=true） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantProfileEnvelope"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["ServerError"];
         };
     };

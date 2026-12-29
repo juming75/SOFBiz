@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { LiveRtcHost, LiveRtcViewer, type LiveRtcViewerState } from "@/lib/live/rtc-client"
+import type { AvatarAnchor } from "@/lib/live/avatars"
 import { LiveAvatarStage } from "./live-avatar-stage"
 
 interface LiveRtcStageProps {
@@ -9,6 +10,9 @@ interface LiveRtcStageProps {
   speaking: boolean
   live: boolean
   avatarUrl?: string | null
+  anchor?: AvatarAnchor | null
+  lipSync?: boolean
+  talkVideoUrl?: string | null
 }
 
 /**
@@ -19,7 +23,15 @@ interface LiveRtcStageProps {
  *   2.5s 内未发现发布方即降级为本地 Canvas 数字人 + SSE 弹幕/状态通道；
  * - 全部失败静默降级，不影响语音/弹幕/下单。
  */
-export function LiveRtcStage({ sessionId, speaking, live, avatarUrl }: LiveRtcStageProps) {
+export function LiveRtcStage({
+  sessionId,
+  speaking,
+  live,
+  avatarUrl,
+  anchor,
+  lipSync,
+  talkVideoUrl,
+}: LiveRtcStageProps) {
   const [hostMode, setHostMode] = useState(false)
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [rtcState, setRtcState] = useState<LiveRtcViewerState>("searching")
@@ -92,6 +104,9 @@ export function LiveRtcStage({ sessionId, speaking, live, avatarUrl }: LiveRtcSt
           speaking={speaking}
           live={live}
           avatarUrl={avatarUrl}
+          anchor={anchor}
+          lipSync={lipSync}
+          talkVideoUrl={talkVideoUrl}
           onAvatarCanvasReady={handleCanvasReady}
         />
       )}

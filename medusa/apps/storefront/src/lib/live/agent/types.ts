@@ -4,6 +4,7 @@
  * 不感知底层是 CarpAI MCP 还是本地确定性应答。
  */
 import type { LiveMessage, LiveRobotConfig, LiveSessionState } from "../types"
+import type { LiveLocale } from "../i18n/locale"
 
 export type LiveAgentProviderName = "mcp" | "local"
 
@@ -40,6 +41,12 @@ export interface LiveAgentInput {
   robotConfig?: LiveRobotConfig | null
   /** 触发提问的观众消息（含 guestToken 等，可选） */
   viewerMessage?: LiveMessage | null
+  /**
+   * 观众端展示语种（阶段 1 由 Server Action 从客户端透传，白名单归一化）。
+   * en-US 时 mock/本地编排走英语确定性应答与英语 AI 披露后缀；
+   * 阶段 2 真实模式由 OFBiz live_guide_reply(locale) 承接。
+   */
+  locale?: LiveLocale
 }
 
 export interface LiveAgentReply {

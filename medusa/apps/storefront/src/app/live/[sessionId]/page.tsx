@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import { LiveRoomView } from "@/components/live/live-room-view"
+import { LiveLocaleProvider } from "@/lib/live/i18n/live-locale-context"
 import { LIVE_MOCK_PUBLIC } from "@/lib/live/config"
 import { getLiveSessionState, LiveApiError } from "@/lib/live/client"
 import { listGrowthClips } from "@/lib/data/growth"
@@ -12,6 +13,7 @@ import { toPublicLiveState } from "@/lib/live/public-state"
 export const dynamic = "force-dynamic"
 
 type Params = Promise<{ sessionId: string }>
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { sessionId } = await params
@@ -105,8 +107,17 @@ function LiveServiceUnavailable({ sessionId, reason }: { sessionId: string; reas
   )
 }
 
-export default async function LiveRoomPage({ params }: { params: Params }) {
+export default async function LiveRoomPage({
+  params,
+  searchParams,
+}: {
+  params: Params
+  searchParams?: SearchParams
+}) {
   const { sessionId } = await params
+  const resolvedSearchParams = searchParams ? await searchParams : {}
+  const langParam = resolvedSearchParams.lang
+  const urlLang = Array.isArray(langParam) ? (langParam[0] ?? null) : (langParam ?? null)
   let state
   try {
     state = await getLiveSessionState(sessionId)
@@ -131,10 +142,12 @@ export default async function LiveRoomPage({ params }: { params: Params }) {
     : null
 
   return (
-    <LiveRoomView
-      initialState={toPublicLiveState(state)}
-      mockMode={LIVE_MOCK_PUBLIC}
-      clipEntry={clipEntry}
-    />
+    <LiveLocaleProvider urlLang={urlLang}>
+      <LiveRoomView
+        initialState={toPublicLiveState(state)}
+        mockMode={LIVE_MOCK_PUBLIC}
+        clipEntry={clipEntry}
+      />
+    </LiveLocaleProvider>
   )
 }

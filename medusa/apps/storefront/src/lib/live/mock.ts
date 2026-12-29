@@ -56,7 +56,8 @@ export const mockState: LiveSessionState = {
     configName: "小C · 工业品导购主播",
     agentId: "CARPAI_MCP_LIVE_GD",
     voiceId: "zh-CN-XiaoxiaoNeural",
-    avatarUrl: null,
+    // P1 形象升级：店铺写实主播图（public/live/avatars），照片型 canvas + 视素口型叠加
+    avatarUrl: "/live/avatars/host-001.png",
     localeId: "zh-CN",
     aiLabelText: "本直播间由 AI 虚拟主播提供讲解",
     enabled: "Y",

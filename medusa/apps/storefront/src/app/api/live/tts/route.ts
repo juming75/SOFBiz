@@ -3,17 +3,63 @@ import "server-only"
 import { LIVE_TTS_SERVICE_URL } from "@/lib/live/server-config"
 
 /**
- * 直播 TTS 同源代理：浏览器 <audio src="/api/live/tts?text=..."> → 本地 Piper FastAPI。
+ * 直播 TTS 同源代理：浏览器 <audio src="/api/live/tts?text=...&lang=zh-CN"> → 本地 Piper FastAPI。
  * 密钥/内网地址只在服务端；GET 便于原生 Audio 与缓存头工作。
  * 服务不可用时返回 503，由浏览器播放器静默跳过，不影响文字直播。
+ *
+ * lang 契约（阶段 1 + fr/ru + 东南亚四国 + de + my + ar 扩展）：白名单
+ * zh-CN/en-US/fr-FR/ru-RU/vi-VN/th-TH/km-KH/lo-LA/de-DE/my-MM/ar，
+ * 按两字母前缀宽松映射；非法值回退 zh-CN。当前上游 Piper 仅部署 zh_CN 音色，
+ * 非中文请求即使透传也无法保证音质；storefront 播放器对非中文语种默认改用浏览器
+ * SpeechSynthesis 兜底，因此正常情况下外语文本不会请求本路由。
+ * 阶段 2 CosyVoice2/TtsProvider 接入后在此按 lang/voice 路由到对应合成服务。
  */
 export const dynamic = "force-dynamic"
 
 const MAX_TEXT_LEN = 500
 const UPSTREAM_TIMEOUT_MS = 15000
+const SUPPORTED_TTS_LANGS = [
+  "zh-CN",
+  "en-US",
+  "fr-FR",
+  "ru-RU",
+  "vi-VN",
+  "th-TH",
+  "km-KH",
+  "lo-LA",
+  "de-DE",
+  "my-MM",
+  "ar",
+] as const
+type TtsLang = (typeof SUPPORTED_TTS_LANGS)[number]
+
+function normalizeTtsLang(raw: string | null): TtsLang {
+  if (!raw) return "zh-CN"
+  const v = raw.trim()
+  if ((SUPPORTED_TTS_LANGS as readonly string[]).includes(v)) return v as TtsLang
+  const prefixMap: Record<string, TtsLang> = {
+    zh: "zh-CN",
+    en: "en-US",
+    fr: "fr-FR",
+    ru: "ru-RU",
+    vi: "vi-VN",
+    th: "th-TH",
+    km: "km-KH",
+    kh: "km-KH",
+    lo: "lo-LA",
+    la: "lo-LA",
+    de: "de-DE",
+    my: "my-MM",
+    mm: "my-MM",
+    ar: "ar",
+  }
+  const prefix = v.split(/[-_]/)[0]?.toLowerCase()
+  return (prefix && prefixMap[prefix]) || "zh-CN"
+}
 
 export async function GET(req: NextRequest) {
   const text = (req.nextUrl.searchParams.get("text") ?? "").trim()
+  const lang = normalizeTtsLang(req.nextUrl.searchParams.get("lang"))
   if (!text) {
     return NextResponse.json({ code: 40001, message: "缺少 text 参数" }, { status: 400 })
   }
@@ -26,6 +72,7 @@ export async function GET(req: NextRequest) {
 
   const upstream = `${LIVE_TTS_SERVICE_URL.replace(/\/$/, "")}/tts?${new URLSearchParams({
     text,
+    lang,
   }).toString()}`
 
   const controller = new AbortController()
@@ -49,6 +96,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type": "audio/wav",
         "Cache-Control": "private, max-age=3600",
+        "X-TTS-Lang": lang,
         "X-TTS-Cache": res.headers.get("x-tts-cache") ?? "",
         "X-TTS-Synth-Ms": res.headers.get("x-tts-synth-ms") ?? "",
       },

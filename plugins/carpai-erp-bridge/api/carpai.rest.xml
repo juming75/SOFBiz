@@ -700,4 +700,26 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ========== D1 经销商模式：租户模式解析、关闭域守卫、模式档案管理 ========== -->
+    <resource name="tenant-mode" path="/tenant/mode">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetTenantMode"/>
+        </operation>
+    </resource>
+
+    <resource name="tenant-domain-guard" path="/tenant/domains/{domain}/guard">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiCheckTenantDomain"/>
+        </operation>
+    </resource>
+
+    <resource name="tenant-profiles" path="/tenant/profiles">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListTenantProfiles"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiUpsertTenantProfile"/>
+        </operation>
+    </resource>
+
 </api>

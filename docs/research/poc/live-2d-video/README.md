@@ -1,8 +1,10 @@
 # P1 PoC：2D 数字人双通道语音推流验证
 
+> **运维/华数云实施请直接按 [DEPLOY-RUNBOOK.md](DEPLOY-RUNBOOK.md) 操作单执行**（含端口安全组、SRS Docker 部署、PulseAudio 虚拟声卡、验收、排障与回填）。本 README 为 PoC 原理与步骤说明。
+
 ## 目标
 
-在 1 台华数云 Linux 云主机（2C4G/20M）上，跑通"canvas 2D 数字人 + 双通道语音 → RTMP 推流"端到端链路，验证：
+在 1 台华数云 Linux 主机（可复用现网 8C16G/150M 控制面主机；独立渲染机建议 4C8G 以上）上，跑通"canvas 2D 数字人 + 双通道语音 → SRS/RTMP → HTTP-FLV/HLS 播放"端到端链路，验证：
 
 | 验证项 | 目标值 |
 | --- | --- |
@@ -16,18 +18,43 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 华数云 Linux 云主机 | 2C4G/20M，Ubuntu 22.04，开放出向 1935 端口 |
-| RTMP 推流地址 | 华数云统一流媒体入口，格式 `rtmp://HOST:1935/live/STREAM_KEY` |
-| storefront 渲染页 URL | `https://YOUR_STOREFRONT/live/SESSION_ID?automation=1` |
-| 云主机安全组 | 出向全通（或至少 1935/443），入向无需开放 |
-| ffmpeg / chromium / xvfb | `apt-get install -y xvfb chromium-browser ffmpeg` |
+| 渲染云主机 | Linux（Ubuntu 22.04），2C4G/20M，装 xvfb/chromium/ffmpeg |
+| **SRS 流媒体入口** | 用 [`srs/docker-compose.yml`](srs/docker-compose.yml) 一键起 SRS 6（RTMP 1935 / HTTP-FLV·HLS 8080 / API 1985） |
+| storefront 渲染页 URL | `https://YOUR_STOREFRONT/live/SESSION_ID?automation=1`（P1 也可先用本机/测试环境） |
+| 网络/安全组 | 渲染机出向 1935；观众侧入向 8080（HTTP-FLV/HLS）；P1 不开 WebRTC/UDP |
+| 渲染机依赖 | `apt-get install -y xvfb chromium-browser ffmpeg pulseaudio` |
 
-## 运行步骤
+## 第 1 步：启动 SRS 流媒体入口（推荐，Docker）
+
+在作为统一入口的 Linux 主机（可以就是渲染云主机本身，P1 单机闭环）：
+
+```bash
+cd docs/research/poc/live-2d-video/srs
+mkdir -p data/html
+docker compose up -d
+docker compose logs -f srs          # 看到 "SRS started" 即成功
+curl http://127.0.0.1:1985/api/v1/versions/   # 健康检查
+```
+
+端口与地址（假设 SRS 主机 IP 为 `SRS_HOST`，流密钥用 `demo`）：
+
+| 用途 | URL |
+| --- | --- |
+| **RTMP 推流（start-push.sh 目标）** | `rtmp://SRS_HOST:1935/live/demo` |
+| HTTP-FLV 播放（低延迟 1–3s，推荐） | `http://SRS_HOST:8080/live/demo.flv` |
+| HLS 播放（兼容，延迟 5–10s） | `http://SRS_HOST:8080/live/demo.m3u8` |
+| 拉流验证页（本套件自带） | `http://SRS_HOST:8080/play.html` |
+| SRS 自带播放器 | `http://SRS_HOST:8080/players/srs_player.html?stream=demo` |
+| 流列表 API | `http://SRS_HOST:1985/api/v1/streams/` |
+
+> 无 Docker 时可用 SRS 官方二进制/systemd 部署，配置直接复用 [`srs/srs.conf`](srs/srs.conf)；P1 不启用 WebRTC，规避 UDP candidate/公网端口坑。
+
+## 运行步骤（渲染端）
 
 ### 1. 云主机环境准备
 
 ```bash
-# SSH 登录云主机
+# SSH 登录渲染云主机
 ssh ubuntu@YOUR_CLOUD_HOST
 
 # 安装依赖
@@ -47,33 +74,34 @@ mkdir -p ~/poc && cd ~/poc
 scp start-push.sh ubuntu@YOUR_CLOUD_HOST:~/poc/
 ```
 
-### 3. 启动推流
+### 3. 启动推流到 SRS
 
 ```bash
 # 在云主机上执行
 chmod +x start-push.sh
 
 RENDER_URL="https://YOUR_STOREFRONT/live/YOUR_SESSION_ID?automation=1" \
-RTMP_URL="rtmp://YOUR_RTMP_HOST:1935/live/YOUR_STREAM_KEY" \
+RTMP_URL="rtmp://127.0.0.1:1935/live/demo" \
 DURATION_SEC=300 \
 ./start-push.sh
 ```
 
+> 若 SRS 与渲染机不是同一台，把 `127.0.0.1` 换成 `SRS_HOST`。
+
 参数说明：
 - `RENDER_URL`：storefront 渲染页，必须带 `?automation=1`（自动启用双通道语音）
-- `RTMP_URL`：华数云统一流媒体入口
+- `RTMP_URL`：SRS 的 RTMP 推流地址（app=`live`，stream=`demo`）
 - `DURATION_SEC=300`：推 5 分钟后自动停止（0 = 无限）
 
 ### 4. 验证播放
 
-用任意 HLS/FLV 播放器拉流：
+三选一：
 
-```bash
-# 本地用 ffplay 验证
-ffplay "http://YOUR_RTMP_HOST:8080/live/YOUR_STREAM_KEY.m3u8"
-```
+1. **浏览器验证页**：打开 `http://SRS_HOST:8080/play.html`，选 HTTP-FLV 点播放（页面自带码率/缓冲统计）；
+2. **ffplay/VLC**：`ffplay http://SRS_HOST:8080/live/demo.flv`；
+3. **SRS 自带播放器**：`http://SRS_HOST:8080/players/srs_player.html?stream=demo`。
 
-或用 VLC / OBS 拉流测试。
+推流是否到达 SRS：`curl http://SRS_HOST:1985/api/v1/streams/` 应能看到 `demo` 流及码率/帧数。
 
 ## 指标采集
 

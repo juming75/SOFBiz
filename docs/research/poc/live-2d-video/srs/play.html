@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SOFBiz 直播 P1 · SRS 拉流验证</title>
+<script src="https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; background:#0e1116; color:#e6e6e6; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color:#8b949e; font-size: 12px; margin-bottom: 16px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  input { flex:1; min-width: 260px; background:#161b22; border:1px solid #30363d; color:#e6e6e6;
+          border-radius:8px; padding:10px 12px; font-size:13px; }
+  select, button { background:#21262d; border:1px solid #30363d; color:#e6e6e6; border-radius:8px; padding:10px 14px; font-size:13px; cursor:pointer; }
+  button.primary { background:#d92d20; border-color:#d92d20; color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .stage { position:relative; background:#000; border:1px solid #30363d; border-radius:12px; overflow:hidden; aspect-ratio:16/9; }
+  video { width:100%; height:100%; display:block; background:#000; }
+  .badge { position:absolute; top:12px; left:12px; background:rgba(217,45,32,.92); color:#fff; font-size:12px;
+           font-weight:700; padding:4px 10px; border-radius:999px; display:none; }
+  .stats { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-top:14px; }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:10px; padding:10px 12px; }
+  .card .k { font-size:11px; color:#8b949e; }
+  .card .v { font-size:16px; font-weight:700; margin-top:2px; font-variant-numeric: tabular-nums; }
+  .log { margin-top:14px; background:#0a0d12; border:1px solid #30363d; border-radius:10px; padding:10px 12px;
+         font: 11px/1.6 ui-monospace, Consolas, monospace; color:#7ee787; height:120px; overflow:auto; white-space:pre-wrap; }
+  .hint { margin-top:12px; font-size:12px; color:#8b949e; line-height:1.7; }
+  code { background:#161b22; border:1px solid #30363d; border-radius:4px; padding:1px 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SOFBiz 直播 P1 · SRS 拉流验证页</h1>
+  <div class="sub">HTTP-FLV（低延迟 1–3s，推荐）/ HLS（兼容性好，延迟 5–10s）。本页由 SRS 8080 托管时地址自动推导。</div>
+
+  <div class="bar">
+    <input id="url" spellcheck="false" />
+    <select id="proto">
+      <option value="flv">HTTP-FLV</option>
+      <option value="hls">HLS</option>
+    </select>
+    <button class="primary" id="playBtn">播放</button>
+    <button id="stopBtn" disabled>停止</button>
+  </div>
+
+  <div class="stage">
+    <video id="v" muted playsinline controls autoplay></video>
+    <div class="badge" id="liveBadge">● LIVE</div>
+  </div>
+
+  <div class="stats">
+    <div class="card"><div class="k">播放状态</div><div class="v" id="stState">空闲</div></div>
+    <div class="card"><div class="k">分辨率</div><div class="v" id="stRes">—</div></div>
+    <div class="card"><div class="k">当前码率</div><div class="v" id="stBitrate">—</div></div>
+    <div class="card"><div class="k">延迟（估）</div><div class="v" id="stLatency">—</div></div>
+  </div>
+
+  <div class="log" id="log"></div>
+
+  <div class="hint">
+    推流命令（在渲染云主机执行）：<br>
+    <code>RENDER_URL="http://localhost:8000/live/LIVE-SES-9001?automation=1" RTMP_URL="rtmp://&lt;SRS主机&gt;:1935/live/demo" ./start-push.sh</code><br>
+    对应拉流地址：FLV <code>http://&lt;SRS主机&gt;:8080/live/demo.flv</code> ｜ HLS <code>http://&lt;SRS主机&gt;:8080/live/demo.m3u8</code><br>
+    也可直接用 VLC / ffplay 打开上面的地址验证，或访问 SRS 自带播放器 <code>/players/srs_player.html</code>。
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const logEl = $("log");
+  const video = $("v");
+  const urlInput = $("url");
+  const protoSel = $("proto");
+  const playBtn = $("playBtn");
+  const stopBtn = $("stopBtn");
+  const badge = $("liveBadge");
+
+  function log(msg) {
+    const t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    logEl.textContent += `[${t}] ${msg}\n`;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  // 默认地址：由 SRS 托管时用当前 host；本地 file 打开时回退 localhost
+  const host = location.hostname || "localhost";
+  function defaultUrl() {
+    const key = "demo";
+    return protoSel.value === "flv"
+      ? `http://${host}:8080/live/${key}.flv`
+      : `http://${host}:8080/live/${key}.m3u8`;
+  }
+  urlInput.value = defaultUrl();
+  protoSel.addEventListener("change", () => { urlInput.value = defaultUrl(); });
+
+  let flvPlayer = null, hls = null, lastBytes = 0, lastTs = 0;
+
+  function destroy() {
+    try { flvPlayer && flvPlayer.pause(); flvPlayer && flvPlayer.unload(); flvPlayer && flvPlayer.destroy(); } catch (e) {}
+    try { hls && hls.destroy(); } catch (e) {}
+    flvPlayer = null; hls = null;
+    video.removeAttribute("src"); video.load();
+    badge.style.display = "none";
+    stopBtn.disabled = true; playBtn.disabled = false;
+    $("stState").textContent = "空闲"; $("stRes").textContent = "—";
+    $("stBitrate").textContent = "—"; $("stLatency").textContent = "—";
+  }
+
+  function onPlaying() {
+    badge.style.display = "inline-block";
+    $("stState").textContent = "播放中";
+    stopBtn.disabled = false; playBtn.disabled = true;
+    log("视频开始播放");
+  }
+  video.addEventListener("playing", onPlaying);
+  video.addEventListener("waiting", () => { $("stState").textContent = "缓冲中"; });
+  video.addEventListener("error", () => {
+    if (video.src || (flvPlayer)) log("video error（检查流是否已推、地址/端口/防火墙）");
+  });
+
+  // 简单码率/分辨率统计（FLV 走 flv.js stats）
+  setInterval(() => {
+    if (video.videoWidth) $("stRes").textContent = `${video.videoWidth}×${video.videoHeight}`;
+    if (flvPlayer && flvPlayer.statisticsInfo) {
+      const s = flvPlayer.statisticsInfo;
+      if (s.speed != null) $("stBitrate").textContent = (s.speed * 8 / 1000).toFixed(2) + " Mbps";
+      if (s.decodedFrames != null && video.buffered.length) {
+        const end = video.buffered.end(video.buffered.length - 1);
+        $("stLatency").textContent = Math.max(0, end - video.currentTime).toFixed(1) + " s 缓冲";
+      }
+    } else if (video.buffered.length) {
+      const end = video.buffered.end(video.buffered.length - 1);
+      $("stLatency").textContent = Math.max(0, end - video.currentTime).toFixed(1) + " s 缓冲";
+    }
+  }, 1000);
+
+  async function play() {
+    destroy();
+    const url = urlInput.value.trim();
+    if (!url) return;
+    log("尝试拉流：" + url);
+    try {
+      if (protoSel.value === "flv") {
+        if (!window.flvjs || !flvjs.isSupported()) throw new Error("当前浏览器不支持 flv.js/MSE");
+        flvPlayer = flvjs.createPlayer(
+          { type: "flv", url, isLive: true, hasAudio: true, hasVideo: true },
+          { enableStashBuffer: false, stashInitialSize: 128, liveBufferLatencyChasing: true }
+        );
+        flvPlayer.attachMediaElement(video);
+        flvPlayer.on(flvjs.Events.ERROR, (type, detail) => log("flv 错误：" + type + " / " + detail));
+        flvPlayer.load();
+        await video.play().catch(() => {});
+      } else {
+        if (window.Hls && Hls.isSupported()) {
+          hls = new Hls({ liveSyncDurationCount: 3, lowLatencyMode: true });
+          hls.loadSource(url); hls.attachMedia(video);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+          hls.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) log("hls 致命错误：" + data.type + " / " + data.details); });
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = url; await video.play().catch(() => {});
+        } else throw new Error("当前浏览器不支持 HLS");
+      }
+    } catch (e) {
+      log("播放失败：" + e.message);
+      $("stState").textContent = "失败";
+      playBtn.disabled = false;
+    }
+  }
+
+  playBtn.addEventListener("click", play);
+  stopBtn.addEventListener("click", destroy);
+  log("验证页就绪。先在渲染机启动 start-push.sh，再点播放。");
+})();
+</script>
+</body>
+</html>

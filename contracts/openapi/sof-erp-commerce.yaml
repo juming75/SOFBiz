@@ -2350,6 +2350,123 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/tenant/mode:
+    get:
+      tags: [tenant]
+      operationId: getErpTenantMode
+      summary: 解析当前登录主体的租户业态模式（FACTORY/DEALER）、来源与经销商关闭域清单
+      description: |
+        解析顺序：平台管理员（FULLADMIN）/系统调用放行 → `UserLogin.partyId` 对应的 ACTIVE
+        `CarpaiTenantProfile` → 环境变量 `CARPAI_TENANT_MODE`（单租户）→ 内置 `FACTORY` 默认。
+        多租户 A 形态下模式权威是 Party 级 `CarpaiTenantProfile`，不使用全局环境变量。
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 当前主体模式视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantModeEnvelope'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/tenant/domains/{domain}/guard:
+    get:
+      tags: [tenant]
+      operationId: checkErpTenantDomain
+      summary: 当前主体访问指定功能域的守卫自检（DEALER 访问 MANUFACTURING/HUMANRES 返回 40305）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [MANUFACTURING, HUMANRES, INVENTORY, PURCHASE, SALES, PRICING, AFTER_SALES, FINANCE, CHANNEL, GROWTH, LIVE, CONTENT]
+        - name: targetService
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 放行
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDomainGuardEnvelope'
+        '403':
+          description: 经销商模式访问已关闭功能域（code=40305），拒绝事件写 CarpaiAuthAudit(DLR_DOMAIN_DENY)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/tenant/profiles:
+    get:
+      tags: [tenant]
+      operationId: listErpTenantProfiles
+      summary: 列出租户模式档案（仅 FULLADMIN，否则 40306）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: 租户档案列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantProfileListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [tenant]
+      operationId: upsertErpTenantProfile
+      summary: 按 partyId 创建/更新租户模式档案（仅 FULLADMIN；经销商不得自行切换模式）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantProfileUpsertRequest'
+      responses:
+        '200':
+          description: 已存在档案并更新（data.updated=true）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantProfileEnvelope'
+        '201':
+          description: 新建档案（data.created=true）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantProfileEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
 components:
   parameters:
     ProductId:
@@ -3904,3 +4021,103 @@ components:
             data:
               type: object
               description: 合规规则/证据/清单/门禁检查结果（字段见 contracts/mappings/seller-compliance.md）
+
+    TenantProfile:
+      type: object
+      properties:
+        tenantProfileId: {type: string, example: UTP_DEALER_DEMO}
+        partyId: {type: string, example: CARPAI_DLR_DEMO}
+        tenantMode: {type: string, enum: [FACTORY, DEALER], example: DEALER}
+        dealerDeployment:
+          type: [string, 'null']
+          enum: [MULTI_TENANT, STANDALONE_TRIM, EXTERNAL_ERP, null]
+        externalErpVendor: {type: [string, 'null'], example: custom}
+        statusId: {type: string, enum: [ACTIVE, DISABLED], example: ACTIVE}
+        createdByUserLogin: {type: [string, 'null']}
+        createdDate: {type: [string, 'null'], format: date-time}
+        updatedByUserLogin: {type: [string, 'null']}
+        updatedDate: {type: [string, 'null'], format: date-time}
+
+    TenantProfileUpsertRequest:
+      type: object
+      required: [partyId, tenantMode]
+      properties:
+        partyId: {type: string, maxLength: 20, example: CARPAI_DLR_DEMO}
+        tenantMode: {type: string, enum: [FACTORY, DEALER]}
+        dealerDeployment:
+          type: [string, 'null']
+          enum: [MULTI_TENANT, STANDALONE_TRIM, EXTERNAL_ERP, null]
+          description: tenantMode=DEALER 时必填
+        externalErpVendor: {type: [string, 'null'], maxLength: 60}
+        statusId: {type: string, enum: [ACTIVE, DISABLED], default: ACTIVE}
+
+    TenantModeView:
+      type: object
+      properties:
+        tenantMode: {type: string, enum: [FACTORY, DEALER]}
+        source: {type: string, enum: [PLATFORM_ADMIN, SYSTEM, PROFILE, ENV, DEFAULT_FACTORY], description: 模式解析来源}
+        actorScope: {type: [string, 'null']}
+        partyId: {type: [string, 'null']}
+        dealerDeployment: {type: [string, 'null']}
+        externalErpVendor: {type: [string, 'null']}
+        closed: {type: boolean, description: 当前是否处于经销商关闭态}
+        enforcedClosedDomains:
+          type: array
+          items: {type: string}
+          example: [MANUFACTURING, HUMANRES]
+        knownDomains:
+          type: array
+          items: {type: string}
+        profile:
+          oneOf:
+            - $ref: '#/components/schemas/TenantProfile'
+            - {type: 'null'}
+
+    TenantModeEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/TenantModeView'
+
+    TenantDomainGuardEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                allowed: {type: boolean, example: true}
+                domain: {type: string, example: INVENTORY}
+                tenantMode: {type: string, enum: [FACTORY, DEALER]}
+                source: {type: string}
+
+    TenantProfileEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                profile:
+                  $ref: '#/components/schemas/TenantProfile'
+                created: {type: boolean, description: 本次是否新建（201）}
+                updated: {type: boolean, description: 本次是否更新（200）}
+                replayed: {type: boolean, example: false}
+
+    TenantProfileListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                profiles:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/TenantProfile'
+                count: {type: integer}

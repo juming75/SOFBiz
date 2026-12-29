@@ -22,6 +22,7 @@ import { LIVE_MOCK_MODE } from "./config"
 import { generateRobotReply } from "./agent"
 import { toPublicLiveState } from "./public-state"
 import { publishLiveMessage } from "./realtime-server"
+import { parseLiveLocale } from "./i18n/locale"
 import type { LiveMessage, LiveSessionState } from "./types"
 
 const CART_COOKIE_OPTIONS = {
@@ -47,6 +48,8 @@ export async function sendLiveMessageAction(input: {
   content: string
   guestToken?: string | null
   clientTempId?: string
+  /** 观众端 UI 语种（阶段 1：仅 mock 本地编排用于英文应答；白名单归一化） */
+  locale?: string | null
 }): Promise<
   | {
       ok: true
@@ -59,6 +62,9 @@ export async function sendLiveMessageAction(input: {
   const content = input.content.trim()
   if (!content) return { ok: false, message: "消息不能为空" }
   if (content.length > 500) return { ok: false, message: "单条消息不能超过 500 字" }
+
+  // 语种白名单归一化：非法/缺省一律按中文现状处理，避免客户端注入任意值进编排/日志
+  const replyLocale = parseLiveLocale(input.locale) ?? "zh-CN"
 
   // 观众真实 IP（经反向代理时取 X-Forwarded-For 首段），用于服务端 IP 级限流（防 guestToken 轮换绕过）
   const hdrs = await headers()
@@ -90,6 +96,7 @@ export async function sendLiveMessageAction(input: {
       state,
       robotConfig: state.robotConfig ?? null,
       viewerMessage: saved,
+      locale: replyLocale,
     })
     agent = { provider: reply.provider, degraded: reply.degraded ?? false, latencyMs: reply.latencyMs }
     try {

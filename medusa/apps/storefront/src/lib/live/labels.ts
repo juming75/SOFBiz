@@ -55,8 +55,12 @@ export function formatDateTime(value?: string | null): string {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function formatPrice(value?: number | string | null, currency = "CNY"): string {
-  if (value === null || value === undefined || value === "") return "询价"
+export function formatPrice(
+  value?: number | string | null,
+  currency = "CNY",
+  emptyText = "询价"
+): string {
+  if (value === null || value === undefined || value === "") return emptyText
   const n = typeof value === "string" ? Number(value) : value
   if (!Number.isFinite(n)) return String(value)
   const symbol = currency === "CNY" ? "¥" : ""

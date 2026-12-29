@@ -5,6 +5,8 @@ import type { LiveMessage } from "@/lib/live/types"
 import { formatTime } from "@/lib/live/labels"
 import { AiBadge } from "./live-badges"
 import { useLiveSpeech } from "./use-live-speech"
+import { useLiveLocale } from "@/lib/live/i18n/live-locale-context"
+import { localizedMessageContent } from "@/lib/live/i18n/content"
 
 function MessageBubble({
   message,
@@ -15,14 +17,17 @@ function MessageBubble({
   speaking?: boolean
   onReplay?: (m: LiveMessage) => void
 }) {
+  const { locale, t } = useLiveLocale()
   const isRobot = message.roleTypeId === "ROBOT"
   const isSystem = message.roleTypeId === "SYSTEM"
 
-  let content = message.content
-  if (isSystem && message.msgType === "COUPON") {
+  // 固定演示消息（含系统券）命中英语映射时整体替换；否则系统券仍解析 JSON 取 text
+  let content = localizedMessageContent(message, locale)
+  if (content === message.content && isSystem && message.msgType === "COUPON") {
     try {
       const parsed = JSON.parse(message.content) as { text?: string; couponCode?: string }
-      content = parsed.text || `直播间优惠券 ${parsed.couponCode ?? ""} 已发放`
+      content =
+        parsed.text || t("couponFallback", { code: parsed.couponCode ?? "" })
     } catch {
       // 保留原始文本
     }
@@ -38,11 +43,17 @@ function MessageBubble({
     )
   }
 
+  const roleLabel = isRobot
+    ? "小C"
+    : message.roleTypeId === "HOST"
+      ? t("roleHost")
+      : t("roleViewer")
+
   return (
     <div className={`flex flex-col gap-1 ${isRobot ? "items-start" : "items-start"}`}>
       <div className="flex items-center gap-1.5">
         <span className={`text-[11px] font-bold ${isRobot ? "text-accent" : "text-white/45"}`}>
-          {isRobot ? "小C" : message.roleTypeId === "HOST" ? "主播" : "观众"}
+          {roleLabel}
         </span>
         {isRobot && <AiBadge size="sm" />}
         <span className="text-[10px] text-white/30">{formatTime(message.createdDate)}</span>
@@ -50,8 +61,8 @@ function MessageBubble({
           <button
             type="button"
             onClick={() => onReplay(message)}
-            title="朗读这条回复"
-            aria-label="朗读这条回复"
+            title={t("readReplyTitle")}
+            aria-label={t("readReplyTitle")}
             className={`ml-0.5 flex h-5 w-5 items-center justify-center rounded-full text-[10px] transition-colors ${
               speaking ? "bg-accent text-white" : "bg-white/10 text-white/55 hover:bg-accent/30 hover:text-white"
             }`}
@@ -68,7 +79,7 @@ function MessageBubble({
         }`}
       >
         {content}
-        {message.pending && <span className="ml-1 text-[10px] text-white/35">发送中…</span>}
+        {message.pending && <span className="ml-1 text-[10px] text-white/35">{t("sending")}</span>}
       </p>
     </div>
   )
@@ -88,6 +99,7 @@ export function LiveChat({
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const speech = useLiveSpeech()
+  const { locale, t } = useLiveLocale()
   // 已见过的最后一条 ROBOT 消息 id：开启语音前的历史消息不补播
   const lastRobotIdRef = useRef<string | null>(null)
 
@@ -96,7 +108,7 @@ export function LiveChat({
     if (el) el.scrollTop = el.scrollHeight
   }, [messages.length])
 
-  // 新 ROBOT 消息自动播报（开关开启时）；deps 固定为 messages/enabled/speak
+  // 新 ROBOT 消息自动播报（开关开启时）；朗读文本与语种跟随当前 locale
   useEffect(() => {
     let lastRobot: LiveMessage | null = null
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -109,13 +121,19 @@ export function LiveChat({
     const id = lastRobot.liveMessageId ?? null
     if (id && lastRobotIdRef.current !== id) {
       lastRobotIdRef.current = id
-      if (speech.enabled) speech.speak(lastRobot.content, `robot:${id}`)
+      if (speech.enabled) {
+        speech.speak(localizedMessageContent(lastRobot, locale), `robot:${id}`, { lang: locale })
+      }
     }
-  }, [messages, speech.enabled, speech.speak])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, speech.enabled, locale])
 
   function handleReplay(m: LiveMessage) {
     const id = m.liveMessageId ?? `${m.content.slice(0, 16)}`
-    speech.speak(m.content, `robot:${id}`, { force: true })
+    speech.speak(localizedMessageContent(m, locale), `robot:${id}`, {
+      force: true,
+      lang: locale,
+    })
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -128,7 +146,7 @@ export function LiveChat({
       await onSend(content)
       setDraft("")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "发送失败")
+      setError(err instanceof Error ? err.message : t("sendFailed"))
     } finally {
       setSending(false)
     }
@@ -137,12 +155,12 @@ export function LiveChat({
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#15181f]">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-        <h3 className="text-[13px] font-bold text-white">互动弹幕</h3>
+        <h3 className="text-[13px] font-bold text-white">{t("chatTitle")}</h3>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => speech.toggle()}
-            title={speech.enabled ? "关闭 AI 语音播报" : "开启 AI 语音播报（本地 TTS）"}
+            title={speech.enabled ? t("voiceOnTitle") : t("voiceOffTitle")}
             aria-pressed={speech.enabled}
             className={`flex h-6 items-center gap-1 rounded-full border px-2 text-[10px] font-bold transition-colors ${
               speech.enabled
@@ -151,17 +169,15 @@ export function LiveChat({
             }`}
           >
             <span>{speech.enabled ? "🔊" : "🔇"}</span>
-            <span>AI 语音{speech.enabled ? "开" : "关"}</span>
+            <span>{speech.enabled ? t("voiceOnLabel") : t("voiceOffLabel")}</span>
           </button>
-          <span className="text-[10px] text-white/40">{messages.length} 条</span>
+          <span className="text-[10px] text-white/40">{t("messageCount", { n: messages.length })}</span>
         </div>
       </div>
 
       <div ref={scrollRef} className="live-chat-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {messages.length === 0 && (
-          <p className="pt-8 text-center text-xs text-white/35">
-            还没有弹幕，来问小C 商品价格 / 库存 / 发货吧
-          </p>
+          <p className="pt-8 text-center text-xs text-white/35">{t("chatEmpty")}</p>
         )}
         {messages.map((m) => (
           <MessageBubble
@@ -191,7 +207,7 @@ export function LiveChat({
               }
             }}
             rows={1}
-            placeholder={disabled ? "直播已结束" : "向 AI 主播提问…（Enter 发送）"}
+            placeholder={disabled ? t("inputEndedPlaceholder") : t("inputPlaceholder")}
             disabled={disabled || sending}
             className="max-h-24 min-h-[40px] flex-1 resize-none border border-white/15 bg-white/5 px-3 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-accent focus:outline-none disabled:opacity-50"
           />
@@ -201,7 +217,7 @@ export function LiveChat({
             data-live-track="live_chat_send"
             className="h-10 shrink-0 bg-accent px-4 text-[13px] font-bold text-white transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-40"
           >
-            发送
+            {t("send")}
           </button>
         </div>
       </form>

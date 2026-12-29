@@ -545,6 +545,9 @@
     <SecurityGroup groupId="CARPAI_MERCHANT" groupName="SOFBiz Merchant" description="商户销售"/>
     <SecurityGroup groupId="CARPAI_BUYER" groupName="SOFBiz Buyer" description="采购商/消费者"/>
     <SecurityGroup groupId="CARPAI_PRC_APPROVER" groupName="SOFBiz Approver" description="价格例外审批人（低于进货价的人工确认）"/>
+    <!-- D1 经销商裁剪版权限组：仅进销存/成本/结算/渠道/卖家决策域，不授予 MANUFACTURING/HUMANRES/OFBTOOLS 等权限；
+         服务端另有租户模式守卫（CarpaiTenantProfile.tenantMode=DEALER + carpaiDealerDomainGuard ECA）做纵深防御 -->
+    <SecurityGroup groupId="CARPAI_DEALER" groupName="SOFBiz Dealer (Trimmed ERP)" description="经销商裁剪版：进销存+成本+结算，关闭制造/人力域"/>
     <!-- admin 的 UserLoginSecurityGroup 必须在 loadAdminUserLogin 创建 admin 之后授予：
          REST-API / CARPAI_FACTORY / CARPAI_PRC_APPROVER，避免空库 ext 种子因外键 user_secgrp_user 失败 -->
 
@@ -634,5 +637,19 @@
             configHash="16653e16e3c4e7a4aeb067ddfc95dc48"
             createdByUserLogin="admin" createdDate="2026-12-27 00:00:00"
             note="平台默认规则阈值，成本/交期/MOQ/资金成本等经营参数必须来自 CarpaiCostRate/CarpaiStockingParam"/>
+
+    <!-- ==================== D1 经销商模式：模式/交付形态/档案状态枚举 ==================== -->
+    <EnumerationType enumTypeId="CARPAI_TENANT_MODE" description="SOFBiz 租户业态模式" hasTable="N"/>
+    <Enumeration enumId="TM_FACTORY" enumTypeId="CARPAI_TENANT_MODE" enumCode="FACTORY" sequenceId="01" description="工厂模式（全量 ERP，含制造域）"/>
+    <Enumeration enumId="TM_DEALER" enumTypeId="CARPAI_TENANT_MODE" enumCode="DEALER" sequenceId="02" description="经销商模式（进销存+成本+结算裁剪版）"/>
+
+    <EnumerationType enumTypeId="CARPAI_DLR_DEPLOY" description="经销商交付形态" hasTable="N"/>
+    <Enumeration enumId="DD_MULTI" enumTypeId="CARPAI_DLR_DEPLOY" enumCode="MULTI_TENANT" sequenceId="01" description="A 平台多租户"/>
+    <Enumeration enumId="DD_TRIM" enumTypeId="CARPAI_DLR_DEPLOY" enumCode="STANDALONE_TRIM" sequenceId="02" description="B 裁剪发行独立部署"/>
+    <Enumeration enumId="DD_EXT" enumTypeId="CARPAI_DLR_DEPLOY" enumCode="EXTERNAL_ERP" sequenceId="03" description="C 外部进销存适配"/>
+
+    <EnumerationType enumTypeId="CARPAI_TENANT_STATUS" description="租户模式档案状态" hasTable="N"/>
+    <Enumeration enumId="TS_ACTIVE" enumTypeId="CARPAI_TENANT_STATUS" enumCode="ACTIVE" sequenceId="01" description="生效"/>
+    <Enumeration enumId="TS_DISABLED" enumTypeId="CARPAI_TENANT_STATUS" enumCode="DISABLED" sequenceId="02" description="停用（回退到环境默认或 FACTORY 口径）"/>
 </entity-engine-xml>
 

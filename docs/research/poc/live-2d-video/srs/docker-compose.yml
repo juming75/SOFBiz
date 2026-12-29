@@ -1,0 +1,28 @@
+# SRS 6 —— SOFBiz 直播 P1 统一流媒体入口
+# 在华数云 Linux 主机（或任意装了 Docker 的机器）启动：
+#   docker compose up -d
+# 查看日志：docker compose logs -f srs
+# 停止：docker compose down
+
+services:
+  srs:
+    image: ossrs/srs:6.0.155
+    container_name: sofbiz-srs
+    restart: unless-stopped
+    ports:
+      - "1935:1935"     # RTMP 推流入口（ffmpeg start-push.sh 推到这里）
+      - "1985:1985"     # SRS HTTP API（流列表/统计：/api/v1/streams/）
+      - "8080:8080"     # HTTP-FLV / HLS / SRS 自带播放器 / 本目录 play.html
+      # P3 开 WebRTC 时再暴露：
+      # - "8000:8000/udp"
+    volumes:
+      - ./srs.conf:/usr/local/srs/conf/srs.conf:ro
+      - ./data/html:/usr/local/srs/objs/nginx/html
+      - ./play.html:/usr/local/srs/objs/nginx/html/play.html:ro
+    environment:
+      - TZ=Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:1985/api/v1/versions/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5

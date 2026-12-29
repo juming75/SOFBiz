@@ -64,11 +64,16 @@ export const DEFAULT_AI_SUFFIX = "（本回复由 AI 虚拟主播生成）"
 /**
  * 统一追加 AI 生成标识（合规 AC-9）。仅当文本已包含本次配置的完整标识时才跳过去重，
  * 避免把「CarpAI 虚拟主播小C」这类人设文案误判为已带标识；suffix 传空字符串可关闭。
+ * leadingSpace=true 时在正文与标识间补一个空格（英语等拉丁文案需要，中文括号后缀不需要）。
  * 该函数为纯函数，评测脚本直接复用同一实现。
  */
-export function appendAiLabel(text: string, suffix: string = DEFAULT_AI_SUFFIX): string {
+export function appendAiLabel(
+  text: string,
+  suffix: string = DEFAULT_AI_SUFFIX,
+  leadingSpace = false
+): string {
   const label = suffix.trim()
   if (!label) return text
   if (text.includes(label)) return text
-  return `${text.replace(/\s+$/, "")}${label}`
+  return `${text.replace(/\s+$/, "")}${leadingSpace ? " " : ""}${label}`
 }

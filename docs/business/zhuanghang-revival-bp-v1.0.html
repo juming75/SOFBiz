@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雨巷云园 · 冷江雨巷借势 × 庄行古镇空街活化 × 生阳商务园后台 商业计划书 V1.0</title>
+<style>
+:root{
+  --ink:#1d2623; --ink-soft:#3c4a45; --muted:#6b7873;
+  --dai:#173b35; --dai2:#1f4d45; --gold:#b8893f; --gold-soft:#d8bd8a;
+  --paper:#fbf8f1; --card:#ffffff; --line:#e4ddcd; --line2:#efe9db;
+  --red:#b3402f; --amber:#c08a1e; --green:#2f7d5b; --blue:#2f5d8a;
+  --shadow:0 2px 14px rgba(23,59,53,.08);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#e9e4d8;color:var(--ink);
+  font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Source Han Sans SC",system-ui,sans-serif;
+  font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;background:var(--paper);box-shadow:0 0 40px rgba(0,0,0,.12)}
+h1,h2,h3,h4{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;color:var(--dai);line-height:1.35}
+h2{font-size:25px;margin:0 0 18px;padding:14px 0 12px;border-bottom:2px solid var(--dai);position:relative}
+h2 .no{color:var(--gold);margin-right:10px;font-size:21px}
+h3{font-size:18.5px;margin:26px 0 10px;padding-left:11px;border-left:4px solid var(--gold)}
+h4{font-size:16px;margin:18px 0 6px;color:var(--dai2)}
+p{margin:8px 0}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+small,.sub{color:var(--muted)}
+section{padding:34px 46px;border-bottom:1px solid var(--line2)}
+/* cover */
+.cover{background:linear-gradient(155deg,#12302b 0%,#1d4a42 52%,#24594f 100%);color:#f4eedd;padding:84px 56px 60px;position:relative;overflow:hidden}
+.cover::after{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border:1px solid rgba(216,189,138,.25);border-radius:50%}
+.cover::before{content:"";position:absolute;right:-40px;bottom:-160px;width:380px;height:380px;border:1px solid rgba(216,189,138,.18);border-radius:50%}
+.cover .kicker{letter-spacing:8px;color:var(--gold-soft);font-size:13px;margin-bottom:26px}
+.cover h1{color:#fbf6ea;font-size:40px;margin:0 0 14px;letter-spacing:2px;max-width:760px}
+.cover .subtitle{font-size:19px;color:#d9e2dd;margin-bottom:46px;max-width:720px}
+.cover .meta{display:flex;flex-wrap:wrap;gap:10px 34px;font-size:13.5px;color:#c6d3cd;border-top:1px solid rgba(255,255,255,.16);padding-top:20px}
+.cover .badges{margin-top:26px;display:flex;gap:10px;flex-wrap:wrap}
+.badge{border:1px solid rgba(216,189,138,.55);color:var(--gold-soft);padding:4px 13px;border-radius:20px;font-size:12.5px;letter-spacing:1px}
+/* nav */
+nav.toc{position:sticky;top:0;z-index:30;background:rgba(18,48,43,.97);backdrop-filter:blur(4px);padding:0 30px;display:flex;gap:2px;overflow-x:auto;white-space:nowrap}
+nav.toc a{color:#cdd8d3;font-size:13px;padding:11px 11px;display:inline-block;border-bottom:2px solid transparent}
+nav.toc a:hover{color:#fff;text-decoration:none;border-bottom-color:var(--gold)}
+.print-btn{position:fixed;right:22px;bottom:22px;z-index:50;background:var(--gold);color:#fff;border:none;border-radius:30px;padding:12px 20px;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.print-btn:hover{background:#a3762f}
+/* components */
+.lead{font-size:16px;color:var(--ink-soft);background:#f4eedd;border-left:4px solid var(--gold);padding:14px 18px;border-radius:0 8px 8px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;box-shadow:var(--shadow)}
+.card h4{margin-top:0}
+.kpi{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--gold);border-radius:8px;padding:14px 16px}
+.kpi .v{font-size:25px;font-weight:700;color:var(--dai);font-family:Georgia,"Times New Roman",serif}
+.kpi .l{font-size:12.5px;color:var(--muted);margin-top:2px}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.8px;background:#fff}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--dai);color:#f2eee2;font-weight:600;font-size:13.5px}
+tbody tr:nth-child(even){background:#faf7ef}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tot td{font-weight:700;background:#f0e7d2 !important;color:var(--dai)}
+.tag{display:inline-block;font-size:11.5px;padding:1px 9px;border-radius:11px;margin-right:5px;white-space:nowrap}
+.t-gold{background:#f5ead2;color:#8a6420;border:1px solid #e3cd9c}
+.t-green{background:#e2f1ea;color:#1f6b4b;border:1px solid #b7dcc9}
+.t-red{background:#f8e5e1;color:#933324;border:1px solid #e3b4ab}
+.t-blue{background:#e4edf6;color:#27507a;border:1px solid #b6cde4}
+.t-gray{background:#eceee9;color:#5a6660;border:1px solid #d2d8d1}
+.note{background:#eef4f1;border:1px solid #cfe0d8;border-radius:8px;padding:12px 16px;font-size:13.5px;color:var(--ink-soft);margin:14px 0}
+.warn{background:#fbf0dd;border:1px solid #e8cf9c;border-radius:8px;padding:12px 16px;font-size:13.5px;margin:14px 0}
+.danger{background:#f9e7e3;border:1px solid #e2b3aa;border-radius:8px;padding:12px 16px;font-size:13.5px;margin:14px 0}
+.src{font-size:12.5px;color:var(--muted)}
+ul,ol{padding-left:22px;margin:8px 0}
+li{margin:4px 0}
+.timeline{border-left:3px solid var(--gold-soft);margin:18px 0 8px 8px;padding-left:22px}
+.timeline .ph{position:relative;margin-bottom:18px}
+.timeline .ph::before{content:"";position:absolute;left:-30px;top:6px;width:13px;height:13px;border-radius:50%;background:var(--gold);border:3px solid var(--paper);box-shadow:0 0 0 2px var(--gold-soft)}
+.timeline .ph h4{margin:0 0 4px}
+.flow{display:grid;grid-template-columns:1fr 44px 1fr 44px 1fr;align-items:stretch;gap:0;margin:18px 0}
+.flow .box{background:var(--dai);color:#eef3ef;border-radius:10px;padding:14px 16px;font-size:13.5px}
+.flow .box b{color:var(--gold-soft);display:block;font-size:15px;margin-bottom:4px}
+.flow .arr{display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:26px;font-weight:700}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.duo .park-a{background:linear-gradient(160deg,#f6efe0,#fff);border:1px solid var(--gold-soft);border-radius:12px;padding:18px 20px}
+.duo .park-b{background:linear-gradient(160deg,#e9f1ee,#fff);border:1px solid #b9d3c9;border-radius:12px;padding:18px 20px}
+.duo h3{border:none;padding:0;margin-top:0}
+.bars{margin:16px 0}
+.bar-row{display:grid;grid-template-columns:130px 1fr 92px;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+.bar-track{background:#e8e1cf;border-radius:6px;height:20px;overflow:hidden}
+.bar-fill{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--dai2),var(--gold));display:flex;align-items:center}
+.bar-val{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+.legend{font-size:12.5px;color:var(--muted);margin-top:6px}
+.risk-h{color:var(--red);font-weight:700}.risk-m{color:var(--amber);font-weight:700}.risk-l{color:var(--green);font-weight:700}
+footer{padding:30px 46px 50px;background:#12302b;color:#b9c8c1;font-size:12.5px}
+footer h2{color:#e9e2cf;border-color:#3d6159}
+footer a{color:#9fc7bb}
+.refs li{margin:6px 0;word-break:break-all}
+.smalltbl{font-size:12.8px}
+.smalltbl th,.smalltbl td{padding:6px 8px}
+.toc-num{color:var(--gold)}
+.sign{margin-top:26px;border:1px dashed var(--gold);border-radius:10px;padding:16px 20px;background:#fdfaf2;font-size:13.5px}
+@media (max-width:860px){
+  section{padding:26px 20px}.cover{padding:56px 24px 40px}.cover h1{font-size:29px}
+  .grid2,.grid3,.grid4,.duo{grid-template-columns:1fr}.flow{grid-template-columns:1fr}.flow .arr{transform:rotate(90deg);height:34px}
+  nav.toc{padding:0 10px}.bar-row{grid-template-columns:92px 1fr 78px}
+}
+@media print{
+  body{background:#fff;font-size:12px}
+  .wrap{box-shadow:none;max-width:100%}
+  nav.toc,.print-btn{display:none}
+  section{padding:18px 8px;page-break-inside:auto;border-bottom:1px solid #ccc}
+  .cover{padding:40px 30px;min-height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  h2,h3{page-break-after:avoid}table,.card,.kpi,.duo .park-a,.duo .park-b{page-break-inside:avoid}
+  a{color:var(--ink);text-decoration:none}
+  @page{size:A4;margin:14mm 12mm}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ============ 封面 ============ -->
+<header class="cover" id="top">
+  <div class="kicker">SOFPARK · SOFBIZ · CARPSANI-TMS 联合体</div>
+  <h1>雨巷云园计划<br>冷江雨巷借势 · 庄行古镇空街活化 · 生阳商务园后台<br>「一街一巷一园」数字产业盘活商业计划书</h1>
+  <div class="subtitle">冷江雨巷已是政府主导、开街半年客流数十万的成功更新片区；我方主阵地是与之错位互补的<b>庄行古镇空置街区</b>与低成本的<b>生阳商务园</b>——以「成功片区引流、空街差异化承接、园区低成本交付」的三段式结构，用三套自研数字系统把客流、商户、商品、订单、车辆、空间与政务服务在线化，打造上海古镇「借势活化」的庄行样本。</div>
+  <div class="badges">
+    <span class="badge">讨论稿 V1.0（双片区校准版）</span>
+    <span class="badge">2026-12-28</span>
+    <span class="badge">标的四至与授权待尽调</span>
+    <span class="badge">保密文件 · 仅供洽谈使用</span>
+  </div>
+  <div class="meta">
+    <span>项目地点：上海市奉贤区庄行镇（冷江雨巷成功片区 · 庄行古镇空置街区【标的Z待确认】 · 生阳商务园）</span>
+    <span>编制：项目筹备组</span>
+    <span>币种：人民币（除注明外单位：万元）</span>
+  </div>
+</header>
+
+<!-- ============ 目录 ============ -->
+<nav class="toc">
+  <a href="#s0">摘要</a><a href="#s1">前提校准</a><a href="#s2">资源盘点</a><a href="#s3">总体方案</a><a href="#s3b">空街活化</a>
+  <a href="#s4">数字商务</a><a href="#s5">文旅与园区</a><a href="#s6">车联网</a><a href="#s7">空间与投资</a>
+  <a href="#s8">财务模型</a><a href="#s9">合作架构</a><a href="#s10">路线图</a><a href="#s11">风险尽调</a><a href="#refs">来源</a>
+</nav>
+
+<!-- ============ 0 执行摘要 ============ -->
+<section id="s0">
+  <h2><span class="no">00</span>执行摘要</h2>
+  <p class="lead">一句话方案：<b>不做「二房东」，做庄行的「数字产业运营商」</b>——冷江雨巷是政府主导、已被验证的成功片区，我们<b>借势而不是重复建设</b>；我方主阵地是与之错位互补的<b>庄行古镇空置街区（标的 Z，四至与权利关系待确认）</b>，将其打造为「创作者后院 + 直播供应链街巷 + 夜经济民宿 + 国风拍摄基地」，再把低成本的生阳商务园改造为「规模直播基地 + 云仓 + 车联网运维大厅 + 创业公寓」后台，用 SOFBiz、SOFPARK、CarpSani-TMS 三套自研系统把「客流、商户、商品、订单、车辆、空间、政务服务」全部在线化并形成交易与服务收入。</p>
+  <div class="warn" style="margin-top:12px"><b>V1.0 关键校准（2026-12-28 发起人确认）：</b>冷江雨巷<b>不是</b>待盘活的空镇，而是 2026 年 3 月开街、运营成功的更新标杆；庄行另有一片<b>完全空街的「庄行古镇」</b>资源（具体街段/物业/授权待发起人补充资料）。本版据此把资产结构从 V0.9 的「一巷一园」改为<b>「一巷（冷江雨巷·借势合作）、一街（空置古镇街·活化主战场）、一园（生阳商务园·低成本后台）」</b>。在标的 Z 的准确地址、面积、产权与授权确认前，所有涉及空街的面积、租金与投资均为情景假设。</div>
+
+  <div class="grid4" style="margin-top:16px">
+    <div class="kpi"><div class="v">40万+</div><div class="l">冷江雨巷开街半年官方口径客流（2026.3.20 开街，新华社转上海奉贤）；另有媒体「超百万」口径，需核实统计边界 <sup>[1][3]</sup></div></div>
+    <div class="kpi"><div class="v">1/3</div><div class="l">庄行聚集奉贤全区约三分之一美妆企业，含臻臣、莹特菲勒、玛丽黛佳、完美日记等产业链品牌 <sup>[4]</sup></div></div>
+    <div class="kpi"><div class="v">≈1.46元</div><div class="l">生阳商务园临街铺真实挂牌日租金（60㎡ 年租 3.2 万元，2026-12 挂牌），后台空间成本低 <sup>[6]</sup></div></div>
+    <div class="kpi"><div class="v">30万</div><div class="l">奉贤对首次认定的市级直播电商基地，给予运营机构一次性奖励；另有网络零售/平台规模奖励 <sup>[10][9]</sup></div></div>
+  </div>
+
+  <h3>我们看到的真实机会</h3>
+  <p><b>第一，冷江雨巷的成功验证了庄行的流量与政府执行力，是空街活化可借的「势」。</b>公开信息显示，政府三年完成 1300 多米老街全域更新（300 余户民居改造、2000 余米管网、280 米综合管廊，「回购+回租」率 96%，回租价 0.6–0.8 元/㎡/天且年增 2%），冷江雨巷 2026 年 3 月 20 日开街，依靠菜花节联动、MG 动漫妆造嘉年华、CBE 春日美妆节等形成脉冲式客流，并锚定<b>「美妆产业 CBD 与会展中心、国潮国风动漫潮流地、大学生创新创业首选地」</b>三大方向，2000 余㎡大学生创新创业基地推进中，2026 年 10 月举办 AI·OPC 创业者论坛<sup>[1][2][3][14]</sup>。</p>
+  <p><b>第二，成功片区之外，仍有「更新了物理空间但没有活化」的空街。</b>早在 2020 年，政府已对老街西街 300 米实施「修旧如旧」，但官方媒体明确记载其「解决了部分建筑保护问题，<b>但未能实现老街的活化利用，也未能有效带动经济振兴</b>」<sup>[14]</sup>；第三方探访也记录了西街「街巷里空荡荡……店铺依然上着旧式门板」的状态<sup>[15]</sup>，以及「奉贤庄行古镇……颇为冷清，小巷里的店铺都打烊了」的实地影像<sup>[18]</sup>。发起人手上的「完全空街」大概率属于这类<b>「有风貌/有物业、无内容/无运营/无客流」的存量资产</b>（也可能是镇域内另一处仿古商业或景区商业物业，需核实）。这正是我们的主战场——但必须与已成功的冷江雨巷<b>错位互补，绝不能复制第二个同质化古街</b>。</p>
+  <p><b>第三，生阳商务园承担「后端成本洼地」。</b>其位于浦卫公路创新产业带沿线、租金低廉（公开挂牌约 1.46 元/㎡/天），现有物流/五金业态可平滑改造，与空街形成「前店后厂、前展后仓、前文旅客流后产业交付」的结构；同时，2026 年 12 月 5 日花米庄行景区刚发布官方招商令，伏羊音乐美食广场（用地 7267㎡、多栋数千㎡楼宇）、倩舍·云端地标、冷江驿、河岸咖啡等点位公开招募，说明镇域内<b>还有大量文旅商业空间正在寻找运营方</b>，可作为空街标的之外的增量备选与谈判参照<sup>[16]</sup>。</p>
+
+  <h3>我们的差异化：自带三套已落地或可演示的数字系统</h3>
+  <table>
+    <thead><tr><th style="width:170px">系统</th><th>在本项目中的角色</th><th style="width:230px">成熟度（内部口径，可现场演示/尽调）</th></tr></thead>
+    <tbody>
+      <tr><td><b>SOFBiz</b><br>生产/经销 ERP + 独立站 + 直播电商</td><td>美妆/农产/汽配产业带的「独立站 + 直播 + 渠道分销 + 经销商 DMS + 库存成本结算 + 数据决策」交易底座；直播间带货、云仓发货、经销分销、GMV 归因一条链打通。</td><td><span class="tag t-green">多模块已实机验证</span>OFBiz+Medusa 主干、直播频道与数字人、渠道枢纽、卖家决策、经销商裁剪版 D1、库存硬扣减等均有代码与测试/冒烟证据；部分高级模块仍为迭代项。</td></tr>
+      <tr><td><b>CarpSani-TMS</b><br>车联网 / JT808·JT1078 视频网关</td><td>承接奉贤环卫、市政车队的联网、视频、称重、调度与数据上报；在生阳园设城市智能运维大厅；延伸园区/古镇无人接驳、配送与低空经济示范。</td><td><span class="tag t-green">已有奉贤本地对接</span>已实现与奉贤区环卫平台内网 API 定时推送（交付点/车辆/清运数据，含 MD5 签名、重试），并有上海市绿化市容局一网统管、群欣市政、洁海餐厨收运等对接资料 <sup>[T1][T2]</sup>。</td></tr>
+      <tr><td><b>SOFPARK</b><br>智慧园区运营平台（拟用产品名）</td><td>面向古镇街区与生阳园的「空间 + 商户 + 会员 + 票务预约 + 活动 + 工单 + 服务商 + 能耗 + 经营看板」运营操作系统，并与 SOFBiz 订单/库存、TMS 车辆/调度打通。</td><td><span class="tag t-gold">命名待注册 · 能力已有底座</span>代码库中尚无 sofpark 命名；拟基于 SOFBiz 已有的场地/预约/冲突校验、工作台/消息、服务商入驻（8 类）、双轨独立站等模块产品化，需补齐园区租户与硬件集成。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>财务摘要（规划情景，非承诺；全部依赖第八章假设与尽调结果）</h3>
+  <table>
+    <thead><tr><th>指标（万元）</th><th class="num">首年 Y1（爬坡）</th><th class="num">Y2</th><th class="num">Y3</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>营业收入（基准情景）</td><td class="num">2,330</td><td class="num">6,500</td><td class="num">13,300</td><td>七条收入线合计，见第九章</td></tr>
+      <tr><td>营业收入（保守 ≈ 基准×55%）</td><td class="num">1,280</td><td class="num">3,575</td><td class="num">7,315</td><td>授权/招商/GMV 不及预期</td></tr>
+      <tr><td>营业收入（进取 ≈ 基准×145%）</td><td class="num">3,380</td><td class="num">9,425</td><td class="num">19,285</td><td>链主订单+政府项目+复制提速</td></tr>
+      <tr><td>EBITDA 率（基准）</td><td class="num">-5%～+5%</td><td class="num">≈16%</td><td class="num">≈22%</td><td>Y1 受开办、折旧与团队投入影响</td></tr>
+      <tr><td>首期资金需求</td><td class="num" colspan="3">轻启动约 1,200–1,500；基准成片启动约 2,200–2,500（CapEx 约 1,550 + 流动资金约 700）；整街结构性改造须政府/业主共担后另算</td><td>分期投入、90 天决策门，死因未明不投重改造</td></tr>
+      <tr><td>静态投资回收期</td><td class="num" colspan="3">约 3.5–4.5 年（基准，含首期 CapEx）</td><td>轻资产委托运营模式下可显著缩短</td></tr>
+    </tbody>
+  </table>
+  <p class="sub">注：上述基准测算以「生阳园后台 + 空街/快闪轻投入」为范围，<b>不含标的 Z 整街整租、结构性改造与古建修缮的大额资本开支</b>；空街面积、租金与改造强度确认后，按第 8.7 节增量框架并入模型。冷江雨巷成功片区的运营权不在我方假设内，相关收入仅按「向其提供活动/技术/供应链服务与动线导流合作」的谨慎口径估算。</p>
+
+  <div class="sign"><b>我们建议马上做出的三个决定：</b>
+    <ol style="margin:6px 0">
+      <li><b>定标的与合作路径：</b>发起人先提供「完全空街」的准确名称、地址/四至、面积、产权与已取得的授权文件；据此以「轻资产委托运营 + 独家招商运营权」与镇属平台/景区运营方/业主启动框架谈判，90 天验证后再议合资 SPV，避免在产权、面积、客流未核实前重资产投入。</li>
+      <li><b>定 90 天抓手：</b>在空街落地「创作者快闪院落 + 直播供应链样品街 + 一场借势冷江雨巷客流的标杆活动」，在生阳园启动 10 间直播间与 TMS 运维大厅样板；同步与冷江雨巷运营方谈动线串联、联票打卡与服务供应商合作。</li>
+      <li><b>定尽调与数据室：</b>联合镇方/业主核实空街与冷江雨巷的范围关系、产权用途、真实客流与商户流水、政策资金口子、生阳园租约条件，并以尽调结果重算 BP 财务模型。</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ 1 前提校准 ============ -->
+<section id="s1">
+  <h2><span class="no">01</span>前提校准：我们面对的真实庄行</h2>
+  <div class="warn"><b>为什么要先校准前提（V1.0 二次校准）：</b>V0.9 依据公开报道把「庄行古镇」整体当作待盘活空镇；发起人随后澄清：<b>冷江雨巷是成功的更新片区，真正空的是另一片「庄行古镇」街区</b>。公开信息与这一澄清基本吻合——庄行老街 1300 余米以一新街分东街、西街，2020 年先行「修旧如旧」的西街 300 米段曾长期未能活化，而 2023 年启动的全域更新以东街/冷江雨巷为核心取得成功。但发起人所持空街的<b>准确身份（西街段、其他存量仿古商业街、还是花米庄行景区商业物业）、四至、产权与授权仍需书面确认</b>。商业计划必须建立在可核查的事实上，否则会错误定位、错误报价、错误设计产品。</div>
+
+  <h3>1.1 事实核查表</h3>
+  <table>
+    <thead><tr><th style="width:200px">初始印象 / 待核实项</th><th>公开信息与核查结果</th><th style="width:250px">对商业计划的含义</th></tr></thead>
+    <tbody>
+      <tr><td><b>冷江雨巷：成功片区</b>（不是标的，是标杆与流量上游）</td><td><span class="tag t-green">已验证成功</span>2026-03-20 开街；新华社 2026-09 报道「开街以来累计吸引客流超 40 万人次」，与菜花节联动吸引游客超 35 万人次；另有媒体「半年超百万」口径（可能含菜花节全区联动与重复计数，须以管委会门禁/停车/票务数据为准）。MG 嘉年华售票 7000+、CBE 美妆节两日 4 万+。</td><td>对政府/运营方的话术不是「我来救活冷江雨巷」，而是「我用产业后台和数字系统承接冷江雨巷外溢、补齐它没有的常态直播供应链、创作者经济与后端履约」；争取成为其活动/技术/供应链/动线合作方。</td></tr>
+      <tr><td><b>庄行古镇空街：发起人标的 Z</b>（完全空街，身份待确认）</td><td><span class="tag t-red">待尽调确认</span>公开线索中最接近的是：①老街<b>西街 300 米</b>2020 年「修旧如旧」后官方承认「未能实现活化利用」<sup>[14]</sup>，早期探访显示西街长期空荡、店铺上门板<sup>[15]</sup>；②B 站 2025 年前后实地影像称「庄行古镇……颇为冷清，小巷里的店铺都打烊了」<sup>[18]</sup>；③也可能是镇域内另一处存量仿古商业/景区物业（如花米庄行景区 2026-12 正在官方招商的伏羊广场、倩舍·云端等点位<sup>[16]</sup>）。<b>必须以地址、四至、产权与授权文件锁定。</b></td><td>发起人已两次明确确认：该标的目前是<b>完全空街——没有任何商家、也没有人员入驻</b>（发起人口径，现场实况、地址四至、面积、产权与授权待书面核验）。公开报道的西街空荡与 B 站实地影像仅作同类「建成/更新后仍空置」资产的教训参照，<b>不把标的直接等同于西街或任何特定路段</b>。这是我方活化主战场。关键判断：空街不能复制冷江雨巷的「动漫+美妆会展+节庆」定位（心智与政府资源已被占据），必须做其<b>缺的互补业态与后台产业</b>（详见第 3A 章）；并须把「它为什么空」作为尽调第一题——完全空置可能源于物业缺陷、产权/授权瑕疵、动线硬伤或前期招商失败，死因不同，打法完全不同。</td></tr>
+      <tr><td>「政府投了 1 个多亿」</td><td>冷江雨巷三年完成 1300 余米老街全域更新、300 余户民居改造、2000 余米雨污水管网、280 米综合管廊、燃气/消防/停车/口袋公园等；「回购+回租」率 96%，回租价 0.6–0.8 元/㎡/天、年递增 2%（居民自发出租仅约 0.2 元/㎡/天）<sup>[14][17]</sup>。发起人所述空街相关「1 亿+」投入需以竣工/审计/专项债资料核实对应到具体片区。</td><td>重资产已由政府/业主完成，是典型「建好物业与基础设施、缺产业运营」的机会；我方应投运营、内容、系统与可移动装修，原则上不投土建与古建结构性修缮（除非政府以补贴/长期经营权/合资方式匹配）。</td></tr>
+      <tr><td>冷江雨巷「内容与商业已跑通」</td><td>MG 动漫游戏妆造嘉年华（售票 7000+ 张、门票收入近 50 万、带动周边营收约 250 万）、首届 CBE 春日美妆节（32 家展商、50+ 品牌、两日客流逾 4 万、十余家企业达成合作意向）、五一/端午/七夕系列活动；「花米元宇宙」七大本土 IP；智慧文旅平台上线（票务、导览、商城、社群，线上用户破万）<sup>[1][2]</sup>。</td><td>冷江雨巷不是我方重建对象，而是<b>合作标杆、流量上游与招商背书</b>：我方为空街与园区导入其放不下的常态化直播供应链、创作者孵化、云仓履约、夜经济与车联网后台，并争取与其票务/会员/打卡/接驳互通。</td></tr>
+      <tr><td>「生阳商务园经营不好、偏远、破落、便宜」</td><td>公开挂牌显示：生阳商务园位于奉贤庄行、浦卫公路沿线（房源描述称可经浦卫公路接闵浦二桥直达闵行）；门口 60㎡ 双面铺年租 3.2 万元（约 1.46 元/㎡/天，已做隔层），2 号楼 44㎡ 月租千元级，合租单间约 1000 元/月；现有物流、五金、钢材、建材等低端业态 <sup>[6]</sup>。</td><td>「便宜 + 有物流/建材底子 + 上海产权与区位」正是后台基地所需：直播间、云仓、设备运维、培训公寓；但需核实园区整体空置率、业主数量、产权用途（工业/商业/办公）、消防与可注册/可办直播与仓储资质。</td></tr>
+      <tr><td>庄行的产业底盘</td><td>奉贤区「十五五」规划明确：庄行镇重点发展<b>化妆品、汽车零配件、智能电网</b>等产业，打造<b>浦卫公路创新产业带</b>；庄行工业园区、邬桥工业园重点发展化妆品等美丽大健康、新能源汽配、智能电网；庄行聚集全区约 1/3 美妆企业（臻臣、莹特菲勒、玛丽黛佳、完美日记等）<sup>[7][8][4]</sup>。</td><td>直播电商与数字化分销不是「无货可卖」：美妆是第一货盘，汽配/智能电网/装备是 B2B 与经销商 DMS 货盘，庄行蜜梨、菜花节/伏羊节美食与乡村文旅是农旅货盘。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>1.2 冷江雨巷为什么成功：空街活化必须借的四条经验</h3>
+  <div class="grid2">
+    <div class="card"><h4>① 政府统筹 + 尊重民意的更新机制</h4><p class="sub">「留改拆」并举、500 余次踏勘、60 余场议事会；回购/回租自愿选择（回租 20 年、0.6–0.8 元/㎡/天、年增 2%），签约率 96%、上访率为零；先补排污、积水、燃气、消防等民生欠账，再谈商业<sup>[14][17]</sup>。空街重启同样必须先理顺产权/使用权与居民关系，不能跳过治理直接招商。</p></div>
+    <div class="card"><h4>② 不造假古董，产业先于门票</h4><p class="sub">明确「不是打造传统古镇旅游景点」，不拆真建假；以动漫妆造、美妆会展、年轻创业为产业锚点，用 MG 嘉年华、CBE 美妆节等活动带来真实消费（嘉年华 1 张门票带动约 357 元周边营收）<sup>[1][2][14]</sup>。空街若再做同质化奶茶/汉服/小吃街没有出路，必须有自己的产业内核。</p></div>
+    <div class="card"><h4>③ 节庆流量与区域 IP 联动</h4><p class="sub">与菜花节同期开街、联动引流超 35 万人次；伏羊节 19 届累计超 500 万人次（花米庄行景区口径）；「春赏菜花、夏食伏羊」形成全年节奏<sup>[1][16]</sup>。空街要嵌入这一全年运营日历，做节庆的「延长消费与过夜承接」，而不是另起炉灶。</p></div>
+    <div class="card"><h4>④ 仍留下两个未闭合的缺口（正是我方机会）</h4><p class="sub">一是<b>平日经营与常态化产业运营</b>：活动脉冲强、普通商户线上化与私域弱；二是<b>物理空间的冷热不均</b>：东街/花米广场/会展中心热，西街等段落与景区商业物业仍在招商（2026-12 花米庄行招商令列出伏羊广场 7267㎡、3 栋楼宇、倩舍·云端 400+420㎡ 大厅、冷江驿、河岸咖啡等点位）<sup>[16]</sup>。我方以「产业后台 + 数字系统 + 低成本空间运营」补这两个缺口。</p></div>
+  </div>
+
+  <h3>1.3 真正要解决的四个错配</h3>
+  <div class="grid2">
+    <div class="card"><h4>① 流量错配：节庆脉冲 vs 平日经营</h4><p>客流集中在菜花节（春季）、伏羊节（夏季）、国庆等节点，活动结束后街区与商户缺乏持续内容、直播与私域运营，游客「来一次、不留存、不复购」。</p></div>
+    <div class="card"><h4>② 空间错配：古镇高成本前台 vs 产业后台缺口</h4><p>古镇适合展示、体验、会展、直播形象店，但不适合做大面积云仓、呼叫客服、设备大厅、廉价创业公寓；生阳园恰好提供低成本大面积后端，却缺业态导入与运营。</p></div>
+    <div class="card"><h4>③ 能力错配：政府有资产与政策 vs 缺市场化运营主体</h4><p>镇政府/管委会擅长更新建设、活动统筹与治理，但直播电商、数字化分销、SaaS、车联网运维、创业孵化等需要专业运营商与技术底座；现有智慧文旅平台偏「票务导览」，缺交易、商户经营与产业服务深度。</p></div>
+    <div class="card"><h4>④ 数据错配：客流、交易、供应链、政务数据割裂</h4><p>票务/门禁、商户 POS/外卖、直播平台、ERP/库存、TMS 车辆与环卫上报各自为政，无法形成「客流—会员—交易—履约—产业—治理」的数据闭环与政府可见的产业看板。</p></div>
+  </div>
+
+  <h3>1.3 政策窗口（市区镇三级，均需以申报当年正式指南为准）</h3>
+  <table class="smalltbl">
+    <thead><tr><th style="width:210px">政策/规划</th><th>与本项目相关要点</th><th style="width:120px">来源</th></tr></thead>
+    <tbody>
+      <tr><td>奉贤区「十五五」规划纲要</td><td>庄行定位：化妆品、汽车零配件、智能电网 + 浦卫公路创新产业带；八个特色街镇之一，古镇资源通过「冷江雨巷」带动老街更新转型。</td><td><a href="https://www.shanghai.gov.cn/gwk/search/content/00843930" target="_blank" rel="noopener">上海市政府转发</a> <sup>[7]</sup></td></tr>
+      <tr><td>奉贤区促进商业发展、支持消费城市建设实施细则</td><td>网络零售额首次达 2 亿元/5 亿元的企业给予 50 万元一次性奖励；面向消费者平台年交易额首破 10 亿元、企业间平台首破 20 亿元，给予 100 万元奖励；支持在线新经济与平台经济。</td><td><a href="https://zwdt.sh.gov.cn/qykj/shell_oc_policy_zq/policy/policy-detail?id=676e96d461aee302a8487f02" target="_blank" rel="noopener">奉贤区政策库</a> <sup>[9]</sup></td></tr>
+      <tr><td>奉贤区促进现代服务业高质量发展实施细则</td><td>对首次认定的市级直播电商基地，给予运营机构 30 万元一次性奖励；新认定市级电子商务示范企业给予 20 万元奖励。</td><td><a href="https://fxcy.67156715.com/Uploads/Download/2023-10-16/652c9cab71f39.pdf" target="_blank" rel="noopener">奉贤区文件 PDF</a> <sup>[10]</sup></td></tr>
+      <tr><td>上海市促进在线新经济健康发展若干政策措施（2025）</td><td>支持平台企业链主作用、扶持小微商户；支持内容创作、创意设计、直播电商等灵活就业人员经营主体登记、涉税与从业保障集约化办理。</td><td><a href="https://www.shanghai.gov.cn/zxsjsj/20250606/5a2926b07ed24f2d9ec1852729430b2e.html" target="_blank" rel="noopener">上海市政府办公厅</a> <sup>[11]</sup></td></tr>
+      <tr><td>奉贤综合保税区高水平开放政策</td><td>对跨境电商、跨境仓储、<b>跨境直播</b>等项目，在信息化建设、直播基地打造、品牌企业孵化等方面给予一定比例支持（适用区域与主体条件需核实，庄行项目可能需与综保区主体合作）。</td><td><a href="https://www.fengxian.gov.cn/gazette/2024/269/553a241d45bf1dc47cc426912ec7533c/48727916851c4b1dad58e43b71c39540.pdf" target="_blank" rel="noopener">奉贤区政府 PDF</a> <sup>[12]</sup></td></tr>
+      <tr><td>城市更新、乡村振兴、创业孵化、职业技能培训等专项资金</td><td>冷江雨巷已纳入上海市城市更新项目库（2025.9）；可对接城市更新/专项债、乡村振兴示范、创业孵化基地、职业技能培训补贴、文旅活动扶持等。<b>具体额度与申报主体须由镇/区主管部门确认，本 BP 不将其计入核心收入承诺。</b></td><td><sup>[1][5]</sup></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 2 资源盘点 ============ -->
+<section id="s2">
+  <h2><span class="no">02</span>我们手里的牌：三套系统与资产成熟度</h2>
+  <p>本章按「可演示、可审计、可签约交付」的原则盘点自有资产，明确区分<b>已验证能力、代码已有但需产品化、尚不存在</b>三类，避免在政府与投资人面前过度承诺。详细代码与测试证据可在尽调阶段开放数据室。</p>
+
+  <h3>2.1 SOFBiz：生产/经销 ERP + 独立站 + 直播电商 + 数据决策</h3>
+  <div class="grid3">
+    <div class="card"><h4>交易与电商主干</h4><ul>
+      <li>OFBiz ERP（订单/库存/采购/成本/结算/主体权限）+ Medusa 独立站与 BFF</li>
+      <li>门店/店铺隔离、购物车、结账、支付、订单履约与售后链路</li>
+      <li>销售出库硬扣减、分仓/成品仓/商品仓、短缺登记、退货回补（已实机冒烟）</li>
+    </ul></div>
+    <div class="card"><h4>直播与内容</h4><ul>
+      <li>直播间/场次/脚本/商品卡/弹幕/优惠券/机器人应答与订单归因</li>
+      <li>自研 2D Canvas 数字人、视素唇形、本地 TTS、双通道语音与预生成循环轨</li>
+      <li>直播切片、SEO 内容中心、RFQ、AI 导购、埋点与增长运营台（growth）</li>
+    </ul></div>
+    <div class="card"><h4>渠道、经销与数据</h4><ul>
+      <li>多渠道枢纽 channel-hub（商品发布/渠道库存分配/对账/合规降级）</li>
+      <li>经销商裁剪版 D1：tenantMode、CARPAI_DEALER 权限组、模式守卫、服务域关闭</li>
+      <li>卖家数据决策：利润瀑布、海外仓备货、合规知识库、健康度诊断（多为单商户演示态）</li>
+    </ul></div>
+  </div>
+  <div class="note"><b>可包装为庄行所用的核心卖点：</b>美妆/农产/汽配企业「一套系统打通独立站、直播、分销、经销商 DMS、库存成本与数据看板」；直播订单复用 OFBiz 订单与库存链路，归因可追溯；数字人与本地 TTS 可显著降低直播间 7×16 小时值守成本；经销商模式可快速为庄行中小制造企业提供「裁剪版、买得起、上线快」的进销存+成本+结算系统。</div>
+
+  <h3>2.2 CarpSani-TMS：车联网视频网关与城市服务落地经验</h3>
+  <div class="grid2">
+    <div class="card"><h4>产品能力</h4><ul>
+      <li>Rust 高性能车联网网关，支持 JT808 / JT1078 / GB28181，HTTP-FLV/HLS/WebRTC/RTMP 输出，120 路视频墙方案</li>
+      <li>实时定位、轨迹回放、电子围栏、调度排班、告警、车载称重数据接入、配件仓库与维修保养、CRM、报表</li>
+      <li>容器化（Docker/Podman/K8s）、信创适配、Prometheus/Grafana 监控、等保三级评估材料</li>
+    </ul></div>
+    <div class="card"><h4>本地（奉贤）落地证据</h4><ul>
+      <li>已实现与<b>奉贤区环卫平台</b>的自动化对接：每日 01:30 推送前一日交付点、车辆、清运信息，完整 MD5 签名、分批（500 条/批）、失败重试与日志，配置文件含奉贤内网地址与 appkey/appsecret 注入规范 <sup>[T1]</sup></li>
+      <li>存有与<b>上海市绿化和市容管理局环卫条线「一网统管」平台</b>的 API 协议、<b>上海群欣市政</b>开放接入联调手册与验收样例、<b>洁海公司</b>餐厨垃圾收运日报与称重数据解析资料 <sup>[T2]</sup></li>
+      <li>这意味着团队具备「进得了奉贤政务内网、过得了数据规范、懂环卫市政业务」的稀缺本地交付经验。</li>
+    </ul></div>
+  </div>
+
+  <h3>2.3 SOFPARK：拟命名的智慧园区运营平台（诚实标注成熟度）</h3>
+  <div class="danger"><b>命名与资产边界：</b>截至 2026-12-28，SOFBiz 代码库中<b>不存在 sofpark / SofPark 命名</b>（全仓检索无匹配）。SOFPARK 是本计划提出的产品名，建议注册软件著作权与商标；其第一版由 SOFBiz 既有园区相关能力产品化组合而成，不宣称已有独立成熟产品。</div>
+  <table>
+    <thead><tr><th>SOFPARK 模块</th><th>复用的现有底座</th><th>庄行项目需补齐</th></tr></thead>
+    <tbody>
+      <tr><td>空间/场地/会议室/直播间/摊位预约与冲突校验</td><td>SOFBiz M7 场地与预约迁移、开放规则与冲突校验相关设计/服务</td><td>多租户园区视图、资源日历、IoT 门禁/电表对接</td></tr>
+      <tr><td>工单、物业、安保、保洁、服务商入驻与工作台/消息</td><td>M10 工作台与消息模块；M13 服务商入驻（食堂、咖啡厅、充电桩、报关、物流、高校科技转化、ERP 实施、法律顾问 8 类基础服务商）</td><td>物业工单 SLA、服务商交易抽佣、现场硬件</td></tr>
+      <tr><td>票务/活动/会员/商户/积分/营销</td><td>Medusa 电商与客户体系、growth 埋点/内容/AI 助手、直播券与活动能力；可与冷江雨巷现有智慧文旅平台对接</td><td>与官方票务/门禁/停车的数据接口、线下核销硬件</td></tr>
+      <tr><td>园区经营与政务看板</td><td>SOFBiz 数据模型、卖家决策指标层、TMS 车辆/环卫数据</td><td>街镇/管委会侧指标体系（客流、营收、税收口径、就业、产业画像）与脱敏视图/等保合规</td></tr>
+      <tr><td>园区商户 ERP/独立站普惠包</td><td>经销商裁剪版 D1、SOFBiz 订阅化能力、统一登录 SSO</td><td>多园区计费订阅、轻量化开通、模板市场</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.4 资产—需求匹配矩阵</h3>
+  <table class="smalltbl">
+    <thead><tr><th>庄行需求方</th><th>痛点</th><th>对应资产与交付</th><th>付费方</th></tr></thead>
+    <tbody>
+      <tr><td>镇政府 / 古镇管委会 / 镇属平台</td><td>客流沉淀、产业导入、就业与税收、治理看板、城市服务数字化</td><td>SOFPARK 运营平台 + 活动/创业社区运营 + TMS 环卫市政对接 + 产业数据看板</td><td>购买服务、平台建设运维、活动经费、专项政策</td></tr>
+      <tr><td>美妆/食品/汽配制造与品牌企业</td><td>直播/电商/分销/经销商管理/库存成本/数据决策能力不足</td><td>SOFBiz 全链路 + 代运营 + 直播间 + 云仓 + 培训</td><td>服务费、佣金、SaaS 订阅、仓配费</td></tr>
+      <tr><td>古镇商户与创业者/超级个体</td><td>不会做线上、缺工具、缺货源、缺低成本场地</td><td>SOFPARK 商户版 + SOFBiz 创业版 + 共享直播间 + 供应链代发 + 实训孵化 + 公寓</td><td>租金、工位费、培训费、SaaS、交易分成</td></tr>
+      <tr><td>生阳园业主与现有物流/五金商户</td><td>空置率高、业态低端、租金见顶</td><td>整体承租/委托运营、改造升级、导入直播/云仓/运维业态</td><td>租金差价、运营分成、物业增值</td></tr>
+      <tr><td>环卫/市政/车队客户</td><td>车辆视频、称重、调度、上报合规与降本</td><td>CarpSani-TMS + 本地运维大厅 + 驻场服务</td><td>项目款、SaaS/车/月、运维年费</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.5 能力缺口（必须诚实承认并通过招聘/合作补齐）</h3>
+  <p>现有团队强在<b>软件平台、车联网与工程交付</b>，但文旅商业地产运营、直播电商操盘（主播/投流/选品/供应链议价）、政府事务与政策申报、线下活动与会展招商、物业与消防管理是明显缺口。对策：<b>不自建全部能力，采用「核心团队 + 合伙人/专业机构合作 + 政府平台公司合资」</b>——引入 1 名文旅商管总经理、1 名直播电商操盘合伙人（可占项目公司股/期权）、与美妆 MCN/培训机构/高校/物业公司签合作协议，我方牢牢掌握系统、数据与产业互联网底座。</p>
+</section>
+
+<!-- ============ 3 总体方案 ============ -->
+<section id="s3">
+  <h2><span class="no">03</span>总体方案：一街一巷一园、前店后厂、三业一底座</h2>
+  <h3>3.1 定位与愿景</h3>
+  <p class="lead"><b>项目代号：雨巷云园计划。</b>定位为「庄行数字产业运营商」：用 3 年时间，把<b>空置的庄行古镇街（标的 Z）</b>活化成上海南郊有产业内核的<b>「直播供应链街巷 + AI 超级个体创作者村 + 伏羊夜集与国风拍摄基地」</b>，与成功的冷江雨巷错位联动、借势引流，并以生阳商务园为低成本规模化后台，形成「<b>冷江雨巷看热闹、庄行空街做生意、生阳园做交付</b>」的三段式分工，最终沉淀可向奉贤其他园区及长三角古镇/县域复制的「SOFPARK 模式」。</p>
+
+  <div class="danger" style="font-size:14px"><b>必须正视的战略前提：</b>冷江雨巷的成功不等于空街能自动救活。两者在心智、区位、建筑条件、运营主体和政府资源上可能完全不同；「冷江雨巷 40 万客流」不会自然走到一条完全空的街上。本方案的全部设计都围绕两件事：<b>① 先诊断空街死因、用最低成本验证「人为什么愿意来/留/花钱」；② 用产业业态（直播、创作者、供应链、夜经济、拍摄、车联网）制造不依赖游客自然闲逛的「目的性人流」，而不是再做一条等客上门的仿古商业街。</b></div>
+
+  <h3>3.1.1 三空间分工</h3>
+  <div class="grid3">
+    <div class="card" style="border-top:3px solid #2f7d5b">
+      <h4 style="color:#1f6b4b">一巷 · 冷江雨巷（借势合作）</h4>
+      <p class="sub"><span class="tag t-green">已成功 · 流量上游 · 非我方重资产</span></p>
+      <ul class="smalltbl">
+        <li>政府主导运营的成功更新片区，作为庄行品牌门面与客流来源</li>
+        <li>争取成为其<b>直播/数字化/活动/供应链/车联网服务商</b>，不假设拥有其运营权</li>
+        <li>打通打卡护照、联票、会员积分、接驳车与活动导流，把节庆客流导向空街与园区</li>
+        <li>承接 CBE 美妆节、MG 动漫、菜花节、伏羊节的外溢订单与创业项目</li>
+      </ul>
+    </div>
+    <div class="card" style="border-top:3px solid var(--gold)">
+      <h4 style="color:#8a6420">一街 · 庄行古镇空街（标的 Z · 活化主战场）</h4>
+      <p class="sub"><span class="tag t-gold">完全空置 · 净场规划 · 轻改造启动</span></p>
+      <ul class="smalltbl">
+        <li><b>直播供应链街巷</b>：美妆/农产/汽配样品街 + 院落直播间 + 前店后播</li>
+        <li><b>AI 超级个体创作者村</b>：院落工作室、长租创作空间、内容工厂、实训营</li>
+        <li><b>伏羊夜集 + 深夜食堂 + 庭院民宿</b>：承接节庆过夜与夜间消费</li>
+        <li><b>国风/数字人短视频拍摄基地</b>：空街即布景，按场次/剧组/婚拍收费</li>
+        <li><b>车联网与智慧园区科技体验街</b>：TMS 展厅、无人车/无人机示范、ToG 参观点</li>
+      </ul>
+    </div>
+    <div class="card" style="border-top:3px solid var(--dai)">
+      <h4 style="color:var(--dai)">一园 · 生阳商务园（低成本后台）</h4>
+      <p class="sub"><span class="tag t-blue">租金洼地 · 规模交付 · 稳定现金流</span></p>
+      <ul class="smalltbl">
+        <li>20–40 间标准共享直播间 + 中控/投流/客服/切片内容工厂</li>
+        <li>美妆/食品/农产云仓与退货质检中心（SOFBiz 库存硬扣减）</li>
+        <li>CarpSani-TMS 城市智能运维大厅（环卫/市政/物流车队坐席与视频墙）</li>
+        <li>培训教室/路演厅、创业公寓/青年宿舍、食堂咖啡充电桩等配套</li>
+        <li>经销商 ERP 实施交付中心，服务浦卫产业带中小企业</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="duo">
+    <div class="park-a">
+      <h3 style="color:#8a6420">空街与雨巷的关系：错位而不是对位</h3>
+      <p><span class="tag t-gold">雨巷做「门面与节庆」</span><span class="tag t-gold">空街做「生意与日常」</span></p>
+      <ul class="smalltbl">
+        <li>雨巷已占据：动漫国风打卡、美妆会展、官方节庆、游客零售；空街<b>不复制</b>同质化奶茶/汉服/小吃/文创摊位</li>
+        <li>空街承接雨巷放不下、租金承担不了的业态：连片直播间、样品仓库、创作者长租、夜经济与民宿、拍摄布景、设备大厅</li>
+        <li>雨巷的品牌活动与媒体声量为空街招商背书；空街的产业内容（直播/创作/科技）为雨巷增加「可参观的新产业看点」，反向供给政府汇报与传播素材</li>
+        <li>统一会员、统一打卡护照、统一接驳与停车调度（SOFPARK + TMS），用利益机制（导流分成/联票分账）而非地理相邻实现导流</li>
+      </ul>
+    </div>
+    <div class="park-b">
+      <h3 style="color:#1f6b4b">生阳商务园 · 后台「云园」</h3>
+      <p><span class="tag t-green">低成本交付 · 仓储履约 · 运维中枢 · 创业生活</span></p>
+      <ul>
+        <li><b>共享直播基地（20–40 间标准直播间 + 选品/中控/投流/客服中心）</b>，白天服务企业与学员，晚间数字人循环直播</li>
+        <li><b>美妆/食品/农产云仓与退货质检中心</b>：收货、质检、贴标、分拣、打包、退换货、库存同步（SOFBiz 硬扣减）</li>
+        <li><b>CarpSani-TMS 城市智能运维大厅</b>：环卫/市政/物流车队视频墙、调度坐席、设备托管、无人车/无人机示范调度</li>
+        <li><b>数字内容工厂与 AI 训练/标注、客服外包基地</b>：切片、短视频、数字人驱动、店铺运营外包</li>
+        <li><b>创业公寓/青年宿舍 + 培训教室 + 食堂咖啡等配套</b>（复用 M13 服务商体系），把「月租千元」空间变为创业者社区</li>
+        <li><b>经销商 ERP 实施交付中心</b>：为浦卫产业带汽配、智能电网、美妆中小企业提供 D1 裁剪版实施、培训与运维</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>3.2 三空间业务流转结构</h3>
+  <div class="flow" style="grid-template-columns:1fr 34px 1fr 34px 1fr 34px 1fr">
+    <div class="box"><b>① 雨巷借势获客</b>冷江雨巷节庆客流 · 美妆/动漫/农旅内容 · 打卡护照 · 数字人互动 · 会员注册</div>
+    <div class="arr">→</div>
+    <div class="box"><b>② 空街承接转化</b>直播供应链街巷 · 创作者村 · 夜集民宿 · 拍摄基地 · 科技体验 · 活动与培训</div>
+    <div class="arr">→</div>
+    <div class="box"><b>③ 云园规模交付</b>批量直播间 · 云仓发货 · 客服内容工厂 · TMS 运维大厅 · 公寓与实训</div>
+    <div class="arr">→</div>
+    <div class="box"><b>④ 数据沉淀复购</b>SOFBiz 订单/库存/利润 · SOFPARK 会员/工单/看板 · TMS 车辆数据 · 私域复购与政府产业看板</div>
+  </div>
+  <p class="sub">导流不是自然发生的：第①→②步依赖物理接驳（步行连线或 TMS 电瓶车/接驳车）、联票打卡利益机制、导游/活动动线设计与联合营销；第②→③步依赖直播间/云仓/公寓的成本与产能梯度；全链路由 SOFPARK 统一会员、核销、分账与数据归因。</p>
+
+  <h3>3.3 三大业务板块 + 一个数字底座</h3>
+  <table>
+    <thead><tr><th style="width:150px">板块</th><th>核心产品</th><th>主要收入</th><th style="width:150px">三年角色</th></tr></thead>
+    <tbody>
+      <tr><td><b>A 数字商务</b><br>（现金流引擎）</td><td>直播电商基地、美妆/农产/汽配产业带服务、独立站与分销、云仓、培训孵化</td><td>佣金/服务费、直播间与工位、仓配费、SaaS、培训</td><td>Y1–Y2 主要现金流</td></tr>
+      <tr><td><b>B 空街活化与智慧空间运营</b><br>（政府关系与入口）</td><td>标的 Z 空街整体策划/招商/运营、夜经济与民宿、拍摄基地、活动会展、AI·OPC 创业社区、SOFPARK 街区/园区平台与商户数字化、物业运营；同时作为冷江雨巷的服务与导流合作方</td><td>政府委托运营费、空间租金与分成、活动会展、拍摄/民宿/夜经济、SaaS</td><td>Y1 用最小启动区验证人气与死因假设，Y2 成片运营，Y3 产品化复制</td></tr>
+      <tr><td><b>C 车联网与城市服务</b><br>（差异化与 ToG 基本盘）</td><td>TMS 环卫/市政/车队 SaaS 与项目、运维大厅、无人车/低空示范、车载称重供应链协同</td><td>项目款、车/月订阅、运维年费、示范运营</td><td>Y1 提供稳定项目现金流，Y2–Y3 跨街镇复制</td></tr>
+      <tr><td><b>数字底座</b></td><td colspan="2">SOFBiz（交易/ERP/数据）+ SOFPARK（空间/会员/工单）+ TMS（车辆/物联网）三系统账号、权限、消息、数据打通；统一登录与多租户；等保与数据脱敏。</td><td>形成数据网络效应与复制壁垒</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.4 与政府三大方向的精准对齐（提案话术主线）</h3>
+  <table>
+    <thead><tr><th>政府既定方向 <sup>[1][2]</sup></th><th>我们承接的具体事项</th><th>可量化的政府目标语言</th></tr></thead>
+    <tbody>
+      <tr><td><b>美妆产业 CBD 与会展中心</b></td><td>美妆选品与直播分销中心、CBE 美妆节「线上会展 + 直播带货 + 渠道对接」常态化、品牌独立站/经销商 DMS/合规与利润数据服务、美妆云仓与退货质检。</td><td>线上交易额、服务美妆企业数、会展场次与意向转化、品牌落地/注册数、税收与网络零售增量。</td></tr>
+      <tr><td><b>国潮国风动漫潮流地</b></td><td>动漫/国风主题直播间与数字人、IP 联名带货与妆造赛事直播、切片内容工厂、票务预约与会员营销系统、游客 UGC 分销。</td><td>活动直播曝光与 GMV、年轻客群停留时长、商户线上化率、社媒传播量。</td></tr>
+      <tr><td><b>大学生创新创业首选地</b></td><td>运营 2000㎡ 创业基地 + 生阳园低成本工位/直播间/公寓；AI·OPC 实训营、超级个体孵化器、供应链代发与 SaaS 创业包、高校实习与学分/竞赛合作。</td><td>孵化主体数、就业/灵活就业岗位、培训人数与取证、创业存活率、留庄率。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 3A 空街活化专章 ============ -->
+<section id="s3b">
+  <h2><span class="no">3A</span>空街活化专章：一条「零商家、零人流」的街怎么救活</h2>
+  <p class="lead">本章是 V1.0 的核心。空街不是「缩小版冷江雨巷」，也不是负担——它是一块<b>没有商户利益阻力、可以整体重新定义业态的净场</b>。但「完全空」通常意味着前期定位、产权、区位或建筑条件至少有一项硬伤。正确顺序是：<b>先验死因 → 低成本制造人流与交易证据 → 再决定改造深度与投资强度</b>，严禁一上来就按仿古商业街重装修、招奶茶汉服小吃。</p>
+
+  <h3>3A.1 第一步：空街死因诊断（90 天尽调第一优先级）</h3>
+  <p>下表列出国内「政府/开发商投建后完全空置的古镇/仿古商业街」最常见的八类死因。尽调团队须用文件核验、分时段实测、商户/居民/中介访谈和小成本实验逐项排除或确认；<b>不同死因对应完全不同的交易结构与报价，死因未明前不签刚性整租、不投结构性改造。</b></p>
+  <table class="smalltbl">
+    <thead><tr><th style="width:150px">可能死因（待验证假设）</th><th>验证方法（90 天内）</th><th>若成立的对策与交易结构</th></tr></thead>
+    <tbody>
+      <tr><td>① 定位同质化：假古董 + 千街一面的小吃/汉服/奶茶，无产业内核</td><td>调取前期策划/招商报告与失败商户名单；访谈本地商户与游客；对比冷江雨巷/青溪老街/朱家角业态</td><td>放弃零售旅游街定位，转为产业型空间（直播供应链/创作者/拍摄/夜经济/科技体验），以 B 端和目的性消费为主</td></tr>
+      <tr><td>② 产权或经营权破碎：多业主、抵押查封、转租权缺失、政府/平台/村集体权责不清</td><td>不动产登记、租赁合同、回租/回购协议、授权链与诉讼查封核查；确认发起人手上权利的法律性质与期限</td><td>只与产权人/有权平台签约；争取镇属平台统一收储后委托运营；要求产权瑕疵陈述保证与退出赔偿；不向无转租权的二房东付大额租金</td></tr>
+      <tr><td>③ 动线与可达性硬伤：离冷江雨巷/主停车场/公交远、被主干道或河道隔断、无停车与接驳</td><td>分时段步行实测、热力/WiFi/视频计数、导航可达性测试、节假日停车调研</td><td>设置免费接驳车/电瓶车（TMS 运营）、统一导视与打卡动线、绑定主停车场；若物理隔断无法解决，则彻底放弃「游客顺路」假设，改为预约制目的地业态（直播基地/拍摄/培训/民宿）</td></tr>
+      <tr><td>④ 建筑/消防/用途缺陷：木结构消防不达标、无给排水/燃气/电力扩容、产权用途为住宅/工业不能商业经营</td><td>消防预验收咨询、结构与机电检测、规划用途与经营许可（直播/仓储/餐饮/民宿/培训/公寓）可行性书面意见</td><td>结构性整改由业主/政府承担并写入交付条件；我方仅做可移动装修；无法通过消防的院落只做低人员密度用途（仓储/布景/办公）</td></tr>
+      <tr><td>⑤ 体量超过本地真实需求：数万㎡商业集中供应，周边常住人口与游客不足以支撑</td><td>核实总建面/可租面积/已租售/空置年限；测算周边 3/5 公里人口、车流与冷江雨巷外溢率</td><td>「成片控制、分片激活」：首期只开 3,000–8,000㎡ 启动区，其余锁租/托管/做仓储与低成本工作室，按出租率滚动开发，不承担整片刚性租金</td></tr>
+      <tr><td>⑥ 前期招商政策失败：租金过高、免租期短、无运营推广、承诺配套未兑现</td><td>访谈前期招商团队/中介/已撤商户；获取历史报价与合同样本</td><td>重置合作条件：零/低底租 + 流水分成 + 长免租（12–24 个月装修与培育期）+ 独家运营权 + 政府活动与宣传资源注入</td></tr>
+      <tr><td>⑦ 只有「游客生意」没有「日常生意」：本地居民不消费、季节性极强、夜间空城</td><td>分工作日/周末/节庆/昼夜人流与消费实测；本地餐饮/生活服务供需调研</td><td>植入本地日常业态（食堂/菜市场/便民/养老/青年公寓/培训）与夜间业态（伏羊夜集/深夜食堂/民宿），用固定人群（主播/学员/创作者/车队/住户）填平日</td></tr>
+      <tr><td>⑧ 资金链/治理风险：业主或前期运营方债务、工程欠款、政府换届与规划调整</td><td>企查查/裁判文书/被执行/土地抵押/工程款优先权核查；走访镇相关部门与村集体；纳入律师尽调</td><td>资金监管账户、分期支付、政府/平台背书协议、关键条款（排他/续约/征收补偿/投入补偿）写死；必要时等权属干净后以 SPV 进入</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3A.2 「完全空」的四个独特经营价值</h3>
+  <div class="grid4">
+    <div class="card"><h4>净场规划权</h4><p class="sub">没有现存商户的合同、装修与利益阻力，可按「直播+创作+夜经济+拍摄」复合业态统一规划管线、网络、消防、夜景与招牌，一次做对。</p></div>
+    <div class="card"><h4>低成本试错</h4><p class="sub">空置业主通常愿意给长免租与低底租换取盘活；可用集装箱、快闪、市集、移动直播间、灯光布景等可移动投入，单店/单院试错成本低、可撤离。</p></div>
+    <div class="card"><h4>封闭可运营</h4><p class="sub">可对启动区实行半封闭/预约制管理，统一门禁、会员、停车、拍摄许可与安保（SOFPARK + TMS），适合直播基地、剧组拍摄、培训营、闭店活动等 B 端场景。</p></div>
+    <div class="card"><h4>整体叙事与政策价值</h4><p class="sub">「政府投建的空街 → 数字产业激活 → 就业/税收/直播基地/城市更新样板」是完整的政府汇报与媒体叙事，便于争取委托运营费、专项补贴、市级直播基地与现场会资源。</p></div>
+  </div>
+
+  <h3>3A.3 差异化定位：空街五大主题分区（不做第二个冷江雨巷）</h3>
+  <table>
+    <thead><tr><th style="width:150px">主题分区</th><th>业态与场景</th><th>为什么放在空街而不是雨巷/生阳园</th><th style="width:150px">收入方式</th></tr></thead>
+    <tbody>
+      <tr><td><b>① 直播供应链街巷</b><br>（产业内核）</td><td>美妆/庄行农产/汽配智能电网样品街、品牌选品中心、院落式主题直播间、「前店后播」档口、达人分销集散点、云仓前端收发货点</td><td>需要连片低成本空间与货架/打包/货车进出，雨巷租金与文保管制不支持，生阳园缺沿街展示与达人氛围；空街介于两者之间，最适合「展示+直播+小仓」混合</td><td>档口/直播间租金、佣金、选品与分销服务费、样品与仓配费</td></tr>
+      <tr><td><b>② AI 超级个体创作者村</b></td><td>院落/联排工作室长租给主播、短视频团队、AI 绘画/数字人/跨境卖家；共享会议室、录播棚、内容工厂（切片/剪辑/投流）、注册记账与政策申报服务；对接 AI·OPC 论坛与高校实习</td><td>创作者需要安静、低成本、可吃住创作一体的院落社区；空街的建筑尺度与神秘感本身是内容素材；生阳园做标准化大班，空街做高粘性村落</td><td>工位/院落租金、会员费、培训、企业服务、孵化分成</td></tr>
+      <tr><td><b>③ 伏羊夜集与庭院民宿</b><br>（夜间与过夜）</td><td>伏羊/羊肉烧酒/本地美食深夜市集、沿河酒吧茶寮、庭院精品民宿/青年旅舍、露营/夜游/灯光装置、节庆分会场；与伏羊广场（7267㎡ 官方招商点位）错位：大广场做大餐饮主会场，空街做小巷深夜食堂与民宿</td><td>冷江雨巷与花米庄行以日间节庆为主，夜间和过夜承接不足；空街若有院落与沿河空间，最适合做「留下来的消费」</td><td>摊位/餐饮抽成、民宿房费、活动门票与赞助、夜场消费</td></tr>
+      <tr><td><b>④ 国风/数字人拍摄基地</b></td><td>把整条空街作为低成本实景棚：国风汉服/婚拍、短剧/带货短视频、动漫 Cos、数字人素材采集；提供布景、灯光、群演、妆造、版权音乐与后期；按场次/工位/剧组套餐收费，闲置时段做游客体验</td><td>完全空街=无穿帮路人、可封闭、可改景、可通宵，这是成熟景区给不了的；与冷江雨巷动漫定位形成「IP 活动在雨巷、拍摄制作在空街」的分工</td><td>场地/场次费、制作服务费、妆造服装、培训与体验票</td></tr>
+      <tr><td><b>⑤ 车联网科技体验街 + 智慧园区样板</b></td><td>TMS 环卫/市政/无人车视频墙展厅、智慧停车/门禁/能耗/工单演示、无人接驳车与配送车环线、无人机巡检演示、数字孪生看板；作为政府/企业/院校参观动线与科普研学点</td><td>给空街注入「科技含量」与 ToG 参观点，区别于普通文旅空街；TMS 已有奉贤环卫真实案例可展示；设备与车辆可由合作方提供，轻资产</td><td>政府购买服务/研学门票、厂商展示与示范运营费、项目转化</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>分区落地原则：</b>五大区不必同时全开。按「①直播供应链 + ②创作者村」形成产业基本盘和日常人流，用「④拍摄基地 + ③夜集」制造低成本声量与周末人流，「⑤科技街」随政府/项目资金节奏建设；民宿与重餐饮放在消防、用途与环保条件确认合规后再投。</div>
+
+  <h3>3A.4 激活时序：先填「人和内容」，再投装修</h3>
+  <div class="timeline">
+    <div class="ph"><h4>第 1 步（0–30 天）：低成本「点灯」</h4><p class="smalltbl">在启动区（建议 3,000–8,000㎡ 或 10–30 个院落/铺位）做照明、夜景灯带、移动厕所/保洁、临时网络与安防；引入 1–2 场市集/直播节/拍摄马拉松；以「免租金 + 流量扶持 + SOFBiz/SOFPARK 工具免费」招募 20–50 个主播、创作者、摊主、拍摄团队入驻 1–3 个月，<b>用真实的人和内容把黑灯瞎火的街点亮</b>，同步采集人流、成交、内容曝光数据。</p></div>
+    <div class="ph"><h4>第 2 步（30–90 天）：跑出可复制的单院/单店模型</h4><p class="smalltbl">选出数据最好的 3–5 个院落（如「一个院落=直播间+样本展示+小仓+住宿」的前店后播模型）做标准化样板；与美妆/农产/汽配链主签直播与选品合作；与高校/MCN/培训机构签创作者输送；举办一场借势冷江雨巷档期的分会场活动；形成《空街活化 90 天验证报告》（人流、入驻、GMV、内容曝光、政府/媒体反馈、死因假设验证结果）。</p></div>
+    <div class="ph"><h4>第 3 步（90–180 天）：决策门后成片改造</h4><p class="smalltbl">只有当启动区达到约定的人流/入驻/GMV/意向金指标（见第 10 章决策门），才启动消防、给排水、电力、供暖与样板分区的结构性改造；按出租/预订率滚动扩张，未达标则保持轻资产运营或退出，损失限于可移动投入与短期运营费。</p></div>
+    <div class="ph"><h4>第 4 步（6–36 月）：业态成片与品牌化</h4><p class="smalltbl">形成「白天直播与创作、傍晚市集与拍摄、夜间餐饮民宿、节庆联动雨巷」的全时段运营；申报市级直播电商基地、创业孵化基地、城市更新/文旅/夜经济专项；把空街运营 SOP 与 SOFPARK 打包向其他空置古镇/商业街输出。</p></div>
+  </div>
+
+  <h3>3A.5 与冷江雨巷的导流机制：三层设计，不认「地理自然导流」</h3>
+  <table class="smalltbl">
+    <thead><tr><th style="width:110px">层级</th><th>机制</th><th>具体做法</th></tr></thead>
+    <tbody>
+      <tr><td><b>利益层（最关键）</b></td><td>联票/打卡分账、导流佣金、联合招商与活动分成</td><td>设计「雨巷打卡 + 空街任务」护照：在雨巷消费/购票得空街直播券、夜集券、拍摄体验券；通过 SOFPARK 归因，导流成交向雨巷运营方/商户返佣；联合向政府申报活动与消费促进资金，把零和竞争变成增量分账。</td></tr>
+      <tr><td><b>物理层</b></td><td>接驳、动线、停车与导视</td><td>若两点步行可达：做灯光导视、打卡装置与连续动线；若被主干道/河道隔断或相距较远（如花米庄行约 2 公里）：用 TMS 运营免费电瓶车/接驳车（车身即直播/美妆广告），绑定主停车场与节庆散场班次；SOFPARK 统一停车券与接驳票务。</td></tr>
+      <tr><td><b>数据层</b></td><td>统一会员、核销、画像与看板</td><td>冷江雨巷智慧文旅平台已有票务/导览/商城/社群（用户破万）<sup>[1]</sup>：优先做 API/小程序对接与会员互通，不重复建设；若对方不开放，则以联合活动 H5/打卡小程序轻量获取授权会员；跨片区消费归因与政府产业看板由 SOFPARK 承载，数据归属在合作协议中约定。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3A.6 空街的优先交易结构：零/低底租 + 委托运营 + 流水分成</h3>
+  <div class="note">鉴于标的完全空置且死因待查，<b>首推</b>与产权人/镇属平台/村集体签订<b>独家委托运营协议</b>：我方不付或仅付极低底租，获得 5–10 年独家招商运营权、长培育免租期（建议 12–24 个月）、改造投入补偿与期满续约/优先权；政府/业主以物业、专项资金、活动资源或服务费投入，我方以运营团队、SOFPARK/SOFBiz/TMS 系统、招商与产业资源投入，收益按「保底运营费 + 租金/流水超额分成 + 自营业务收入」分配。<b>次选</b>才是整片整租（必须分栋/分期、设退出条款与消防/产权交付条件）；<b>不建议</b>在死因未明、面积与授权未核实前签署高固定租金的长期整租或承诺大额古建修缮投入。</div>
+</section>
+
+<!-- ============ 4 板块一 数字商务 ============ -->
+<section id="s4">
+  <h2><span class="no">04</span>板块一：数字商务与直播电商基地（现金流引擎）</h2>
+
+  <h3>4.1 货盘策略：三类货盘、三种打法</h3>
+  <table>
+    <thead><tr><th>货盘</th><th>庄行/奉贤基础</th><th>打法</th><th>风险控制</th></tr></thead>
+    <tbody>
+      <tr><td><b>美妆美丽健康（首选）</b></td><td>全区 1/3 美妆企业聚集庄行，代工与品牌链完整；CBE 美妆节已落地 <sup>[4][2]</sup></td><td>为品牌提供「直播 + 独立站 + 分销 DMS + 云仓 + 数据」全包；建美妆选品中心与合规话术库；承接品牌自播外包与达人分销；争取跨境直播政策与综保区合作。</td><td>化妆品宣传合规、假货与授权链、品牌价格体系冲突；用授权核验、渠道隔离（channel-hub）、合规知识库与合同条款控制。</td></tr>
+      <tr><td><b>农旅食品（引流与政企名片）</b></td><td>庄行蜜梨、菜花节、伏羊节/羊肉烧酒、乡村旅游与「花米庄行」IP <sup>[5]</sup></td><td>节庆直播专场 + 预售/认养 + 礼盒独立站 + 会员私域；古镇门店扫码即会员、下单云仓发货；联动餐饮/民宿/采摘券核销（SOFPARK）。</td><td>季节性强、生鲜履约与食安；以预售制、产地仓+顺丰/京东冷链、食品经营资质与溯源控制。</td></tr>
+      <tr><td><b>汽配/智能电网/装备 B2B</b></td><td>庄行重点产业汽车零配件、智能电网、新能源汽配 <sup>[7][8]</sup>；TMS 车载称重/车联网客户协同</td><td>经销商裁剪版 D1 + B2B 独立站/RFQ + 渠道库存与对账；以 TMS 车队/环卫客户需求反向整合配件与维保供应链（TMS 已有配件仓库/采购/维修模块）。</td><td>B2B 决策链长、账期；以 SaaS+实施费先行，交易佣金为辅，不垫资做贸易（或仅对强链主做受控供应链金融）。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 直播基地产品与定价（建议价，尽调后按市场校准）</h3>
+  <div class="grid3">
+    <div class="card"><h4>空间与设备</h4><ul>
+      <li>标准直播间：20–30 间（生阳园），面积 18–40㎡，隔音/灯光/网络/中控标准化</li>
+      <li>主题直播间：古镇 4–6 间（美妆/国风/农旅/数字人）</li>
+      <li>定价：单间 3,000–8,000 元/月或 200–500 元/场；长租套餐含物业网络</li>
+    </ul></div>
+    <div class="card"><h4>运营服务</h4><ul>
+      <li>代运营：基础服务费 5,000–20,000 元/月/账号 + GMV 佣金 3%–15%（按类目）</li>
+      <li>主播/中控/投流/短视频切片包：按人天或月度套餐</li>
+      <li>数字人/本地 TTS 值守：降低夜间与低频场次成本，按账号订阅</li>
+    </ul></div>
+    <div class="card"><h4>云仓与供应链</h4><ul>
+      <li>仓配操作费：收货/质检/拣发约 1.2–2.5 元/单 + 仓储费 0.6–1.2 元/件/天（免租期后阶梯）</li>
+      <li>退货质检/重新上架：3–8 元/单</li>
+      <li>分销/SaaS：SOFBiz 创业版 980–2,980 元/月；经销商 DMS 版按账号/门店阶梯</li>
+    </ul></div>
+  </div>
+
+  <h3>4.3 单直播间单位经济模型（基准假设）</h3>
+  <table class="smalltbl">
+    <thead><tr><th>项目</th><th class="num">金额/数值</th><th>假设说明</th></tr></thead>
+    <tbody>
+      <tr><td>单房一次性改造投入</td><td class="num">约 3.5–5 万元</td><td>隔音、灯光、背景、电脑/摄像、网络分摊（25 间规模采购）</td></tr>
+      <tr><td>月度固定成本（场地+水电网+中控/保洁分摊+折旧）</td><td class="num">约 1.0–1.4 万元</td><td>生阳园租金约 1.0 元/㎡/天 + 运营分摊；改造按 24 个月直线折旧</td></tr>
+      <tr><td>成熟直播间月综合贡献（租金/服务/佣金分成）</td><td class="num">约 2.0–4.0 万元</td><td>混合「长租客户 + 自营/合营账号」；爬坡期前 2–3 个月按 30%–60%</td></tr>
+      <tr><td>单房现金回本周期</td><td class="num">约 3–6 个月</td><td>不含整体公共区与招商空置；若出租率低于 55% 则模型恶化</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><b>招商纪律：</b>上海直播基地已出现过剩与空置，本项目不能靠「装修完等租户」。采用<b>「自营样板 + 链主保底 + 培训输送 + 外部招商」</b>锁底：先与 2–3 家美妆/食品企业签代运营或直播间长租意向，用自营账号跑出可参观的 GMV 与人效模型，再对外招商；直播间预租/预订低于 10 间不启动二期装修。</div>
+
+  <h3>4.4 培训—实训—创业—就业闭环</h3>
+  <ol>
+    <li><b>招生：</b>与奉贤/庄行人社部门、高校（电商/传媒/物流/美妆相关专业）、美妆企业、MCN 合作；争取职业技能培训、创业孵化与实训补贴（以当年政策为准）。</li>
+    <li><b>实训：</b>在生阳园培训教室与真实直播间/云仓中完成「主播、中控、投流、短视频切片、选品、客服、仓配、数字化管理员」8 个岗位实训，学员即产能。</li>
+    <li><b>创业：</b>优秀学员/AI·OPC 超级个体入驻古镇 2000㎡ 基地或生阳园低成本工位/公寓，使用 SOFBiz 创业版 + 供应链一件代发 + 共享直播间，降低创业门槛。</li>
+    <li><b>就业/留存：</b>向入驻美妆企业、服务商、云仓与 TMS 运维大厅输送人才；政府可获得「培训—就业—创业—主体注册—税收」的完整台账（SOFPARK 自动出表）。</li>
+  </ol>
+</section>
+
+<!-- ============ 5 板块二 文旅与园区 ============ -->
+<section id="s5">
+  <h2><span class="no">05</span>板块二：智慧文旅、SOFPARK 空间运营与创业社区</h2>
+
+  <h3>5.1 对现有智慧文旅平台：补位、打通、不重复造轮子</h3>
+  <p>冷江雨巷智慧文旅平台已上线票务、导览、商城、社群，线上用户破万 <sup>[1]</sup>。我方策略是<b>「接口对接 + 运营补位 + 交易深化」</b>：SOFPARK 优先作为其在商户经营、空间预约、工单物业、直播电商、产业看板侧的扩展与运营方，通过开放 API/数据交换实现会员、票务、核销、积分互通；若现有平台无开放能力或体验不足，再以 SOFPARK 轻量模块并行承接活动与商户场景，避免与政府既有供应商正面冲突。</p>
+
+  <h3>5.2 SOFPARK 功能蓝图（按优先级）</h3>
+  <table class="smalltbl">
+    <thead><tr><th style="width:90px">优先级</th><th>模块</th><th>庄行首发场景</th><th style="width:150px">依赖/前提</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag t-red">P0 90天</span></td><td>活动预约/票务/核销、场地与直播间预约（冲突校验）、会员扫码注册、商户工单、活动数据看板</td><td>1 场标杆活动 + 快闪空间 + 会议室/直播间预订</td><td>与官方票务/门禁口径对齐；小程序/H5</td></tr>
+      <tr><td><span class="tag t-gold">P1 6月</span></td><td>商户入驻与生命周期、合同/租金/账单、物业安保保洁工单 SLA、服务商目录与交易、停车/客流/能耗接入</td><td>古镇商户 + 生阳园统一物业运营</td><td>物业授权、硬件采购、支付与发票</td></tr>
+      <tr><td><span class="tag t-blue">P2 12月</span></td><td>多园区租户、产业/税收/就业看板、AI 经营助手、商户 SOFBiz 普惠包、统一登录 SSO、数据脱敏视图</td><td>管委会产业大脑 + 复制到第二园区</td><td>数据授权、等保、政务云/内网要求</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3 全年运营日历（把脉冲节庆变成持续内容）</h3>
+  <table class="smalltbl">
+    <thead><tr><th>时间</th><th>庄行既有 IP/节点</th><th>我方运营动作</th></tr></thead>
+    <tbody>
+      <tr><td>1–2 月</td><td>春节、元宵、年货</td><td>年货节直播（蜜梨制品/羊肉/美妆礼盒）、数字人拜年、古镇灯会预约与会员活动</td></tr>
+      <tr><td>3–4 月</td><td>上海奉贤菜花节、冷江雨巷开街周年、CBE 春日美妆节</td><td><b>全年最大战役</b>：美妆直播周、达人矩阵、线上美妆会展、云仓保障、创业营开营、政府成果发布</td></tr>
+      <tr><td>5–6 月</td><td>五一、端午、毕业季、618</td><td>国潮动漫妆造赛事直播、毕业季创业招募、618 产业带大促</td></tr>
+      <tr><td>7–8 月</td><td>庄行伏羊节、暑期亲子/研学</td><td>伏羊美食直播季、亲子研学（红色路线+古宅+车联网科普）、夜间数字人直播与市集</td></tr>
+      <tr><td>9–10 月</td><td>七夕/中秋/国庆、AI·OPC 创业者论坛（10 月）、菜花节秋季联动</td><td><b>创业季</b>：AI·OPC 论坛承办/协办、超级个体大赛、招商签约、秋季美妆/农产大促</td></tr>
+      <tr><td>11–12 月</td><td>双 11/双 12、年终企业采购、跨年</td><td>B2B 企业采购季（汽配/智能电网/美妆福利）、经销商订货会、跨年直播与年度产业榜单</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.4 古镇商户数字化陪跑计划（100 家商户种子）</h3>
+  <p>为古镇商户提供「低门槛数字化包」：统一会员码与券、小程序商城/外卖/直播挂载、SOFPARK 工单与物业响应、AI 商品文案与数字人短视频、经营周报。前 100 家可采用<b>「零开户费 + 低月费 + 交易抽佣/政府补贴购买服务」</b>快速铺开，目标 6 个月内商户线上化率与会员沉淀可被管委会量化看到；商户交易数据经脱敏后形成街区经营景气看板，作为政府续约与政策支持依据。</p>
+</section>
+
+<!-- ============ 6 板块三 TMS ============ -->
+<section id="s6">
+  <h2><span class="no">06</span>板块三：CarpSani-TMS 车联网与城市智能服务</h2>
+  <p>该板块常被误认为与「古镇盘活」无关，实际上它是本项目<b>区别于普通直播基地/二房东项目的关键差异点</b>：团队在奉贤已有环卫市政真实对接与合规交付经验，能带来 ToG/ToB 项目现金流、政务关系与「科技园区」内涵，并与生阳园的物流/五金业态、古镇的无人接驳体验形成协同。</p>
+
+  <h3>6.1 现成基本盘</h3>
+  <div class="grid3">
+    <div class="card"><h4>奉贤环卫平台对接</h4><p class="sub">每日定时推送交付点、车辆、清运数据；MD5 签名、分批与重试、错误日志；内网地址与密钥环境变量注入。<sup>[T1]</sup></p></div>
+    <div class="card"><h4>市级与企业联调资料</h4><p class="sub">上海市绿化市容局环卫一网统管 API 协议、群欣市政接入手册/验收样例、洁海餐厨收运日报与车载称重解析。<sup>[T2]</sup></p></div>
+    <div class="card"><h4>完整车队产品</h4><p class="sub">JT808/JT1078、视频墙、轨迹围栏、调度排班、称重、配件库存采购维修、CRM、报表与等保评估材料。</p></div>
+  </div>
+
+  <h3>6.2 生阳园「城市智能运维大厅」</h3>
+  <ul>
+    <li><b>功能：</b>环卫/市政/物流车辆实时视频墙与调度坐席、车载称重与清运数据监控、告警处置、设备安装维修托管、司机/调度培训；兼作古镇「科技参观点」与招商展示窗口。</li>
+    <li><b>客户：</b>存量环卫/市政客户续约扩容；奉贤其他街镇环卫、城管、绿化、应急、物流车队；园区与古镇接驳/配送车辆运营方。</li>
+    <li><b>收入：</b>项目实施费（20–150 万/项目量级，按需求）、车联网 SaaS 30–80 元/车/月、视频/存储增值包、驻场运维年费、硬件与安装。</li>
+  </ul>
+
+  <h3>6.3 与古镇/园区的协同场景（按可行性排序）</h3>
+  <table class="smalltbl">
+    <thead><tr><th>场景</th><th>内容</th><th>可行性与边界</th></tr></thead>
+    <tbody>
+      <tr><td>园区/古镇后勤车辆联网</td><td>环卫、保洁、垃圾清运、物资配送、消防/安保巡逻车接入 TMS，与 SOFPARK 工单联动（告警→工单→处置留痕）</td><td><span class="tag t-green">高</span>复用现有环卫能力与政务关系，可作为 SOFPARK+TMS 联合方案首单。</td></tr>
+      <tr><td>古镇无人接驳/配送示范</td><td>与持证无人车企业合作，在封闭/半封闭街区与园区环线做接驳、快递/生鲜配送、清扫车示范；TMS 提供视频监控与远程接管合规支撑</td><td><span class="tag t-gold">中</span>需路权、保险、安全员与监管审批；定位为「示范+科普+活动展项」，不把它当近期主要收入。</td></tr>
+      <tr><td>车载称重 + 供应链</td><td>环卫餐厨/农产品/钢材称重数据接入 SOFBiz 采购、库存与结算，形成「车辆轨迹—重量—交付—对账」闭环（已有称重解析与洁海日报基础）</td><td><span class="tag t-gold">中</span>先在环卫/餐厨与农产品预售场景试点。</td></tr>
+      <tr><td>低空经济/无人机巡检</td><td>古镇消防/客流/违建巡检、园区安防、农业植保（庄行乡村）与外卖/应急配送演示</td><td><span class="tag t-blue">远期</span>空域与运营资质依赖外部；以合作引入为主，不自研飞行器。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 7 空间与投资 ============ -->
+<section id="s7">
+  <h2><span class="no">07</span>空间规划、改造原则与首期投资</h2>
+
+  <h3>7.1 空间分区建议（主战场：空街启动区 + 生阳园；冷江雨巷仅做轻合作点）</h3>
+  <div class="duo">
+    <div class="park-a">
+      <h3>庄行古镇空街 · 标的 Z（建议首期只取启动区 3,000–8,000㎡ 或 10–30 个院落/铺位）</h3>
+      <ul class="smalltbl">
+        <li>启动区主街：直播供应链样品街 + 前店后播档口（可移动货架/玻璃直播间）</li>
+        <li>3–5 个样板院落：「直播间 + 样本展示 + 小仓 + 主播住宿」复合院</li>
+        <li>创作者村：院落工作室、共享录播棚、会议/路演/培训空间</li>
+        <li>夜集/餐饮/民宿院落：先市集与快闪餐饮，消防用途合规后再固定化</li>
+        <li>拍摄基地与科技体验街：灯光布景、TMS/无人车演示、SOFPARK 看板</li>
+        <li>统一 SOFPARK 前台：门禁、会员、拍摄许可、核销、停车与接驳调度</li>
+        <li class="sub"><b>前提：</b>以独家委托运营/零低底租 + 长免租取得；结构、消防、古建修缮由业主/政府承担；其余街区锁租托管、按数据滚动激活。</li>
+      </ul>
+    </div>
+    <div class="park-b">
+      <h3>生阳商务园（建议首期整租 2,500–3,500㎡，二期扩至 8,000㎡）</h3>
+      <ul class="smalltbl">
+        <li>A 座：20–30 间标准化直播间 + 中控/投流/客服/内容工厂</li>
+        <li>B 座一层：云仓、收货质检、打包发货、退货处理（货车进出便利）</li>
+        <li>C 座：TMS 城市智能运维大厅 + 培训教室/路演厅</li>
+        <li>D 座：创业公寓/青年宿舍（利用现有合租与隔层条件改造）+ 食堂/咖啡/便利店</li>
+        <li>公共：停车场、充电桩（M13 服务商）、共享会议、安保与门禁</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>7.2 租金假设（来自公开挂牌，需以业主谈判与尽调替换）</h3>
+  <table class="smalltbl">
+    <thead><tr><th>标的</th><th>公开线索</th><th>测算采用假设</th></tr></thead>
+    <tbody>
+      <tr><td>生阳商务园临街/楼栋</td><td>60㎡ 年租 3.2 万（≈1.46 元/㎡/天）；44㎡ 月租千元级；合租约 1000 元/月 <sup>[6]</sup></td><td>整栋/大面积批量整租按 0.9–1.2 元/㎡/天 + 物业；首期 3,000㎡ 取 1.0 元/㎡/天 ≈ 109.5 万/年，物业公摊约 25 万/年。</td></tr>
+      <tr><td>庄行古镇空街（标的 Z）</td><td><b>发起人确认完全空置、无商家入驻</b>；公开信息未披露该独立标的租金与权属。参照：冷江雨巷居民回租价 0.6–0.8 元/㎡/天、年增 2%（原自发外租约 0.2 元）<sup>[14][17]</sup>；空置商业街业主机会成本低，前期招商失败后议价空间大</td><td>首推<b>零/低底租（0–0.5 元/㎡/天）+ 12–24 个月免租 + 流水分成 + 独家委托运营</b>；若整片整租，按 0.3–1.0 元/㎡/天、分栋分期并设退出条款测算；面积与权属确认前不并入基准租金。</td></tr>
+      <tr><td>冷江雨巷核心区物业</td><td>成功片区，改造范围「回购+回租」率 96%，物业集中于镇属平台/管委会体系且已有成熟运营方 <sup>[1][14]</sup></td><td><b>不假设取得其运营权或大面积租赁</b>；仅以快闪点位、活动服务、系统供应、导流分账等轻合作进入，按场次/项目计费。</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><b>租金模型的纪律：</b>空街与冷江雨巷是两种资产——前者是「待激活的空置资产」，谈判重点是免租、低底租、长周期与退出权；后者是「已验证的成功资产」，进入门槛高、适合做供应商与合作方。切勿用冷江雨巷的客流叙事去接受空街的高租金报价，也切勿用生阳园的低成本逻辑去假设古镇院落的改造成本。</div>
+
+  <h3>7.3 首期 CapEx 估算（区间值，单位：万元）</h3>
+  <table>
+    <thead><tr><th>区域/项目</th><th class="num">保守</th><th class="num">基准</th><th class="num">进取</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>冷江雨巷轻合作点（快闪/活动/体验装置）</td><td class="num">50</td><td class="num">100</td><td class="num">200</td><td>可移动、按项目投放，不做固定装修</td></tr>
+      <tr><td><b>空街启动区轻改造（标的 Z）</b></td><td class="num">300</td><td class="num">700</td><td class="num">1,400</td><td>夜景照明、围挡导视、移动消防/卫生间、样板院落、快闪集装箱、给排水电气微调、直播样板；<b>不含古建结构修缮与整片消防整改（应由业主/政府/专项承担）</b></td></tr>
+      <tr><td>生阳园直播间群（20–30 间）</td><td class="num">70</td><td class="num">90</td><td class="num">130</td><td>隔音、灯光、摄像、中控、网络</td></tr>
+      <tr><td>云仓与退货质检中心</td><td class="num">60</td><td class="num">90</td><td class="num">140</td><td>货架、分拣、打包、监控、WMS/PDA</td></tr>
+      <tr><td>TMS 运维大厅（视频墙/坐席/机房）</td><td class="num">90</td><td class="num">130</td><td class="num">200</td><td>LED/拼接屏、坐席、服务器/网络/安全</td></tr>
+      <tr><td>培训/路演/内容工厂（空街+园区共用）</td><td class="num">40</td><td class="num">70</td><td class="num">110</td><td>120 人教室、录播、剪辑设备</td></tr>
+      <tr><td>网络/安防/门禁/消防补点/电力增容</td><td class="num">110</td><td class="num">150</td><td class="num">220</td><td>消防是空街与旧物业共同硬约束，须专业验收；结构性整改另计</td></tr>
+      <tr><td>公寓/公共配套样板与软装导视</td><td class="num">60</td><td class="num">80</td><td class="num">140</td><td>先做样板层/样板院，按入住率滚动改造</td></tr>
+      <tr><td>设计/开业/不可预见费（约 10%）</td><td class="num">90</td><td class="num">140</td><td class="num">220</td><td>—</td></tr>
+      <tr class="tot"><td>CapEx 合计</td><td class="num">870</td><td class="num">1,550</td><td class="num">2,760</td><td>按决策门分期：先投点灯+样板+园区样板间，达标后再投成片改造</td></tr>
+      <tr><td>开办费 + 6 个月人力/租金/营销流动资金</td><td class="num">500</td><td class="num">700</td><td class="num">900</td><td>含团队、招商、市场、空街培育期运营与系统部署</td></tr>
+      <tr class="tot"><td>首期资金需求</td><td class="num">1,370</td><td class="num">2,250</td><td class="num">3,660</td><td><b>轻启动情景约 1,200–1,500 万</b>（空街零底租+仅 3,000㎡ 点灯+园区 10 间样板）；基准成片启动约 2,200–2,500 万；整街结构性改造须政府/业主共担后另算</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.4 改造与合规原则</h3>
+  <ul>
+    <li><b>轻资产、可移动、可退出：</b>直播间、展陈、云仓设备优先模块化租赁/可拆走；古镇核心区不做不可逆装修，遵守文保、消防、招牌与营业时间管制。</li>
+    <li><b>用途与消防先行：</b>生阳园须核实房屋用途能否办理「直播/仓储/人员密集培训/公寓」相关消防与经营许可；公寓如涉及「商改租」「非居改租赁」需合规路径，禁止未经批准分割群租。</li>
+    <li><b>网络与数据：</b>直播上行带宽、云仓网络、TMS 政务内网/专线分区建设；政务数据走政务云/内网与等保要求，商业系统与政务数据逻辑隔离。</li>
+    <li><b>绿色与低成本：</b>利用现有隔层、停车场与充电桩，照明/空调/能耗纳入 SOFPARK 监测，争取节能与城市更新改造支持。</li>
+  </ul>
+</section>
+
+<!-- ============ 8 财务模型 ============ -->
+<section id="s8">
+  <h2><span class="no">08</span>商业模式与三年财务测算</h2>
+  <div class="warn"><b>声明：</b>以下为基于公开信息与行业经验的<b>规划情景测算，不是收益承诺或审计预测</b>。最大不确定性为：可获取面积与租金、政府授权与购买服务规模、美妆/农产 GMV 达成率、政务项目回款。完成第十二章尽调后必须以真实数据重算并经财务顾问复核。</div>
+
+  <h3>8.1 七条收入线</h3>
+  <table>
+    <thead><tr><th style="width:42px">#</th><th>收入线</th><th>计费方式</th><th style="width:150px">毛利率特征</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>空间运营：直播间/工位/办公室/公寓/场地/停车场</td><td>租金差价、会员工位、场租、物业服务费</td><td>中等（依赖出租率与租金差）</td></tr>
+      <tr><td>2</td><td>直播电商与代运营：服务费 + 佣金 + 投流管理</td><td>月度服务费、GMV 3%–15%、投流服务费</td><td>服务部分高，佣金随 GMV 规模</td></tr>
+      <tr><td>3</td><td>培训、实训、孵化与人才服务</td><td>学费、企业内训、政府培训/孵化购买服务、孵化股权/分成</td><td>中高（班均边际成本低）</td></tr>
+      <tr><td>4</td><td>SOFPARK/SOFBiz 订阅、平台建设与运维、票务/活动技术服务</td><td>项目制 + SaaS 年费 + 交易/核销服务费</td><td>软件高毛利，项目制中等</td></tr>
+      <tr><td>5</td><td>CarpSani-TMS 车联网与城市服务</td><td>项目款、车/月订阅、视频/存储包、驻场运维、硬件</td><td>SaaS 高，硬件/实施 20%–35%</td></tr>
+      <tr><td>6</td><td>云仓、供应链与经销服务</td><td>单量操作费、仓储费、退货质检、集采/经销差价、供应链服务费</td><td>操作薄利，规模后改善；贸易严控垫资</td></tr>
+      <tr><td>7</td><td>活动、会展、文旅营销与政府购买服务</td><td>活动承办费、展位/赞助、会展服务、政府购买服务与专项</td><td>项目制，现金流与政府预算相关</td></tr>
+    </tbody>
+  </table>
+
+  <h3>8.2 三年营业收入预测（基准情景，万元）</h3>
+  <table>
+    <thead><tr><th>收入线</th><th class="num">Y1</th><th class="num">Y2</th><th class="num">Y3</th><th>Y3 关键驱动假设</th></tr></thead>
+    <tbody>
+      <tr><td>1 空间运营</td><td class="num">320</td><td class="num">720</td><td class="num">1,250</td><td>生阳园 8,000㎡、出租率 85%+，古镇扩面与公寓</td></tr>
+      <tr><td>2 直播电商与代运营</td><td class="num">480</td><td class="num">1,700</td><td class="num">4,050</td><td>Y1/Y2/Y3 GMV 0.6 / 2.5 / 6.0 亿元；综合货币化率 5.0%/5.0%/5.5%，加服务费</td></tr>
+      <tr><td>3 培训孵化</td><td class="num">220</td><td class="num">520</td><td class="num">850</td><td>年培训 1,500 / 3,500 / 5,000 人次，含企业内训与孵化</td></tr>
+      <tr><td>4 平台/SaaS/技术服务</td><td class="num">360</td><td class="num">920</td><td class="num">1,850</td><td>管委会与园区项目、300→1,200 家商户/园区订阅、复制第二园区</td></tr>
+      <tr><td>5 TMS 车联网与城市服务</td><td class="num">460</td><td class="num">1,300</td><td class="num">2,600</td><td>在管车辆 500→2,000→5,000 台；3+ 街镇项目与运维</td></tr>
+      <tr><td>6 云仓供应链与经销</td><td class="num">170</td><td class="num">620</td><td class="num">1,450</td><td>年履约单量约 100 万 / 400 万 / 900 万单及经销服务</td></tr>
+      <tr><td>7 活动会展与政府购买</td><td class="num">320</td><td class="num">720</td><td class="num">1,250</td><td>菜花节/CBE/伏羊节/AI·OPC 等年度框架 + 会展招商</td></tr>
+      <tr class="tot"><td>营业收入合计</td><td class="num">2,330</td><td class="num">6,500</td><td class="num">13,300</td><td>三年复合增速约 139%（低基数，含爬坡）</td></tr>
+    </tbody>
+  </table>
+
+  <h3>8.3 基准情景收入结构（Y3，万元）</h3>
+  <div class="bars">
+    <div class="bar-row"><div>直播电商</div><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><div class="bar-val">4,050</div></div>
+    <div class="bar-row"><div>车联网城市</div><div class="bar-track"><div class="bar-fill" style="width:64.2%"></div></div><div class="bar-val">2,600</div></div>
+    <div class="bar-row"><div>平台/SaaS</div><div class="bar-track"><div class="bar-fill" style="width:45.7%"></div></div><div class="bar-val">1,850</div></div>
+    <div class="bar-row"><div>云仓供应链</div><div class="bar-track"><div class="bar-fill" style="width:35.8%"></div></div><div class="bar-val">1,450</div></div>
+    <div class="bar-row"><div>活动会展</div><div class="bar-track"><div class="bar-fill" style="width:30.9%"></div></div><div class="bar-val">1,250</div></div>
+    <div class="bar-row"><div>空间运营</div><div class="bar-track"><div class="bar-fill" style="width:30.9%"></div></div><div class="bar-val">1,250</div></div>
+    <div class="bar-row"><div>培训孵化</div><div class="bar-track"><div class="bar-fill" style="width:21.0%"></div></div><div class="bar-val">850</div></div>
+  </div>
+  <p class="legend">注：条长按最大项（直播电商 4,050）等比缩放。结构上 Y1 更依赖政府/项目/空间收入，Y3 交易与 SaaS 收入占比提升，抗周期能力增强。</p>
+
+  <h3>8.4 三情景与盈亏路径</h3>
+  <table class="smalltbl">
+    <thead><tr><th>情景</th><th class="num">Y1 收入</th><th class="num">Y2 收入</th><th class="num">Y3 收入</th><th>关键差异</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag t-red">保守</span></td><td class="num">≈1,280</td><td class="num">≈3,575</td><td class="num">≈7,315</td><td>仅拿到委托运营与少量政府项目；直播间出租率 40%–55%；GMV 为基准一半；此时应冻结二期 CapEx，转为轻资产系统/服务输出。</td></tr>
+      <tr><td><span class="tag t-gold">基准</span></td><td class="num">2,330</td><td class="num">6,500</td><td class="num">13,300</td><td>90 天决策门通过；2–3 家链主保底；政府年度购买服务框架；TMS 稳定扩容。Y2 EBITDA 转正并约 16%，Y3 约 22%。</td></tr>
+      <tr><td><span class="tag t-green">进取</span></td><td class="num">≈3,380</td><td class="num">≈9,425</td><td class="num">≈19,285</td><td>合资 SPV 落地、美妆链主与区级平台深度绑定、跨境直播/专项补贴到位、TMS 跨街镇复制超预期。</td></tr>
+    </tbody>
+  </table>
+  <p><b>成本结构要点：</b>主要成本为人力（运营/主播/技术/驻场，约占收入 30%–40%）、空间租金与物业（10%–15%）、主播佣金与投流成本（随 GMV 变动）、云仓与硬件交付成本、营销费用（Y1 较高，约 12%–18%）、研发摊销与管理费用。Y1 因开办费、装修折旧与团队前置，净利润可能为 -300～-500 万；基准下 Y2 净利润约 500–700 万、Y3 约 1,600–2,000 万（未扣非经常性补贴，且依赖税务与融资结构）。</p>
+
+  <h3>8.5 政策补贴的处理原则</h3>
+  <div class="note">市级直播电商基地 30 万、网络零售/平台规模奖励 50–100 万、电商示范企业 20 万、培训与孵化补贴、城市更新/专项债等，<b>一律作为上行期权与现金流补充，不放入基准盈亏平衡的必要条件</b>；所有补贴以正式申报指南、主体资格与到账为准，并由专人（或外部政策顾问）建立申报日历与台账。</div>
+
+  <h3>8.6 空街（标的 Z）参数化增量模型：以「每 1 万㎡ 可运营面积」为单元</h3>
+  <div class="warn">空街面积、租金、产权与改造强度尚未经尽调确认，无法给出整街绝对数。以下提供<b>可随实测面积 A（万㎡）线性缩放的单位模型</b>，A 与租金/出租率确认后直接替换；该模型为规划假设，不是收益承诺。</div>
+  <table class="smalltbl">
+    <thead><tr><th>每 1 万㎡ 稳态年收入构成</th><th class="num">保守</th><th class="num">基准</th><th class="num">进取</th><th>驱动假设</th></tr></thead>
+    <tbody>
+      <tr><td>院落/档口/工作室/公寓空间收入</td><td class="num">350</td><td class="num">560</td><td class="num">820</td><td>可租率 80%/85%/90%，有效日租金 1.2/1.8/2.5 元/㎡/天（复合业态）</td></tr>
+      <tr><td>直播电商服务与佣金</td><td class="num">400</td><td class="num">550</td><td class="num">750</td><td>承载 15–25 个院落直播间/工作室，年 GMV 0.8/1.1/1.5 亿，综合货币化约 5%</td></tr>
+      <tr><td>夜经济/民宿/拍摄/活动</td><td class="num">200</td><td class="num">350</td><td class="num">500</td><td>夜集抽成、民宿 30–80 间、拍摄场次、活动赞助门票</td></tr>
+      <tr><td>政府委托运营/物业/活动购买</td><td class="num">150</td><td class="num">280</td><td class="num">400</td><td>委托运营费、物业与活动框架、专项（不确定，不计入盈亏必要条件）</td></tr>
+      <tr class="tot"><td>每 1 万㎡ 年收入合计</td><td class="num">≈1,100</td><td class="num">≈1,740</td><td class="num">≈2,470</td><td>整街按实测面积 A 相乘；启动期（Y1）按 30%–55% 爬坡</td></tr>
+    </tbody>
+  </table>
+  <table class="smalltbl">
+    <thead><tr><th>每 1 万㎡ 成本/投资项</th><th class="num">基准估算</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>底租（委托运营零底租情景）</td><td class="num">0–183</td><td>零底租至 0.5 元/㎡/天；整租情景按实测单价计入，是最大刚性风险</td></tr>
+      <tr><td>人力/招商/运营（含主播运营、物业、安保保洁、活动）</td><td class="num">250–400</td><td>核心全职 + 灵活用工 + 外包</td></tr>
+      <tr><td>营销/活动/内容投放</td><td class="num">80–150</td><td>培育期偏高，可与政府活动资金/品牌赞助共担</td></tr>
+      <tr><td>水电能耗/网络/物业/维保</td><td class="num">120–200</td><td>夜景与直播用电较高，SOFPARK 能耗监测控费</td></tr>
+      <tr><td>轻改造摊销</td><td class="num">270–500/年</td><td>轻改造投入约 800–1,500 元/㎡，按 3 年摊销；古建/消防结构整改不计入我方</td></tr>
+    </tbody>
+  </table>
+  <div class="grid2">
+    <div class="card"><h4>现金流盈亏平衡组合（委托运营、零底租）</h4><p class="sub">在不含改造摊销口径下，每 1 万㎡ 需同时接近：<b>空间出租率 ≥70%</b>、<b>直播 GMV ≥0.8 亿/年</b>、<b>政府委托运营/活动收入 ≥200 万/年</b>，且运营成本控制在约 600–750 万，经营性 EBITDA 方可转正；计入改造摊销后，通常需运营 18–30 个月达到账面盈亏平衡。</p></div>
+    <div class="card"><h4>整租情景的安全边际</h4><p class="sub">若按 0.5 元/㎡/天整租，每 1 万㎡ 新增刚性租金约 183 万/年，盈亏平衡出租率/GMV 门槛同步抬升约 25%–35%，且培育期空置仍需付租。因此空街<b>优先委托运营/流水分成，谨慎整租</b>；若整租，必须满足：12–24 个月免租、分栋分期、产权与消防交付条件、退出与投入补偿条款。</p></div>
+  </div>
+  <p class="sub">与第 8.2 节基准合并方式：8.2 节 Y1–Y3 汇总表以生阳园与轻资产服务为主要口径，对空街仅计入谨慎的活动/空间/服务收入；待标的 Z 实测面积、权利与租金确认后，按「A × 每万㎡ 模型 × 爬坡系数」形成 V1.1 全口径合并财务模型，并做保守/基准/进取三情景与现金流月度测算。</p>
+
+  <h3>8.7 敏感性分析（摘要）</h3>
+  <table class="smalltbl">
+    <thead><tr><th>变量</th><th>不利变动</th><th>影响与对策</th></tr></thead>
+    <tbody>
+      <tr><td>直播间/空间出租率</td><td>低于 55%</td><td>空间与装修折旧直接拖累现金流转正；对策：链主保底、自营样板、灵活短租与培训消化、延迟二期。</td></tr>
+      <tr><td>GMV 与货币化率</td><td>GMV 减半或佣金率下滑 2pct</td><td>板块二收入显著下降；对策：提高服务费/SaaS/培训等确定性收入占比，不依赖单一平台流量。</td></tr>
+      <tr><td>政府项目与回款</td><td>回款周期拉长至 9–12 个月</td><td>应收账款占用现金；对策：控制 ToG 垫资规模、合同约定预付款与里程碑、用 ToB/交易现金流平衡。</td></tr>
+      <tr><td>生阳园租金/改造</td><td>租金高于 1.3 元/㎡/天或消防整改超支</td><td>单位模型恶化；对策：整租压价、免租期（建议 3–6 个月装修免租）、分栋租赁、消防前置尽调。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 9 合作架构 ============ -->
+<section id="s9">
+  <h2><span class="no">09</span>合作架构与交易结构</h2>
+  <h3>9.1 三种可选结构（建议 A 起步、验证后转 B）</h3>
+  <div class="grid3">
+    <div class="card"><h4>方案 A：委托运营 + 独家招商（推荐起步）</h4>
+      <p class="sub">镇属平台/管委会/业主持有资产，我方项目公司获得 3–5 年独家委托运营与招商权，轻资产投入可移动装修与系统。</p>
+      <ul class="smalltbl"><li>收益：基础运营费 + 招商租金/流水/GMV 超额分成 + 自营业务收入</li><li>优点：启动快、资本开支小、退出成本低</li><li>关键条款：排他范围、考核与续约、费用与分成、改造归属、数据归属、退出补偿</li></ul>
+    </div>
+    <div class="card"><h4>方案 B：合资运营 SPV（验证后升级）</h4>
+      <p class="sub">镇属平台 + 我方 + 链主/产业基金合资；政府以物业使用权/资金/政策作价，我方以现金、系统 IP 授权与运营团队作价。</p>
+      <ul class="smalltbl"><li>参考股权：政府/平台 30%–45%、我方 35%–51%、链主/基金 10%–25%（仅为谈判区间）</li><li>治理：董事会席位、预算与重大事项清单、业绩对赌、分红与回购/退出</li><li>优点：利益深度绑定、利于拿独家与政策；风险：决策链与合规要求高</li></ul>
+    </div>
+    <div class="card"><h4>方案 C：生阳园整租转租（仅后台）</h4>
+      <p class="sub">我方直接与业主签 5–10 年整租（争取 3–6 个月免租与递增上限），改造后分租/自营。</p>
+      <ul class="smalltbl"><li>优点：控制权强、收益弹性大</li><li>风险：空置与租金刚性；建议先租一栋（约 3,000㎡）并设扩租/退出选择权</li><li>古镇核心区不建议重租，优先 A/B。</li></ul>
+    </div>
+  </div>
+
+  <h3>9.2 建议的交易节奏</h3>
+  <ol>
+    <li><b>第 1 步（0–60 天）：</b>签署合作框架/MOU 与排他谈判条款（约定区域、期限、保密、独家谈判期与数据室开放），不急于签长期重租。</li>
+    <li><b>第 2 步（60–120 天）：</b>以委托运营协议落地快闪空间、活动与 SOFPARK 试点；同步完成尽调与 90 天数据验证。</li>
+    <li><b>第 3 步（4–12 月）：</b>达到决策门后，签生阳园首期整租、古镇年度委托运营/合资协议；申报市级直播电商基地与各类专项。</li>
+    <li><b>第 4 步（12 月后）：</b>发起合资 SPV 或产业基金，纳入链主与财务投资人，启动复制。</li>
+  </ol>
+
+  <h3>9.3 治理、考核与数据归属</h3>
+  <table class="smalltbl">
+    <thead><tr><th>事项</th><th>建议原则</th></tr></thead>
+    <tbody>
+      <tr><td>政府考核语言</td><td>以「客流与消费、市场主体与就业、网络零售/GMV、活动与会展、商户数字化率、培训人数、政务数据接入、安全零事故」为 KPI，季度披露、年度评估。</td></tr>
+      <tr><td>运营自主权</td><td>在预算、招商定价区间、商户选择与人事上给予运营方市场化权限；政府保留规划符合性、安全、文保、数据合规与重大事项一票否决。</td></tr>
+      <tr><td>数据归属</td><td>政务/公共数据归政府并按授权使用；商户经营数据归商户；平台交易数据按合同与法律界定；我方系统 IP 与通用技术成果归我方，项目侧数据接口与脱敏看板向政府开放；退出时数据可导出、可交接。</td></tr>
+      <tr><td>合规底线</td><td>直播内容与 AI 生成内容标识、消费者权益与退换货、税务与发票、食品安全、消防与建筑安全、个人信息保护与等保、政务数据不出域；所有补贴与招商承诺以正式协议为准。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 10 路线图 ============ -->
+<section id="s10">
+  <h2><span class="no">10</span>实施路线图与 90 天启动计划</h2>
+  <div class="timeline">
+    <div class="ph">
+      <h4>阶段一：启动与验证（0–90 天）· 轻投入、拿授权、出证据</h4>
+      <table class="smalltbl">
+        <thead><tr><th style="width:90px">时间</th><th>关键动作</th><th>交付物/验证标准</th></tr></thead>
+        <tbody>
+          <tr><td>W1–2</td><td><b>空街现场踏勘与死因诊断（最高优先级）</b>：标的 Z 准确地址/四至/面积/产权/授权链/抵押查封、建筑结构与消防用途初判、分时段（工作日/周末/昼夜）人流实测与周边停车公交调研、前期策划招商失败原因访谈；同步核实冷江雨巷合作接口、生阳园业主与空置率、政策资金口子、竞品基地</td><td>空街死因诊断报告、物业与权属清单、分时段人流基线、政策清单、尽调数据室</td></tr>
+          <tr><td>W3–4</td><td>提交《庄行数字产业共同体总体方案 V1.0》；与空街产权人/镇属平台/管委会谈 MOU、独家委托运营与排他谈判（零低底租+长免租+退出补偿）；与冷江雨巷运营方谈导流/供应商合作；建立联合工作组与周例会</td><td>MOU/框架条款、合作路径 A/B/C 建议、按实测面积重算的财务模型 V1.1</td></tr>
+          <tr><td>W5–8</td><td><b>空街「点灯」低成本启动</b>：启动区夜景/网络/移动安防与卫生间，招募 20–50 个主播/创作者/摊主/拍摄团队免租入驻；办 1 场直播市集或拍摄马拉松，设 3–5 个样板院落快闪；在冷江雨巷节庆/周末活动周边设导流打卡点与接驳；SOFPARK 轻量版（预约/核销/会员/工单/看板）真实承载</td><td>空街夜间亮灯与真实入驻、≥1 场活动票务/核销/会员数据、快闪直播≥20 场、人流/成交/曝光台账、导流归因数据</td></tr>
+          <tr><td>W9–12</td><td>空街 3–5 个「前店后播」样板院落成型 + 生阳园首期 10 间直播间/培训教室/TMS 运维大厅样板；首期 30 人主播运营实训营；TMS 存量客户续约扩容 + 1 个环卫/园区/接驳联动 PoC；形成《空街活化 90 天验证报告》与二期成片改造预算/SPV 决策</td><td>链主/品牌意向≥3 家、学员 30 人、院落/直播间预订≥10 个、TMS 合同或 PoC、90 天验证报告与 No-Go 建议</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="ph">
+      <h4>阶段二：样板建成（3–6 个月）</h4>
+      <p>生阳园 20–30 间直播间、云仓与运维大厅全面投用；古镇创业基地运营；完成 3 期实训；承接菜花节/春季美妆战役（若时间窗口匹配，否则对齐下一节点）；SOFPARK 接入商户≥100 家；申报市级直播电商基地；建立直播安全/合规/审核制度。</p>
+    </div>
+    <div class="ph">
+      <h4>阶段三：规模运营（6–18 个月）</h4>
+      <p>直播间出租率≥85%、年 GMV 冲 2.5 亿、营收约 6,500 万（基准 Y2）；TMS 复制奉贤 2–3 个街镇；SOFPARK 多园区版成型；合资 SPV 与产业基金落地；美妆/农产供应链与云仓规模化；启动跨境直播/综保区合作。</p>
+    </div>
+    <div class="ph">
+      <h4>阶段四：模式复制（18–36 个月）</h4>
+      <p>庄行成为可参观、可审计的「古镇更新 + 产业运营 + 数字底座」标杆；SOFPARK 向奉贤其他园区、上海郊区古镇及长三角县域输出「系统 + 运营 SOP + 供应链」；Y3 基准营收约 1.33 亿、GMV 约 6 亿，形成网络效应与并购/资本化选项。</p>
+    </div>
+  </div>
+
+  <h3>10.1 分阶段 KPI 与投资决策门</h3>
+  <table class="smalltbl">
+    <thead><tr><th>节点</th><th>必须达到（Go 条件）</th><th>未达到的动作（No-Go）</th></tr></thead>
+    <tbody>
+      <tr><td>90 天</td><td>具有法律约束力的 MOU/委托运营条款；可交付面积与产权清晰；≥3 家链主/品牌合作意向；≥10 间直播间预订；1 场活动由 SOFPARK 真实承载；≥30 名学员；TMS 续约/PoC 落地。</td><td>冻结重装修与整租；保留轻资产系统供应、活动承办与 TMS 业务；等待更优合作条件。</td></tr>
+      <tr><td>6 个月</td><td>直播间≥20 间且出租率≥60%；培训≥3 期；GMV≥1,500 万；SOFPARK 商户≥100；TMS 在管车辆≥800；累计营收≥800 万。</td><td>收缩自营直播，转向「系统+代运营+政府项目」轻模式；重新谈判租金与面积。</td></tr>
+      <tr><td>12 个月</td><td>出租率≥85%；GMV≥6,000 万；营收≥2,330 万；入驻主体≥150；就业/灵活就业≥500 人；市级直播电商基地认定；政府年度考核通过。</td><td>调整业务组合与团队，关闭亏损自营单元，保留盈利的 SaaS/TMS/政府购买服务。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10.2 团队组织（最小可行编制）</h3>
+  <div class="grid4">
+    <div class="card"><h4>项目总经理</h4><p class="sub">文旅商管/产业园运营背景，政府事务与整体 P&amp;L（合伙人/招聘）</p></div>
+    <div class="card"><h4>直播电商负责人</h4><p class="sub">操盘手合伙人：选品、主播、投流、GMV 与代运营</p></div>
+    <div class="card"><h4>交付与技术负责人</h4><p class="sub">SOFBiz/SOFPARK/TMS 部署集成、数据与安全（现有技术团队）</p></div>
+    <div class="card"><h4>政府事务/政策 + 运营主管</h4><p class="sub">政策申报、活动会展、商户招商、物业与培训执行</p></div>
+  </div>
+  <p class="sub" style="margin-top:8px">初期建议 18–25 人（含技术驻场与关键运营），主播/客服/物业/安保以「核心全职 + 灵活用工 + 外包服务商」弹性配置，避免一开始形成过重人力成本。</p>
+</section>
+
+<!-- ============ 11 风险与尽调 ============ -->
+<section id="s11">
+  <h2><span class="no">11</span>风险登记册、尽调清单与立即行动</h2>
+  <h3>11.1 主要风险与对策</h3>
+  <table class="smalltbl">
+    <thead><tr><th style="width:150px">风险</th><th style="width:70px">等级</th><th>说明</th><th>对策</th></tr></thead>
+    <tbody>
+      <tr><td>授权/排他/产权风险</td><td class="risk-h">高</td><td>古镇物业涉及政府、平台公司、原住民/回租等多层关系；生阳园为分散业主；无正式授权前投入可能为他人作嫁衣。</td><td>先 MOU/委托协议后投入；核实回购回租合同与转租权；谈判排他、考核、续约、退出补偿与装修归属。</td></tr>
+      <tr><td>客流口径与平日空置</td><td class="risk-h">高</td><td>40 万/百万口径不一，节庆脉冲明显，平日客流与商户流水可能很弱。</td><td>尽调取得门禁/停车/票务/支付/商户流水真实数据；商业模式以「产业客流（主播/学员/企业/车队）+ 活动」为主，不依赖游客零售。</td></tr>
+      <tr><td>直播基地过剩/招商不及预期</td><td class="risk-h">高</td><td>上海直播园区竞争激烈，品牌预算谨慎。</td><td>链主保底 + 自营样板 + 培训输送 + 低成本优势；90 天/6 月决策门，不达标不扩张。</td></tr>
+      <tr><td>美妆渠道与合规风险</td><td class="risk-m">中</td><td>品牌授权链、价格体系、化妆品宣传、直播虚假宣传、AI 生成内容标识、消费者投诉与税务。</td><td>授权与资质核验、合同渠道隔离、合规话术库与审核留痕、AI 标识、正规开票纳税、售后与先行赔付机制。</td></tr>
+      <tr><td>政务回款与现金流</td><td class="risk-m">中</td><td>政府/市政项目验收与回款周期长，前置投入大。</td><td>预付款/里程碑条款、应收账款管理、控制 ToG 占比、保留 6 个月现金安全垫。</td></tr>
+      <tr><td>消防/建筑用途/公寓合规</td><td class="risk-h">高</td><td>旧物业改造为直播间、云仓、人员密集培训与公寓，消防与用途变更是硬约束。</td><td>签约前消防与结构尽调、取得书面合规意见、专业设计与报验；公寓走合法租赁/保障性租赁住房路径，不群租。</td></tr>
+      <tr><td>数据安全/等保/个人信息</td><td class="risk-m">中</td><td>政务内网、车辆轨迹、消费者会员与支付数据敏感。</td><td>等保三级建设与测评、政务/商业数据隔离、脱敏视图与最小授权、安全审计与应急预案（现有 TMS 已有等保评估材料）。</td></tr>
+      <tr><td>团队缺口与合伙治理</td><td class="risk-m">中</td><td>缺文旅商管与直播操盘手；技术团队工程文化强但 ToC/商业化经验待补。</td><td>合伙人股权/期权绑定、外部 MCN/高校/物业合作、目标对赌与退出条款；关键岗位背景调查。</td></tr>
+      <tr><td>政府换届/规划调整</td><td class="risk-l">低-中</td><td>街镇重点项目与财政优先级可能变化。</td><td>争取纳入区级规划/城市更新项目库与正式协议；多业务线对冲；以可量化就业/税收/治理成果保持支持。</td></tr>
+      <tr><td>技术交付与系统集成</td><td class="risk-m">中</td><td>SOFPARK 尚是产品化命名，与官方平台、硬件、政务系统集成存在不确定性；SOFBiz 部分模块仍有缺口。</td><td>P0 范围收敛（预约/工单/会员/看板），接口先行验证；以现有已验证模块交付，未完成能力不写入对外承诺。</td></tr>
+      <tr><td>空街是「已被市场验证失败」的资产</td><td class="risk-h">高</td><td>完全无商家、无人员入驻，说明前期定位/产权/动线/建筑/招商至少存在硬伤；若死因是区位或产权等不可改善因素，运营努力可能无法逆转。</td><td>90 天死因诊断 + 最小成本点灯实验先行；死因不可解（如无导流可能、产权无法授权、消防不可行）即 No-Go，仅保留系统供应/TMS/轻活动合作；不签高刚性整租、不投结构改造。</td></tr>
+      <tr><td>冷江雨巷客流无法导流到空街</td><td class="risk-h">高</td><td>两片区可能距离远、被主干道/河道隔断，或游客心智上只认冷江雨巷；「40 万客流」与空街无关。</td><td>不把导流作为唯一假设：空街以直播/创作者/拍摄/培训等<b>目的性产业人流</b>为主；导流用接驳、联票分账、联合活动与数据归因主动设计并在 90 天实测转化率；转化率不达标即修正选址与业态。</td></tr>
+      <tr><td>空街建筑安全、消防与民宿/餐饮合规</td><td class="risk-h">高</td><td>长期空置的古建/仿古街可能存在结构、木结构消防、燃气、给排水隐患；民宿、夜集餐饮、人员密集直播与培训均需许可。</td><td>签约前结构/消防/机电/环保书面尽调；整改责任与费用由业主/政府承担并作为交付先决条件；未取证区域只做低人员密度用途；购买公众责任险。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>11.2 尽调清单（建议 2–3 周完成，政府/业主/我方联合）</h3>
+  <div class="grid2">
+    <div class="card"><h4>标的 Z 空街与物业工程（最高优先）</h4><ul class="smalltbl">
+      <li><b>空街准确名称、地址/四至、地图定位、总面积/可租面积、院落与铺位数量、空置年限</b>（请发起人提供坐标、照片、权属或授权文件）</li>
+      <li>产权人/业主数量、土地与房屋用途、不动产登记、抵押/查封/工程欠款、发起人权利性质（产权/整租/委托/意向）与授权链、期限、转租与改造权</li>
+      <li>前期策划、招商、运营失败原因与合同/报价/撤商记录；是否有居民留守及关系</li>
+      <li>结构安全、消防验收/疏散/木结构、给排水/燃气/电力扩容/网络、环保与食品/民宿/直播/培训/公寓许可可行性</li>
+      <li>分时段人流实测、与冷江雨巷/主停车场/公交的步行或车行距离、隔断与接驳条件</li>
+      <li>冷江雨巷：运营主体、合作/供应商准入、票务会员 API 与活动档期（合作视角，不假设取得运营权）</li>
+      <li>生阳商务园：产权与业主数量、空置率、抵押/查封、整体租约、物业费、水电容量、网络带宽、货车与停车</li>
+    </ul></div>
+    <div class="card"><h4>经营与市场</h4><ul class="smalltbl">
+      <li>真实客流：门禁/WiFi 探针/停车/票务/活动分日数据（区分节庆与平日）</li>
+      <li>商户名录、业态、租金、出租率、流水/外卖/差评与存活时长；商户访谈≥50 家</li>
+      <li>已有智慧文旅平台供应商、合同、接口与数据归属；2000㎡ 创业基地进度与招商政策</li>
+      <li>周边竞品：奉贤/闵行直播基地、产业园、孵化器、云仓的租金与政策</li>
+    </ul></div>
+    <div class="card"><h4>政务与财务</h4><ul class="smalltbl">
+      <li>城市更新/专项债/商务/文旅/人社/科技/农业各口子资金与申报条件、申报主体</li>
+      <li>镇属平台公司主体、预算与采购流程、可签协议类型与付款节奏</li>
+      <li>美妆/农产/汽配链主与行业协会名单、CBE/菜花节/伏羊节主办方与档期</li>
+      <li>我方主体、IP/软著、资质、税务与拟设项目公司架构（含合资/税务筹划）</li>
+    </ul></div>
+    <div class="card"><h4>法律与合规</h4><ul class="smalltbl">
+      <li>授权/独家/排他/考核/退出/装修补偿/数据条款</li>
+      <li>直播、电商、食品、化妆品、消费者权益、广告与 AI 标识合规</li>
+      <li>数据合规、等保、政务内网接入与保密协议</li>
+      <li>劳动/灵活用工/培训补贴合规；公寓租赁合规</li>
+    </ul></div>
+  </div>
+
+  <h3>11.3 立即行动清单</h3>
+  <table class="smalltbl">
+    <thead><tr><th style="width:110px">时限</th><th>行动</th><th style="width:160px">负责人/产出</th></tr></thead>
+    <tbody>
+      <tr><td>本周</td><td><b>发起人提供空街标的资料</b>（准确名称/地址定位/四至/面积/照片视频/产权或授权文件/与镇政府或业主的关系）；内部对齐可投入资金与人员上限；准备系统演示环境（SOFBiz 直播+ERP、TMS 视频墙与奉贤对接案例、SOFPARK P0 原型）。</td><td>发起人 + 技术负责人；标的资料包、演示环境</td></tr>
+      <tr><td>两周内</td><td>现场踏勘空街并做分时段人流/动线/消防初判；拜访庄行镇政府/冷江雨巷运营方/镇属平台/空街产权人/生阳园业主，递交 V1.0 讨论稿，申请数据室与联合尽调；约访 2–3 家美妆链主与区商务委/人社/文旅。</td><td>发起人；踏勘记录、会议纪要、MOU 草案</td></tr>
+      <tr><td>30 天内</td><td>完成空街死因诊断与尽调初稿、按实测面积重算财务模型 V1.1；锁定启动区与首场点灯活动；签署保密与独家谈判/委托运营框架；确定直播操盘合伙人/合作 MCN 候选。</td><td>项目筹备组；死因诊断、尽调报告、财务模型、MOU/Term Sheet</td></tr>
+    </tbody>
+  </table>
+
+  <div class="sign"><b>结语：</b>庄行项目的本质不是「租下一条空街、一片古镇和一个旧园区」，而是抓住冷江雨巷已经验证庄行文旅与政府执行力、但成功片区之外仍有大量空置资产「缺产业运营、缺数字底座、缺持续内容」的窗口期，用我们已有的 ERP/直播/数据系统、车联网本地交付经验和即将产品化的 SOFPARK，把空街做成<b>有产业内核与目的性人流的创作者与供应链社区</b>，做一个<b>政府看得见治理与产业成果、企业用得起工具与渠道、创业者留得下来、项目自身有交易现金流</b>的可持续样板。空街先行死因诊断、先点灯填人、90 天用证据决定去留与投资强度——先验证、再投入，用证据和合同说话。</div>
+</section>
+
+<!-- ============ 附录：来源 ============ -->
+<footer id="refs">
+  <h2><span class="no" style="color:var(--gold-soft)">附录 A</span>资料来源与口径说明</h2>
+  <p>本计划书外部事实来自以下公开来源（访问日期 2026-12-28）。客流等存在不同口径的数据已在正文标注，最终以庄行镇政府/管委会与运营方正式统计及尽调数据为准；财务数据为规划假设。</p>
+  <ol class="refs">
+    <li>[1] 新华网（来源：上海奉贤微信公众号）：《冷江雨巷：开街半年，交出古镇更新实干答卷》，2026-09-14。<br><a href="http://www.sh.xinhuanet.com/20260914/a1e9465202f74e49a342c4833598d108/c.html" target="_blank" rel="noopener">http://www.sh.xinhuanet.com/20260914/a1e9465202f74e49a342c4833598d108/c.html</a></li>
+    <li>[2] 东方网·纵向新闻：《上海古镇“新皮肤”！青砖黛瓦+国潮动漫，冷江雨巷太好逛》，2026-09-16。<br><a href="https://nw.eastday.com/zq/zw/20260916/2057dcd56365a350f3c28f949b0d038a.html" target="_blank" rel="noopener">https://nw.eastday.com/zq/zw/20260916/2057dcd56365a350f3c28f949b0d038a.html</a></li>
+    <li>[3] 上海乡村振兴/上海三农（shxwcb）：《开街半年迎百万客流！奉贤庄行冷江雨巷焕新收获超高人气，锚定美妆、国风动漫、大学生创业三大方向》。<br><a href="https://www.shxwcb.com/mobile/#/detail/36C32636A75D8B1A81A5917E0ADC94955A18D7771CC921ED54C2C87ADBDC0E53" target="_blank" rel="noopener">shxwcb.com 详情页</a>；另见新浪财经转载 <a href="https://finance.sina.com.cn/wm/2026-09-16/doc-inirzfsu6688024.shtml" target="_blank" rel="noopener">finance.sina.com.cn</a></li>
+    <li>[4] 上观新闻：《庄行：一座古镇的“跨次元”蝶变》（庄行聚集全区约三分之一美妆企业，臻臣、莹特菲勒、玛丽黛佳、完美日记等）。<br><a href="https://www.shobserver.cn/wx/detail.do?id=1090076" target="_blank" rel="noopener">https://www.shobserver.cn/wx/detail.do?id=1090076</a></li>
+    <li>[5] 光明网：《沪派江南 千年古镇 上海市奉贤区庄行镇奏响乡村振兴高质量发展新篇章》，2026-06-15。<br><a href="http://difang.gmw.cn/sh/2026-06/15/content_38827853.htm" target="_blank" rel="noopener">http://difang.gmw.cn/sh/2026-06/15/content_38827853.htm</a></li>
+    <li>[6] 58 同城/安居客：上海奉贤庄行生阳商务园公开招租房源（60㎡ 年租 3.2 万、44㎡ 月租千元级、合租 1000 元/月，2026-12 页面）。<br><a href="https://m.58.com/sh/shangpu/89054385526235x.shtml" target="_blank" rel="noopener">m.58.com 商铺房源</a>；<a href="http://m.anjuke.com/sh/sp/zu/d4799118703324170/" target="_blank" rel="noopener">安居客房源</a></li>
+    <li>[7] 上海市奉贤区人民政府《上海市奉贤区国民经济和社会发展第十五个五年规划纲要》（庄行镇：化妆品、汽车零配件、智能电网，浦卫公路创新产业带）。<br><a href="https://www.shanghai.gov.cn/gwk/search/content/00843930" target="_blank" rel="noopener">https://www.shanghai.gov.cn/gwk/search/content/00843930</a></li>
+    <li>[8] 奉贤区政府：对区政协六届五次会议第 0605097 号提案的答复（庄行工业园区、邬桥工业园产业方向）。<br><a href="https://www.fengxian.gov.cn/zwgk/jw/zhzw/jyta/bljg/2026/350/8325.html" target="_blank" rel="noopener">fengxian.gov.cn</a></li>
+    <li>[9] 奉贤区《关于促进商业发展支持消费城市建设的实施细则》（在线新经济、网络零售与平台奖励）。<br><a href="https://zwdt.sh.gov.cn/qykj/shell_oc_policy_zq/policy/policy-detail?id=676e96d461aee302a8487f02" target="_blank" rel="noopener">zwdt.sh.gov.cn 政策详情</a></li>
+    <li>[10] 奉贤区《促进现代服务业高质量发展实施细则》（市级直播电商基地 30 万、电商示范企业 20 万）。<br><a href="https://fxcy.67156715.com/Uploads/Download/2023-10-16/652c9cab71f39.pdf" target="_blank" rel="noopener">fxcy.67156715.com PDF</a></li>
+    <li>[11] 上海市人民政府办公厅《上海市促进在线新经济健康发展的若干政策措施》，2025-06。<br><a href="https://www.shanghai.gov.cn/zxsjsj/20250606/5a2926b07ed24f2d9ec1852729430b2e.html" target="_blank" rel="noopener">shanghai.gov.cn</a></li>
+    <li>[12] 奉贤区《关于推进奉贤综合保税区高水平开放高质量发展的实施意见》（跨境电商、跨境仓储、跨境直播支持）。<br><a href="https://www.fengxian.gov.cn/gazette/2024/269/553a241d45bf1dc47cc426912ec7533c/48727916851c4b1dad58e43b71c39540.pdf" target="_blank" rel="noopener">fengxian.gov.cn PDF</a></li>
+    <li>[13]《上海市奉贤区庄行镇国土空间总体规划（2021–2035）》（庄行老街—冷江雨巷更新转型、产业与乡村布局）。<br><a href="https://ghzyj.sh.gov.cn/cmsres/ed/ed61cbea94e04dfe85336aa2515b60f1/fcb531b84d3d4879efbda277a1cce6df.pdf" target="_blank" rel="noopener">ghzyj.sh.gov.cn PDF</a></li>
+    <li>[14] 上观新闻/解放日报·纵深：《与其更好，不如不同！水乡还能这样……》（庄行老街 1300 余米全域更新、2020 年西街 300 米修旧如旧「未能实现活化利用」、回购回租率 96%、回租 20 年与 0.6–0.8 元/㎡/天等），2026-03-17。<br><a href="https://m.jfdaily.com/wx/detail.do?id=1082587" target="_blank" rel="noopener">https://m.jfdaily.com/wx/detail.do?id=1082587</a>；腾讯新闻转载 <a href="http://news.qq.com/rain/a/20260317A02F7M00" target="_blank" rel="noopener">news.qq.com/rain/a/20260317A02F7M00</a></li>
+    <li>[15] 腾讯新闻：《曾是上海繁华的老街，距今已有 600 多年，分割后开始凋零》（一新街分东街/西街，西街空荡、店铺上旧式门板的早期实地记录），2021-09-23。<br><a href="https://new.qq.com/rain/a/20210923A0DN4Y" target="_blank" rel="noopener">https://new.qq.com/rain/a/20210923A0DN4Y</a></li>
+    <li>[16] 上观号·花米庄行：《花米庄行景区招商令丨携手共进，共创美好》（伏羊音乐美食广场 7267㎡ 及 1–3 号楼、庄行花屿、倩舍·云端、潘垫村檐语间/冷江驿、河岸咖啡等招商点位与联系方式），2026-12-05。<br><a href="http://www.shobserver.com/sgh/detail?id=4106718" target="_blank" rel="noopener">http://www.shobserver.com/sgh/detail?id=4106718</a></li>
+    <li>[17] 新浪财经：《千年古镇庄行今天连出三招》（冷江雨巷 2026-03-20 开街、1300 多米老街全域更新、东街美谷庄行会展中心与 MG 嘉年华），2026-03-20。<br><a href="https://finance.sina.com.cn/wm/2026-03-20/doc-inhrrvnu0723817.shtml" target="_blank" rel="noopener">https://finance.sina.com.cn/wm/2026-03-20/doc-inhrrvnu0723817.shtml</a></li>
+    <li>[18] 哔哩哔哩 UGC 实地影像：《奉贤庄行古镇-寂寞的老屋与河流》（「颇为冷清，小巷里的店铺都打烊了」的民间现状记录；仅作现场观感参考，不作为客流或经营数据来源）。<br><a href="https://www.bilibili.com/video/BV11N4y1z7cL/" target="_blank" rel="noopener">https://www.bilibili.com/video/BV11N4y1z7cL/</a></li>
+    <li>[T1] 内部项目文档：carpsani-TMS《奉贤区环卫平台 API 对接配置指南》（docs/fengxian-api-configuration.md，本地代码库）。</li>
+    <li>[T2] 内部项目文档：carpsani-TMS/docs/api-interface 目录（上海市绿化市容局环卫一网统管平台 API 协议、上海群欣市政开放接入联调手册与验收样例、洁海公司餐厨垃圾收运资料，本地代码库）。</li>
+  </ol>
+  <p style="margin-top:16px">免责声明：本文件为商业洽谈讨论稿（V1.0 双片区校准版），不构成要约、投资建议或收益承诺。「庄行古镇空街完全无商家、无人员入驻」的现状依据发起人 2026-12-28 陈述，其准确身份、地址四至、面积、产权、授权与建筑消防条件均须以现场踏勘、权属文件与尽职调查为准；公开报道中的西街等路段仅作同类案例参照，不构成对标的的指认。文中涉及的政府政策、补贴金额、规划定位与公开数据均可能更新或存在口径差异；涉及第三方品牌、平台与机构的名称仅用于说明产业环境，相关合作均须以正式授权与协议为准。财务测算基于第七章、第八章列明的假设，须经独立尽职调查与专业机构复核。© 2026 项目筹备组。</p>
+</footer>
+
+</div>
+<button class="print-btn" onclick="window.print()">打印 / 导出 PDF</button>
+</body>
+</html>

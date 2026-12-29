@@ -1158,4 +1158,27 @@
         </index>
     </entity>
 
+    <!-- D1 经销商模式：租户/主体级业态模式档案（工厂 FACTORY / 经销商 DEALER），服务端模式守卫权威来源 -->
+    <entity entity-name="CarpaiTenantProfile" package-name="carpai.erp"
+            title="SOFBiz 租户模式档案（工厂/经销商）">
+        <field name="tenantProfileId" type="id-vlong"><description>主键</description></field>
+        <field name="partyId" type="id"><description>租户主体 Party（多租户下模式归属主体，唯一）</description></field>
+        <field name="tenantMode" type="id"><description>业态模式：FACTORY/DEALER（枚举 CARPAI_TENANT_MODE）</description></field>
+        <field name="dealerDeployment" type="id"><description>经销商交付形态：MULTI_TENANT/STANDALONE_TRIM/EXTERNAL_ERP（枚举 CARPAI_DLR_DEPLOY；FACTORY 为空）</description></field>
+        <field name="externalErpVendor" type="id-long"><description>形态 C 外部进销存厂商标识（kingdee/yonyou/guanjiapo/industry-wms/custom）</description></field>
+        <field name="statusId" type="id"><description>ACTIVE/DISABLED（枚举 CARPAI_TENANT_STATUS）</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>建档人（平台管理员）</description></field>
+        <field name="createdDate" type="date-time"><description>建档时间</description></field>
+        <field name="updatedByUserLogin" type="id-vlong"><description>最近更新人</description></field>
+        <field name="updatedDate" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="tenantProfileId"/>
+        <index name="CARPAI_TP_PARTY_UQ" unique="true">
+            <index-field name="partyId"/>
+        </index>
+        <index name="CARPAI_TP_MODE" unique="false">
+            <index-field name="tenantMode"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
 </entitymodel>

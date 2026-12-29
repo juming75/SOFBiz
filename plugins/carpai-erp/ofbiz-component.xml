@@ -16,5 +16,8 @@
             location="data/CarpaiLiveDemoData.xml"/>
     <entity-resource type="data" reader-name="ext" loader="main"
             location="data/CarpaiProductionDemoData.xml"/>
+    <!-- D1 经销商模式演示主体/账号/租户档案（ext only） -->
+    <entity-resource type="data" reader-name="ext" loader="main"
+            location="data/CarpaiDealerDemoData.xml"/>
     <test-suite loader="main" location="testdef/m2-flow-tests.xml"/>
 </ofbiz-component>

@@ -184,7 +184,19 @@
 
 接口前缀为 Medusa `/admin/growth/health*`（契约见 [../mappings/seller-health.md](../mappings/seller-health.md)）；**无新增错误码**，仅复用 `40003`（`days/scope_id/as_of/format` 参数非法）与 `50001`（未捕获异常）。数据源缺失/降级/不可用不返回错误码，按契约在报告内标注 `unavailable/degraded/blocked`、`missing_data` 与 `DATA_SOURCE_BLOCKED` 风险信号。
 
-### 2.9 主体-店铺-仓库角色映射（D2）错误码（2026-12-28 冻结）
+### 2.9 经销商模式与租户守卫（D1）错误码（2026-12-28 冻结）
+
+接口前缀为 OFBiz `/rest/carpai/tenant/*`（契约见 [../mappings/dealer-tenant-mode.md](../mappings/dealer-tenant-mode.md)），服务层守卫 `carpaiDealerDomainGuard` 经 `bizac.xml` 服务 ECA 在制造/人力等关闭域写服务执行前阻断；复用统一信封 `{ code, message, httpResponseStatus, data }`，拒绝事件写 `CarpaiAuthAudit(eventType='DLR_DOMAIN_DENY')`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40305` | 经销商模式（`tenantMode=DEALER`）主体调用已关闭功能域（`MANUFACTURING`/`HUMANRES`）的写服务，被租户模式守卫阻断（ECA `auth` 事件 fail，目标服务不执行；审计事件 `DLR_DOMAIN_DENY`，`reason=<domain>:<targetService>`） | OFBiz | 不重试；该功能在经销商裁剪版未开放，改用进销存/成本/结算域接口或联系平台管理员 |
+| 403 | `40306` | 非平台管理员（无 `FULLADMIN` 权限）尝试新建/变更租户模式档案 `CarpaiTenantProfile`（经销商主体不得自行切换 `tenantMode`/`dealerDeployment`，防提权） | OFBiz | 不重试；由平台运营管理员操作 |
+| 404 | `40429` | 租户模式档案（`CarpaiTenantProfile`，按 `tenantProfileId` 查询）不存在 | OFBiz | 不重试；核对档案 ID 或先由平台管理员建档 |
+| 409 | `40913` | 同一 `partyId` 已存在租户模式档案（`CARPAI_TP_PARTY_UQ` 唯一约束/预查冲突），重复建档 | OFBiz | 不重试；改为更新既有档案（upsert 按 partyId 定位） |
+| 422 | `42254` | 租户模式参数非法：`tenantMode` 非 `FACTORY/DEALER`、`dealerDeployment` 非 `MULTI_TENANT/STANDALONE_TRIM/EXTERNAL_ERP`、DEALER 缺 deployment、守卫 `domain` 不在已登记关闭域集合 | OFBiz | 不重试；按 `message` 修正枚举值或补齐必填字段 |
+
+### 2.10 主体-店铺-仓库角色映射（D2）错误码（2026-12-28 冻结）
 
 接口前缀为 OFBiz `/rest/carpai/facility-mappings*`；映射权威在 OFBiz，Medusa StoreProfile 仅保存投影。复用统一信封 `{ code, message, httpResponseStatus, data }`，写操作要求 `FULLADMIN` 或 `CARPAI_FAC_ADMIN`。
 
@@ -195,7 +207,7 @@
 | 409 | `40914` | 同 party/store/product/prefix/category 作用域、同 facilityRole 与 facilityId 已存在 ACTIVE 映射；重复建档 | OFBiz | 不重试；更新既有映射或先停用旧映射 |
 | 422 | `42255` | 仓库映射参数非法：facilityRole 不在 RAW/WIP/FG/GW/AS/BATCH/IN_TRANSIT/OVERSEAS、status/sourceType/priority/生效区间非法 | OFBiz | 不重试；按 `message` 修正参数 |
 
-### 2.10 采购收货成本自动回填（D3）错误码（2026-12-28 冻结）
+### 2.11 采购收货成本自动回填（D3）错误码（2026-12-28 冻结）
 
 接口前缀为 OFBiz `/rest/carpai/purchase-cost-backfills*`、`/purchase-receipts/*/cost-backfill` 与 `/cost-snapshots`；采购收货后的自动回填由 `receiveInventoryProduct` commit ECA 触发。进货价/落地成本快照为敏感经营数据，查询与人工重试要求 `FULLADMIN` 或 `CARPAI_PRC_APPROVER`。
 
@@ -205,7 +217,7 @@
 | 404 | `40431` | 按 backfillId 查询采购成本回填台账不存在 | OFBiz | 不重试；核对台账 ID 或改用 receiptId 重放 |
 | 422 | `42256` | 采购成本回填缺少 receiptId/backfillId、收货单不存在、收货数量或单位成本无效、收货记录缺少商品/仓库 | OFBiz | 不重试；补齐收货主数据后通过管理员重试入口补偿 |
 
-### 2.11 直播 ATP 软配额与销售扣减冲销（D4/D5）错误码（2026-12-28 冻结）
+### 2.12 直播 ATP 软配额与销售扣减冲销（D4/D5）错误码（2026-12-28 冻结）
 
 直播 ATP 是加车/结算前的软配额展示与预校验，不替代订单事务内 OFBiz 硬扣减；销售扣减人工冲销用于错误扣减/盘差更正，客户退货仍走 `carpaiReceiveReturn`。
 

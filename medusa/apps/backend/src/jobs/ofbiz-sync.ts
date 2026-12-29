@@ -38,7 +38,7 @@ const ERP_CURRENCY = "CNY"
  * 以 OFBiz 为权威，刷新已挂接 ofbiz_product_id 的目录商品：
  * - 主数据版本/更新时间写入 product.metadata（版本变化即视为有更新）
  * - 各仓库可承诺量汇总写入 metadata.ofbiz_atp（Medusa 库存网络未建 OFBiz 垛位映射，v1 先做快照）
- * - 所有已映射变体的基础价/阶梯价同步到 "OFBiz ERP" 价目表
+ * - 所有已映射变体的 CNY 基础价写入变体 price set，并把阶梯/列表价同步到启用中的 "OFBiz ERP" 价目表
  * - 敏感采购/落地成本只写入 admin-only erp_cost_snapshot 模块，不写公开 metadata
  * 单个商品/变体失败不影响其余商品，仅记录日志。
  */
@@ -51,14 +51,17 @@ export default async function ofbizCatalogSync(container: MedusaContainer) {
   const erpCost = container.resolve(ERP_COST_MODULE) as ErpCostModuleLike
   const productModule = container.resolve(Modules.PRODUCT)
   const pricingModule = container.resolve(Modules.PRICING)
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
   const products = await productModule.listProducts(
     {},
     { relations: ["variants"], take: 500 }
   )
-  const linked = products.filter(
-    (product) => (product.metadata as Record<string, unknown> | null)?.ofbiz_product_id
-  )
+  const linked = products.filter((product) => {
+    const metadata = (product.metadata ?? {}) as Record<string, unknown>
+    // 商品级挂接或任一变体完成 OFBiz 映射都视为已挂接，避免漏掉仅在变体上映射的商品。
+    return Boolean(metadata.ofbiz_product_id) || listErpVariantTargets(product).length > 0
+  })
   if (linked.length === 0) {
     logger.info("[ofbiz-sync] no products linked to OFBiz, skipping")
     return
@@ -71,15 +74,49 @@ export default async function ofbizCatalogSync(container: MedusaContainer) {
       {
         title: ERP_PRICE_LIST_TITLE,
         description: "Auto-synced from OFBiz by the ofbiz-catalog-sync job",
+        // Medusa 新建价目表默认 draft，draft 价格不会进入 Store API 的 calculated_price。
+        status: "active",
       },
     ])
+  } else if (priceList.status !== "active") {
+    // 修复历史版本创建出的 draft 价目表：否则同步进去的价目表价格在前台一律不生效。
+    ;[priceList] = await pricingModule.updatePriceLists([
+      { id: priceList.id, status: "active" },
+    ])
+  }
+
+  // Medusa v2 中 variant 与 price set 通过 product_variant_price_set 链接表关联，
+  // PriceSet 模型本身没有 variant_id 属性，不能直接按 variant_id 过滤；用 graph 一次建映射。
+  const { data: variantPriceRows } = await query.graph({
+    entity: "product_variant",
+    fields: ["id", "price_set.id"],
+  })
+  const priceSetIdByVariant = new Map<string, string>()
+  for (const row of variantPriceRows as Array<{
+    id: string
+    price_set?: { id?: string } | null
+  }>) {
+    if (row.price_set?.id) {
+      priceSetIdByVariant.set(row.id, row.price_set.id)
+    }
   }
 
   let updated = 0
   let failed = 0
   for (const product of linked) {
     const metadata = (product.metadata ?? {}) as Record<string, unknown>
-    const ofbizId = metadata.ofbiz_product_id as string
+    const targets = listErpVariantTargets(product)
+    // 商品级挂接优先；仅变体级挂接时取第一个映射的 OFBiz 商品作为主数据来源。
+    const ofbizId =
+      typeof metadata.ofbiz_product_id === "string"
+        ? (metadata.ofbiz_product_id as string)
+        : (targets[0]?.ofbizProductId ?? "")
+    if (!ofbizId) {
+      logger.warn(
+        `[ofbiz-sync] product=${product.id} counted as linked but no OFBiz product id resolved, skipping`
+      )
+      continue
+    }
     try {
       const erpProduct = await adapter.getProduct(ofbizId)
       const inventory = await adapter.getInventory(ofbizId)
@@ -94,7 +131,6 @@ export default async function ofbizCatalogSync(container: MedusaContainer) {
         .filter((row) => Boolean(row.facilityId) && isSellableFacility(row.facilityId as string))
         .reduce((sum, row) => sum + Number(row.availableToPromise ?? 0), 0)
 
-      const targets = listErpVariantTargets(product)
       if (targets.length === 0) {
         // 旧数据兼容：variants 关系缺失时仍同步商品级 OFBiz 价格，但不虚构 Medusa variantId。
         const quote = await adapter.getPrice(ofbizId)
@@ -105,8 +141,13 @@ export default async function ofbizCatalogSync(container: MedusaContainer) {
       for (const target of targets) {
         try {
           const quote = await adapter.getPrice(target.ofbizProductId)
-          if (quote?.unitPrice != null) {
-            await syncVariantPrice(pricingModule, priceList.id, target.variantId, quote, logger)
+          const priceSetId = priceSetIdByVariant.get(target.variantId)
+          if (!priceSetId) {
+            logger.warn(
+              `[ofbiz-sync] no price set linked to variant ${target.variantId}, price skipped`
+            )
+          } else if (quote?.unitPrice != null) {
+            await syncVariantPrice(pricingModule, priceList.id, priceSetId, quote, logger)
           }
           await syncCostSnapshots(adapter, erpCost, {
             medusaProductId: product.id,
@@ -202,43 +243,69 @@ async function syncCostSnapshots(
 }
 
 /**
- * 用 ERP 报价替换该变体在 ERP 价目表中的现有价格。
- * 金额转换为分（整数最小货币单位）；命中阶梯时带上 min/max quantity。
+ * 把 ERP 报价落到两个位置：
+ * 1. 变体 price set 的 CNY 基础价（price_list_id 为空）——Store API 按 China region(cny)
+ *    计算 calculated_price 时必须命中基础价，否则前台只能显示“待询价”；
+ * 2. "OFBiz ERP" 价目表价格（整组替换，命中阶梯时带 min/max quantity），用于渠道价目表。
+ *
+ * 金额口径：Medusa v2 的 price.amount 是十进制大数字主单位（与 Store 返回的
+ * calculated_amount 同口径，如 4.8 表示 CNY 4.80），OFBiz unitPrice 同为元，直接落库，
+ * 不做 *100 的分单位转换。
+ *
+ * 定价模块写接口为 addPrices / addPriceListPrices / removePrices（不存在
+ * createPrices/updatePrices/deletePrices），旧价先 remove 再 add，保证幂等不重复。
  */
 async function syncVariantPrice(
   pricingModule: any,
   priceListId: string,
-  variantId: string,
+  priceSetId: string,
   quote: ErpPriceQuote,
   logger: any
 ) {
-  const [priceSet] = await pricingModule.listPriceSets({ variant_id: variantId }, {})
-  if (!priceSet) {
-    logger.warn(`[ofbiz-sync] no price set for variant ${variantId}, price skipped`)
+  const currency = (quote.currencyUomId || ERP_CURRENCY).toLowerCase()
+  const amount = Number(quote.unitPrice)
+  if (!Number.isFinite(amount) || amount < 0) {
+    logger.warn(
+      `[ofbiz-sync] invalid ERP price for price set ${priceSetId}: ${String(quote.unitPrice)}, skipped`
+    )
     return
   }
-  const currency = quote.currencyUomId || ERP_CURRENCY
-  const existing = await pricingModule.listPrices(
-    { price_set_id: [priceSet.id], price_list_id: [priceListId], currency_code: currency },
-    {}
-  )
-  if (existing.length > 0) {
-    await pricingModule.deletePrices(existing.map((price: any) => price.id))
-  }
-  const amount = Math.round(Number(quote.unitPrice) * 100)
-  const price: Record<string, unknown> = {
-    price_set_id: priceSet.id,
-    price_list: priceListId,
-    currency_code: currency,
-    amount,
-  }
+
+  const quantity: { min_quantity?: number; max_quantity?: number } = {}
   if (quote.tier?.minQuantity != null) {
-    price.min_quantity = Math.floor(Number(quote.tier.minQuantity))
+    quantity.min_quantity = Math.floor(Number(quote.tier.minQuantity))
   }
   if (quote.tier?.maxQuantity != null) {
-    price.max_quantity = Math.floor(Number(quote.tier.maxQuantity))
+    quantity.max_quantity = Math.floor(Number(quote.tier.maxQuantity))
   }
-  await pricingModule.createPrices([price])
+
+  const existing = await pricingModule.listPrices(
+    { price_set_id: [priceSetId], currency_code: currency },
+    {}
+  )
+  const listPriceIds = existing
+    .filter((price: any) => price.price_list_id === priceListId)
+    .map((price: any) => price.id)
+  const basePriceIds = existing
+    .filter((price: any) => !price.price_list_id)
+    .map((price: any) => price.id)
+
+  // 基础价与 ERP 价目表价均整组替换，避免旧价/重复价残留。
+  const obsoleteIds = [...listPriceIds, ...basePriceIds]
+  if (obsoleteIds.length > 0) {
+    await pricingModule.removePrices(obsoleteIds)
+  }
+
+  await pricingModule.addPrices({
+    priceSetId,
+    prices: [{ currency_code: currency, amount, ...quantity }],
+  })
+  await pricingModule.addPriceListPrices([
+    {
+      price_list_id: priceListId,
+      prices: [{ price_set_id: priceSetId, currency_code: currency, amount, ...quantity }],
+    },
+  ])
 }
 
 export const config = {

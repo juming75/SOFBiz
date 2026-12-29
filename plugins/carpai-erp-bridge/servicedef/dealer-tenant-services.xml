@@ -1,0 +1,71 @@
+<!--
+  D1 经销商模式：租户模式档案、模式解析、关闭域守卫服务注册。
+  REST 资源见 api/carpai.rest.xml 的 /tenant/*；ECA 守卫绑定见 servicedef/bizac.xml。
+  所有 IN 属性 optional=true，由服务内部统一校验并返回业务信封（40305/40306/40429/40913/42254），
+  避免 OFBiz ServiceValidationException 泄漏为 500。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+
+    <service name="carpaiGetTenantMode" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiTenantServices.groovy"
+            invoke="carpaiGetTenantMode">
+        <description>解析当前登录主体的租户业态模式（FACTORY/DEALER）、来源与已关闭域清单。</description>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiCheckTenantDomain" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiTenantServices.groovy"
+            invoke="carpaiCheckTenantDomain">
+        <description>守卫自检：当前主体访问指定功能域是否放行；DEALER 访问 MANUFACTURING/HUMANRES 返回 40305 并审计。</description>
+        <attribute name="domain" type="String" mode="IN" optional="true"/>
+        <attribute name="targetService" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiDealerDomainGuard" engine="groovy" auth="false" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiTenantServices.groovy"
+            invoke="carpaiDealerDomainGuard">
+        <description>ECA 内部守卫（bizac.xml 在制造/人力写服务 auth 事件调用）；返回 responseMessage=fail 阻断目标服务。</description>
+        <attribute name="domain" type="String" mode="IN" optional="true"/>
+        <attribute name="targetService" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="responseMessage" type="String" mode="OUT" optional="true"/>
+        <attribute name="errorMessage" type="String" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListTenantProfiles" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiTenantServices.groovy"
+            invoke="carpaiListTenantProfiles">
+        <description>列出全部租户模式档案（仅 FULLADMIN，否则 40306）。</description>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiUpsertTenantProfile" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiTenantServices.groovy"
+            invoke="carpaiUpsertTenantProfile">
+        <description>按 partyId 创建/更新租户模式档案（仅 FULLADMIN；同 party 重复建档返回 40913，参数错误 42254）。</description>
+        <attribute name="partyId" type="String" mode="IN" optional="true"/>
+        <attribute name="tenantMode" type="String" mode="IN" optional="true"/>
+        <attribute name="dealerDeployment" type="String" mode="IN" optional="true"/>
+        <attribute name="externalErpVendor" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+</services>
