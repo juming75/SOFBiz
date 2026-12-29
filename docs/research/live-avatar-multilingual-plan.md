@@ -140,8 +140,8 @@
 | 新加坡 SG | `en-US`（兼 `zh-CN`） | 马来语/泰米尔语（暂不建） | 多语国家，观众端手动覆盖；中文已有 |
 | 澳大利亚 AU、新西兰 NZ | `en-US` | — | 英语枢纽直接覆盖 |
 | 英国 GB | `en-US` | — | 英语枢纽直接覆盖 |
-| 卢旺达 RW | `en-US` | 卢旺达语 `rw-RW`、斯瓦希里语 `sw`（非本期） | 英语为官方语之一；东非斯瓦希里语可作区域扩展 |
-| 刚果（金）CD | `fr-FR` | 斯瓦希里语 `sw`（东部）、林加拉语等（暂不建） | 法语为官方语；刚果布/中非/西非法语区同枢纽 |
+| 卢旺达 RW | `en-US` | 卢旺达语 `rw-RW`、斯瓦希里语 `sw` ✅ 已落地（§19，机器初翻待审核） | 英语为官方语之一；东非斯瓦希里语可作区域扩展 |
+| 刚果（金）CD | `fr-FR` | 斯瓦希里语 `sw`（东部）✅ 已落地（§19）、林加拉语等（暂不建） | 法语为官方语；刚果布/中非/西非法语区同枢纽 |
 | 法国 FR | `fr-FR` | — | 法语枢纽本土 |
 | 中亚五国 KZ/KG/TJ/TM/UZ | `ru-RU` | 哈萨克语 `kk-KZ`、吉尔吉斯语 `ky-KG`、塔吉克语 `tg-TJ`、土库曼语 `tk-TM`、乌兹别克语 `uz-UZ`（均排后） | 俄语为区域通用商务语；国语以西里尔/拉丁字母分别处理 |
 | 俄罗斯 RU | `ru-RU` | — | 俄语枢纽本土 |
@@ -152,7 +152,7 @@
 | 老挝 LA | `lo-LA` ✅ 已落地（§15，机器初翻待审核） | — | 老挝文渲染已 CDP 目检 |
 | 缅甸 MM | `my-MM` ✅ 已落地（§17，机器初翻待审核） | — | 缅甸文 shaping 已 CDP 目检通过；无空格词边界换行/分词与数字格式待母语审核 |
 | 中东（海湾等） | `ar` ✅ 已落地（§18，裸语言码，RTL 已启用；机器初翻待审核） | 各国阿语方言不拆分 | 直播间根节点与 `<html>` 已切 `dir="rtl"` 并 CDP 验证镜像；阿拉伯字体 shaping 目检通过；阿拉伯-印度数字格式与形象着装文化适配（露肩礼服可能需更保守形象版本）仍待业务 |
-| 非洲其他 | `en-US` / `fr-FR` 按殖民语分区 | 斯瓦希里语 `sw`、阿姆哈拉语等（P3 以后） | 先按英语区/法语区两枢纽覆盖，不逐国铺语 |
+| 非洲其他 | `en-US` / `fr-FR` 按殖民语分区 | 斯瓦希里语 `sw` ✅ 已落地（§19）、阿姆哈拉语等（P3 以后） | 先按英语区/法语区两枢纽覆盖，不逐国铺语 |
 | 马来西亚/印尼等（机会市场） | `en-US` | `ms-MY`/`id-ID`（P3） | 非本次重点清单，保留扩展位 |
 
 ### 5.2 语种分层与实施状态
@@ -167,7 +167,8 @@
 | L1/L2 | `my-MM` | 缅甸 | ✅ UI+字幕+演示内容已上线（§17，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底（本机缅甸语语音包覆盖待实测）；云 TTS（供应商缅甸语覆盖待核实）为主 | 缅甸文复杂 shaping/组合元音在 headless Edge + Windows Myanmar Text 字体下 CDP 目检无豆腐块；无空格词边界换行（Intl.Segmenter 支持度待实测）、数字格式、货到付款等本地因素与工业品术语待审核 |
 | L2 | `de-DE` | 德国/德语区 | ✅ UI+字幕+演示内容已上线（§16，机器初翻+术语核对，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；CosyVoice3/云德语 TTS（需核实模型版本与许可） | 欧盟消费者保护/AI 告知/CE 等认证表达；`du/Sie` 口吻待母语定夺 |
 | L2/L3 | `ar`（RTL） | 中东（海湾等） | ✅ UI+字幕+演示内容+RTL 镜像已上线（§18，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商阿语语种与数据区域）待 PoC | RTL 已在直播域落地（html/根节点 dir，CDP 断言+截图）；阿拉伯-印度数字、方言、文化着装适配与少量物理方向图标待后续 |
-| L3 | `sw`、中亚国语（kk/ky/tg/tk/uz）等 | 东非、中亚本地 | 📋 路线图 | 云 TTS（确认供应商语种与数据区域） | 阿姆哈拉/西里尔字体、数字格式；中亚国语字母体系差异 |
+| L2 | `sw` | 东非（坦桑尼亚/肯尼亚/卢旺达/刚果金东部） | ✅ UI+字幕+演示内容已上线（§19，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商斯瓦希里语覆盖与数据区域）待 PoC | 拉丁字母 LTR，无 RTL/shaping 风险；工业术语、地区方言（坦桑/肯尼亚/刚果金）、东非货币（TZS/KES vs CNY 直出）与日期格式待母语审核 |
+| L3 | 中亚国语（kk/ky/tg/tk/uz）等 | 中亚本地 | 📋 路线图 | 云 TTS（确认供应商语种与数据区域） | 西里尔/拉丁字母体系差异；数字格式 |
 
 - 国家 → locale 默认映射复用 Medusa region/countries（按 §5.1 表配置，如 `CD→fr-FR、KZ→ru-RU、LA→lo-LA、KH→km-KH、RW→en-US`）；一个国家多语言（新加坡、中亚、瑞士、比利时、加拿大、非洲双语区）在观众端允许手动覆盖，手动选择持久化且可复位为「自动」。
 - **明确不做**：日语 `ja-JP`、韩语 `ko-KR` 不进入首发与近期路线图（模型能力支持不等于业务需要）；若未来出现具体日本/韩国客户订单，再以客户驱动的增量切片重启评审。
@@ -426,7 +427,7 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 
 ## 12. 待决策问题（Open Questions，建议评审会逐项结论）
 
-1. **首发语种与目标市场**（✅ 2026-12-28 已确认）：不做日语/韩语；以英语为第一枢纽语（新加坡/澳新/英国/卢旺达/东南亚商务），法语（法国/刚果金/非洲）、俄语（俄罗斯/中亚五国）为 L1 枢纽并已完成前端切片；东南亚国语越/泰/柬/老（§15）、德语 de-DE（§16）、缅甸语 my-MM（§17）与阿拉伯语 ar（§18，均为 2026-12-29）已完成前端切片（ar 含 RTL 布局镜像），斯瓦希里语与中亚国语按客户与订单数据进入后续排期。剩余待决策：各语种 TTS 供应商与术语母语审核资源、阿语阿拉伯-印度数字与文化形象适配。
+1. **首发语种与目标市场**（✅ 2026-12-28 已确认）：不做日语/韩语；以英语为第一枢纽语（新加坡/澳新/英国/卢旺达/东南亚商务），法语（法国/刚果金/非洲）、俄语（俄罗斯/中亚五国）为 L1 枢纽并已完成前端切片；东南亚国语越/泰/柬/老（§15）、德语 de-DE（§16）、缅甸语 my-MM（§17）、阿拉伯语 ar（§18，含 RTL 镜像）与斯瓦希里语 sw（§19，均为 2026-12-29）已完成前端切片，累计 12 语。剩余待决策：中亚国语 kk/ky/tg/tk/uz 按客户与订单数据进入后续排期（需先定语种与西里尔/拉丁体系）；各语种 TTS 供应商与术语母语审核资源、阿语阿拉伯-印度数字与文化形象适配、斯瓦希里语地区方言与东非货币（TZS/KES）。
 2. **公共主播音轨策略边界**：是否接受 §4.3 的「个体全自动 + 公共受控 AUTO（阈值/冷却/运营 FIXED）」？还是公共轨始终由运营手动切语言（更稳但不满足"全自动"字面）？
 3. **商品多语权威**：Medusa translations vs OFBiz Content/CueI18n 的分工（§7.3），需商品域与 OFBiz 负责人确认。
 4. **TTS 供应商与数据出境**：本地 CosyVoice2 GPU 资源是否到位；云供应商（火山/阿里/讯飞/腾讯/Azure）商务与 DPA；境外 LLM 翻译的数据合规路径。
@@ -742,6 +743,50 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 - 形象文化适配未做：现有主播形象为露肩礼服女性形象，中东市场可能需要更保守着装/专门形象版本（§5.1 已列），属于数字人资产任务而非 i18n 切片。
 - 本轮零新增依赖、未改后端契约/错误码、**未提交 git**；工作区有并行会话大量无关改动，提交时只暂存本节列出的 ar 切片与技能脚本增强文件。
 - 路线图剩余：`sw`（斯瓦希里语，拉丁字母）与中亚国语（kk/ky/tg/tk/uz，西里尔/拉丁体系差异）；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单，RTL 语种复用本轮 `isRtlLiveLocale` + `expectDocumentDir` 套件。
+
+---
+
+## 19. 第七轮落地：斯瓦希里语 `sw`（2026-12-29，UI + 演示内容 + 斯瓦希里语意图路由）
+
+### 19.1 需求与决策
+
+- 用户指令：「提交当前所有修改，并继续推进所有计划的语言」。提交经全量确认后，下一语种按 AskUserQuestion 决策取 **sw 斯瓦希里语**（拉丁字母 LTR，工程路径与 de 轮同构，无 RTL/shaping 风险）；中亚国语 kk/ky/tg/tk/uz 留待后续（需先定语种与西里尔/拉丁体系）。
+- **语言码用裸 `sw`**（东非共同体工作语，覆盖坦桑尼亚/肯尼亚/乌干达/卢旺达/布隆迪/刚果金东部；与 §5.1 东非行对齐），`sw-KE/sw-TZ` 等经 `parseLiveLocale` 前缀归一化到 `sw`；不区分基图语/维图语等地方方言。
+- 沿用历轮约束（§14–§18）：零新增 npm 依赖；仅 storefront 前端 + mock 演示链路、技能脚本与文档；不改 OFBiz/Medusa 后端契约、错误码、实体。
+- 沿用语言策略：UI/CUE/商品名/历史弹幕全量斯瓦希里语化；自由问答在阶段 2 契约 `live_guide_reply(locale)` 前统一走**英语确定性应答兜底**，运行时新回复后缀 `(AI-generated reply)`；朗读走浏览器 SpeechSynthesis。
+- 翻译口径：斯瓦希里语 UI 与演示内容均为**机器初翻**（型号 CTN-/STL-/CBL-、牌号 Q235B、楞型 A/B、单位 mm/kg、金额 2.35/3.95/5,000 CNY 结构保持不译）；工业术语（瓦楞/理计重量/楞型）、正式口吻（"mwenyeji wa AI" vs "mwese" 等称呼）、地区方言差异、日期格式（东非惯用日-月-年 vs 国际 ISO）**待斯瓦希里语母语及工业品业务审核**，审核前不得对外宣称专业翻译完成。
+
+### 19.2 变更文件清单
+
+| # | 文件 | 变更 |
+| --- | --- | --- |
+| 1 | `src/lib/live/i18n/locale.ts` | 注册 `sw`（联合/数组/前缀 `sw: "sw"`/短标签 `SW`/母语名 `Kiswahili`）；`sw-KE/sw-TZ` 经前缀归一化；注释更新为 12 语/第七轮 |
+| 2 | `src/lib/live/i18n/locales/sw.ts`（新建） | `swDict: Record<LiveI18nKey, string>`，97 个 key 与 enDict 对齐，占位符 `{n}/{name}/{id}/{views}/{peak}/{code}` 原样；placeholder 短版 `Muulize mwenyeji AI…` |
+| 3 | `src/lib/live/i18n/dictionaries.ts` | import 并注册 `dictionaries.sw` |
+| 4 | `src/lib/live/i18n/content-sw.ts`（新建） | `SW_CUE_TEXT/SW_PRODUCT_NAME_TEXT/SW_MESSAGE_TEXT`：4 条 CUE（含券 CUE-9004）、3 商品名（CTN/STL/CBL）、5 条历史弹幕，含两条斯瓦希里语 AI 披露后缀 `(Jibu lililotengenezwa na akili bandia)` 与系统券消息 |
+| 5 | `src/lib/live/i18n/content.ts` | 三个内容 map 展开 `...SW_*`；头注释标注 §19 审核口径 |
+| 6 | `src/lib/live/speech-player.ts` | 新增 `AI_SUFFIX_SW_RE` 并接入 `normalize()` 链 |
+| 7 | `src/app/api/live/tts/route.ts` | `SUPPORTED_TTS_LANGS` 加入 `"sw"`、`normalizeTtsLang` 前缀表加 `sw/swk`；顶部契约注释更新为 12 语 |
+| 8 | `src/lib/live/agent/local-en-provider.ts` | 斯瓦希里语关键词：三族品类词（katoni/sanduku/boksi/papiri；chuma/plate/steelei/bati；kebo/waya/coppa/shaba）；问候（habari/jambo/halo/mambo）、券（vocha/punguzo/kupon/ofaa/matoleo）、发货库存（usafirishaji/usafiri/kuwasilisha/hisa/maghala，含三个分支内联正则）、MOQ/定制（kiasi cha chini/maagizo/forodha/kukubalika/chapa/ukubwa）、价格（bei/gharima/salio/ngapi/kiasi）。回复文案保持英语不变 |
+| 9 | `docs/research/poc/live-2d-video/live-i18n-sw-20261229.png` | CDP 整屏证据截图（1440×1000，headless Edge，`?lang=sw`，cookie 条自动关闭） |
+
+### 19.3 验证证据（2026-12-29，本机）
+
+- **类型门禁**：Node v22.23.5 执行 `tsc --noEmit -p tsconfig.json` → `TSC_EXIT=0`（97 key 字典无缺键，Record 完整性由 tsc 强制）。
+- **路由预热**：`GET http://127.0.0.1:8000/live/LIVE-SES-9001?lang=sw` → HTTP 200；SSR HTML 中 `?lang=sw` 直出行为与 `?lang=ar` 一致（URL 语种在浏览器 hydrate 后由 Provider 接管），切换器 SSR 已含 `data-locale-option="sw"`（第 13 个选项，与 zh-CN SSR 一致），证明 dev server 已加载新代码。
+- **CDP 自动化断言**（技能脚本 + UTF-8 JSON 配置，验收后已删除）：`ready.locale="sw"`、`ready.opts=13`（auto + 12 语，末尾 `sw`）、`documentDir="ltr"`、`rootDir="ltr"`（LTR 正确，未误判为 RTL）；按钮标签 `SW`、`title="Kiswahili"`；textarea placeholder 精确为 `Muulize mwenyeji AI… (Enter kutuma)`；`leaked=[]`（中文源词在直播根节点内零泄漏）。
+- **端到端问答**：斯瓦希里语价格问题 `bei ya CTN-001 ngapi?` 经 `Input.insertText` 真实发送（`questionCountAfter=2`、`regexMatched=true`），证明斯瓦希里语价格意图词被识别为价格类分支（tail 回复为 mock 模式下中文 RAG 模板，与 ar/my 轮一致——非中文自由问答在阶段 2 契约前不生成本地语回复，属既定设计）。
+- **截图目检**：Read 打开截图确认——斯瓦希里语 UI 全部命中：`Sokoni/Moja kwa moja/Mwenyeji pepe wa AI yuko hewani/Tazama onyesho la marudio/Kikasha cha moja kwa moja`；左侧 CUE-9002 译文完整渲染（`Bidhaa ya kwanza: sanduku la CTN-001 la karatasi mabati la kawaida... Bei ya matangazo ya leo ni 2.35 CNY kwa kila kipande`）；商品卡 `Sanduku la karatasi mabati CTN-001 (chaguo la wimbi A/B)`、按钮 `Ongeza kwenye kikapu/Onyesha upya CUE`；右侧弹幕含斯瓦希里语 CUE-9003 与合规后缀 `(Jibu lililotengenezwa na akili bandia)`、券消息 `Vocha ya moja kwa moja: punguzo la 200 CNY kwa maagizo zaidi ya 5,000 CNY — ichukue sasa`。拉丁字母无豆腐块、无孤立字形。
+- 证据截图：[live-i18n-sw-20261229.png](poc/live-2d-video/live-i18n-sw-20261229.png)。
+- **数据残留**：本机 OFBiz `8089`、Medusa `9000` 均无 LISTENING，:8000 为 mock 模式；QA 消息仅存 dev server 进程内存，未写 OFBiz/PostgreSQL，重启即净。临时 JSON 配置已删除。
+
+### 19.4 边界与后续
+
+- 斯瓦希里语为机器初翻，**待斯瓦希里语母语与工业品业务审核**：工业术语（瓦楞/楞型/理计重量）、正式称呼（mwenyeji/mwese/mama）、地区方言（坦桑尼亚斯瓦希里语 vs 肯尼亚斯瓦希里语 vs 刚果金斯瓦希里语）、日期格式、东非市场特有货币（坦桑尼亚先令 TZS/肯尼亚先令 KES vs CNY 直出）。
+- 自由问答仍为英语确定性兜底；浏览器 SpeechSynthesis 斯瓦希里语音质/语音包因机器而异，不是生产 TTS；生产需云 TTS（先核实供应商 `sw` 语种与数据区域合规）或 CosyVoice 多语 PoC。
+- 全局站点导航/页脚/cookie 条、房间名、形象展示名仍为中文（历轮范围外）。
+- 本轮零新增依赖、未改后端契约/错误码。
+- 路线图剩余：中亚国语 kk/ky/tg/tk/uz（西里尔/拉丁体系差异，需先定语种）；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
 
 ---
 

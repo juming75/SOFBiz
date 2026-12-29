@@ -14,7 +14,8 @@
  * - de-DE：德语（德国/奥地利/瑞士德语区，2026-12-29 第四轮）
  * - my-MM：缅甸语（缅甸，2026-12-29 第五轮；缅甸文 shaping/无空格分词待母语审核实测）
  * - ar：阿拉伯语（泛阿拉伯/中东市场，2026-12-29 第六轮；RTL 布局，代码按方案 §5 用裸语言码 ar）
- * sw 及中亚国语仍在方案路线图，未注册，避免空字典语种。
+ * - sw：斯瓦希里语（东非/坦桑尼亚/肯尼亚，2026-12-29 第七轮，拉丁字母 LTR）
+ * 中亚国语（kk/ky/tg/tk/uz）仍在方案路线图，未注册，避免空字典语种。
  */
 export type LiveLocale =
   | "zh-CN"
@@ -28,6 +29,7 @@ export type LiveLocale =
   | "de-DE"
   | "my-MM"
   | "ar"
+  | "sw"
 
 export const LIVE_LOCALES: readonly LiveLocale[] = [
   "zh-CN",
@@ -41,6 +43,7 @@ export const LIVE_LOCALES: readonly LiveLocale[] = [
   "de-DE",
   "my-MM",
   "ar",
+  "sw",
 ] as const
 
 /**
@@ -69,8 +72,8 @@ export function isLiveLocale(value: unknown): value is LiveLocale {
  * 把各种宽松输入归一化为受支持的 LiveLocale：
  * en / en-US / en-GB -> en-US；zh / zh-CN / zh-Hans -> zh-CN；
  * vi-VN/vi、th-TH/th、km-KH/km（高棉语）、lo-LA/lo（老挝语）、de-DE/de（含 de-AT/de-CH）、
- * my-MM/my（缅甸语，mm 为常见国家码误用）、ar/ar-SA/ar-AE 等阿拉伯语变体归一化为裸 ar；
- * 无法识别返回 null。
+ * my-MM/my（缅甸语，mm 为常见国家码误用）、ar/ar-SA/ar-AE 等阿拉伯语变体归一化为裸 ar、
+ * sw/sw-KE/sw-TZ 归一化为裸 sw；无法识别返回 null。
  */
 export function parseLiveLocale(raw: unknown): LiveLocale | null {
   if (typeof raw !== "string") return null
@@ -93,6 +96,7 @@ export function parseLiveLocale(raw: unknown): LiveLocale | null {
     my: "my-MM",
     mm: "my-MM", // 常见误用：国家码 MM 当语言码
     ar: "ar", // 泛阿拉伯语；ar-SA/ar-EG/ar-AE 等经前缀归一化
+    sw: "sw", // 斯瓦希里语；sw-KE/sw-TZ 等经前缀归一化
   }
   const prefix = lower.split("-")[0]
   return (prefix && prefixMap[prefix]) || null
@@ -176,6 +180,7 @@ export const LIVE_LOCALE_SHORT_LABELS: Record<LiveLocale, string> = {
   "de-DE": "DE",
   "my-MM": "MY",
   ar: "AR",
+  sw: "SW",
 }
 
 export const LIVE_LOCALE_NATIVE_NAMES: Record<LiveLocale, string> = {
@@ -190,4 +195,5 @@ export const LIVE_LOCALE_NATIVE_NAMES: Record<LiveLocale, string> = {
   "de-DE": "Deutsch",
   "my-MM": "မြန်မာ",
   ar: "العربية",
+  sw: "Kiswahili",
 }

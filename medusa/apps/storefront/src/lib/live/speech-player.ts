@@ -60,6 +60,9 @@ const AI_SUFFIX_MM_RE =
 /** 阿拉伯语 AI 披露后缀（演示历史弹幕），如 "(رد تم إنشاؤه بواسطة الذكاء الاصطناعي)" */
 const AI_SUFFIX_AR_RE =
   /\s*[（(]\s*(?:رد\s*تم\s*إنشاؤه\s*بواسطة\s*الذكاء\s*الاصطناعي|رد\s*مولّد\s*بالذكاء\s*الاصطناعي)\s*[)）]\s*$/i
+/** 斯瓦希里语 AI 披露后缀（演示历史弹幕），如 "(Jibu lililotengenezwa na akili bandia)" */
+const AI_SUFFIX_SW_RE =
+  /\s*[（(]\s*Jibu\s*lililotengenezwa\s*na\s*akili\s*bandia\s*[)）]\s*$/i
 const MAX_FIRST_CLAUSE_CHARS = 28
 
 type Listener = () => void
@@ -307,6 +310,7 @@ class LiveSpeechPlayer {
       .replace(AI_SUFFIX_DE_RE, "")
       .replace(AI_SUFFIX_MM_RE, "")
       .replace(AI_SUFFIX_AR_RE, "")
+      .replace(AI_SUFFIX_SW_RE, "")
       .trim()
   }
 

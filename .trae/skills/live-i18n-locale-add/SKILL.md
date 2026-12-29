@@ -7,7 +7,7 @@ description: Add a viewer language to SOFBiz live i18n — locale registry, full
 
 把「新增一个直播间观众端语种」做成固定闭环：**确认语种 → 注册 locale → 全量字典 → 稳定 ID 演示译文 → 后缀正则 → TTS 白名单 → Agent 意图词 → tsc → CDP 断言截图 → 方案文档回写 → 清理**。
 
-已落地语种以 `locale.ts` 的 `LIVE_LOCALES` 为唯一权威（2026-12-29 第六轮后为 11 语：zh-CN/en-US/fr-FR/ru-RU/vi-VN/th-TH/km-KH/lo-LA/de-DE/my-MM/ar；`ar` 为裸语言码且是首个 RTL 语种）。本技能只服务 `medusa/apps/storefront` 直播域的零依赖自建 i18n，不引入 next-intl/i18next。
+已落地语种以 `locale.ts` 的 `LIVE_LOCALES` 为唯一权威（2026-12-29 第七轮后为 12 语：zh-CN/en-US/fr-FR/ru-RU/vi-VN/th-TH/km-KH/lo-LA/de-DE/my-MM/ar/sw；`ar` 为裸语言码且是首个 RTL 语种，`sw` 为裸语言码且是首个拉丁字母非洲语种）。本技能只服务 `medusa/apps/storefront` 直播域的零依赖自建 i18n，不引入 next-intl/i18next。
 
 ## 0. 先确认目标语种，不要猜
 

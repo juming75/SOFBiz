@@ -11,6 +11,7 @@ import { loDict } from "./locales/lo-LA"
 import { deDict } from "./locales/de-DE"
 import { myDict } from "./locales/my-MM"
 import { arDict } from "./locales/ar"
+import { swDict } from "./locales/sw"
 
 const enDict = {
   // 顶部房间条
@@ -519,6 +520,7 @@ const dictionaries: Record<LiveLocale, Record<LiveI18nKey, string>> = {
   "de-DE": deDict,
   "my-MM": myDict,
   ar: arDict,
+  sw: swDict,
 }
 
 export type TranslateVars = Record<string, string | number>

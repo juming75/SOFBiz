@@ -7,8 +7,8 @@ import { LIVE_TTS_SERVICE_URL } from "@/lib/live/server-config"
  * 密钥/内网地址只在服务端；GET 便于原生 Audio 与缓存头工作。
  * 服务不可用时返回 503，由浏览器播放器静默跳过，不影响文字直播。
  *
- * lang 契约（阶段 1 + fr/ru + 东南亚四国 + de + my + ar 扩展）：白名单
- * zh-CN/en-US/fr-FR/ru-RU/vi-VN/th-TH/km-KH/lo-LA/de-DE/my-MM/ar，
+ * lang 契约（阶段 1 + fr/ru + 东南亚四国 + de + my + ar + sw 扩展）：白名单
+ * zh-CN/en-US/fr-FR/ru-RU/vi-VN/th-TH/km-KH/lo-LA/de-DE/my-MM/ar/sw，
  * 按两字母前缀宽松映射；非法值回退 zh-CN。当前上游 Piper 仅部署 zh_CN 音色，
  * 非中文请求即使透传也无法保证音质；storefront 播放器对非中文语种默认改用浏览器
  * SpeechSynthesis 兜底，因此正常情况下外语文本不会请求本路由。
@@ -30,6 +30,7 @@ const SUPPORTED_TTS_LANGS = [
   "de-DE",
   "my-MM",
   "ar",
+  "sw",
 ] as const
 type TtsLang = (typeof SUPPORTED_TTS_LANGS)[number]
 
@@ -52,6 +53,8 @@ function normalizeTtsLang(raw: string | null): TtsLang {
     my: "my-MM",
     mm: "my-MM",
     ar: "ar",
+    sw: "sw",
+    swk: "sw",
   }
   const prefix = v.split(/[-_]/)[0]?.toLowerCase()
   return (prefix && prefixMap[prefix]) || "zh-CN"
