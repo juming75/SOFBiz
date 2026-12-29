@@ -19,6 +19,7 @@ import { AiBadge, LiveStatusPill } from "./live-badges"
 import { LiveRtcStage } from "./live-rtc-stage"
 import { LiveChat } from "./live-chat"
 import { LiveBagDrawer } from "./live-bag-drawer"
+import { LiveStageControlBar, LiveStageOverlay } from "./live-stage-overlay"
 import { LiveLanguageSwitcher } from "./live-language-switcher"
 import { useLiveSpeech } from "./use-live-speech"
 import { useLiveLocale } from "@/lib/live/i18n/live-locale-context"
@@ -90,6 +91,8 @@ export function LiveRoomView({
       return ids.length ? String(Math.max(...ids)) : ""
     })()
   )
+  // 淘宝式舞台卡全屏目标（LiveStageControlBar 的全屏按钮消费）
+  const stageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     guestTokenRef.current = getGuestToken()
@@ -432,9 +435,33 @@ export function LiveRoomView({
 
   const live = state.session.statusId === "LS_LIVE"
 
+  // 淘宝式舞台圆钮：在真实 CUE 讲解序列中上/下切换；切到商品卡 CUE 时同步选中商品
+  const goCue = useCallback(
+    (delta: number) => {
+      if (state.cues.length === 0) return
+      setActiveCueSeq((seq) => {
+        const idx = state.cues.findIndex((c) => c.cueSeq === seq)
+        const base = idx < 0 ? 0 : idx
+        const next = state.cues[(base + delta + state.cues.length) % state.cues.length]
+        if (next?.cueType === "PRODUCT_CARD" && next.productId) {
+          setSelectedProductId(next.productId)
+        }
+        return next?.cueSeq ?? seq
+      })
+    },
+    [state.cues]
+  )
+
+  // “全部商品”胶囊：平滑滚动到本页真实挂接商品列表（小黄车区块）
+  const scrollToProducts = useCallback(() => {
+    document
+      .getElementById("live-product-list")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [])
+
   return (
     <div
-      className="flex min-h-screen flex-col bg-[#0e1015] text-white lg:h-screen lg:overflow-hidden"
+      className="flex min-h-screen flex-col bg-[#0e1015] text-white lg:h-[calc(100dvh_-_65px)] lg:min-h-0 lg:overflow-hidden"
       data-live-locale={locale}
       lang={locale}
       dir={isRtlLiveLocale(locale) ? "rtl" : "ltr"}
@@ -521,11 +548,15 @@ export function LiveRoomView({
         {t("minorNotice")}
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
-        {/* 左：舞台 + 字幕 + 商品 + 脚本 */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-3 lg:p-3 lg:pt-2">
+        {/* 左：淘宝式深色舞台卡（舞台覆盖层 + 控件条 + 字幕 + 商品 + 脚本），卡内滚动 */}
         <div className="min-h-0 overflow-y-auto">
+         <div className="flex min-h-full flex-col lg:overflow-hidden lg:rounded-2xl lg:bg-[#12151d] lg:shadow-[0_20px_48px_-28px_rgba(0,0,0,0.85)] lg:ring-1 lg:ring-white/10">
           {/* 舞台：固定视口比例高度，保证字幕条与数字人同屏；lg 下略高 */}
-          <div className="relative h-[42vh] min-h-[340px] w-full overflow-hidden bg-gradient-to-br from-[#1b2230] via-[#141821] to-[#2c2118] lg:h-[46vh]">
+          <div
+            ref={stageRef}
+            className="relative h-[42vh] min-h-[340px] w-full overflow-hidden bg-gradient-to-br from-[#1b2230] via-[#141821] to-[#2c2118] lg:h-[46vh]"
+          >
             <div
               aria-hidden
               className="pointer-events-none absolute inset-0"
@@ -556,16 +587,21 @@ export function LiveRoomView({
               </div>
             </div>
 
-            <div className="absolute left-4 top-4 flex items-center gap-2">
-              <LiveStatusPill status={state.session.statusId} />
-              <span className="bg-black/45 px-2 py-0.5 text-[11px] text-white/80">
-                {t("viewsPeak", {
-                  views: state.session.totalViewCount ?? 0,
-                  peak: state.session.peakViewerCount ?? 0,
-                })}
-              </span>
-            </div>
-            <div className="absolute right-4 top-4">
+            <LiveStageOverlay
+              roomName={state.room.roomName}
+              statusId={state.session.statusId}
+              avatarUrl={avatarPreset.url}
+              onlineCount={onlineCount}
+              realtimeMode={realtimeMode}
+              totalViewCount={state.session.totalViewCount}
+              peakViewerCount={state.session.peakViewerCount}
+              productCount={state.products.length}
+              cueNavAvailable={state.cues.length > 1}
+              onPrevCue={() => goCue(-1)}
+              onNextCue={() => goCue(1)}
+              onShowProducts={scrollToProducts}
+            />
+            <div className="absolute right-4 top-4 z-10">
               <AiBadge />
             </div>
 
@@ -608,6 +644,17 @@ export function LiveRoomView({
               </div>
             )}
           </div>
+
+          {/* 淘宝式舞台控件条：分享 / AI 语音 / 商品 / 商品袋 / 全屏，全部接既有真实动作 */}
+          <LiveStageControlBar
+            stageRef={stageRef}
+            bagCount={bagCount(bag)}
+            voiceEnabled={speech.enabled}
+            onShare={() => void handleShare()}
+            onToggleVoice={() => speech.toggle()}
+            onOpenBag={() => setBagOpen(true)}
+            onShowProducts={scrollToProducts}
+          />
 
           {/* 主播形象库切换（P1：真人照片 + AI 虚拟机器人两组，锚点逐张实机标定；店铺自助上传列为 P2） */}
           <section
@@ -734,8 +781,8 @@ export function LiveRoomView({
             </section>
           )}
 
-          {/* 小黄车列表 */}
-          <section className="p-4">
+          {/* 小黄车列表（“全部商品”胶囊平滑滚动定位到此区块） */}
+          <section id="live-product-list" className="scroll-mt-3 p-4">
             <h3 className="mb-3 flex items-center gap-2 text-[13px] font-black tracking-wide text-white">
               <span className="flex h-5 min-w-5 items-center justify-center bg-accent px-1 text-[10px]">
                 {t("cartMark")}
@@ -818,11 +865,13 @@ export function LiveRoomView({
               </p>
             )}
           </section>
+         </div>
         </div>
 
-        {/* 右：弹幕（移动端固定高度） */}
-        <div className="h-[480px] min-h-0 border-t border-white/10 lg:h-auto lg:border-l lg:border-t-0">
-          <LiveChat messages={messages} onSend={handleSend} disabled={!live} />
+        {/* 右：淘宝风格白色“聊天互动”卡片（移动端固定高度，保持原有堆叠可达性）；
+            底部预留空间避让全局 AI 导购悬浮钮，避免遮挡发送键 */}
+        <div className="h-[480px] min-h-0 px-3 pb-20 pt-0 lg:h-auto lg:min-h-0 lg:pb-[4.75rem] lg:pl-0 lg:pr-0 lg:pt-0">
+          <LiveChat messages={messages} onSend={handleSend} disabled={!live} variant="light" />
         </div>
       </div>
 
