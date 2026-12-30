@@ -15,7 +15,7 @@
  * - my-MM：缅甸语（缅甸，2026-12-29 第五轮；缅甸文 shaping/无空格分词待母语审核实测）
  * - ar：阿拉伯语（泛阿拉伯/中东市场，2026-12-29 第六轮；RTL 布局，代码按方案 §5 用裸语言码 ar）
  * - sw：斯瓦希里语（东非/坦桑尼亚/肯尼亚，2026-12-29 第七轮，拉丁字母 LTR）
- * 中亚国语（kk/ky/tg/tk/uz）仍在方案路线图，未注册，避免空字典语种。
+ * - kk/ky/tg/tk/uz：中亚五国语言（2026-12-29 第八轮，按现网主力文字：kk/ky/tg 西里尔，tk/uz 拉丁）
  */
 export type LiveLocale =
   | "zh-CN"
@@ -30,6 +30,11 @@ export type LiveLocale =
   | "my-MM"
   | "ar"
   | "sw"
+  | "kk"
+  | "ky"
+  | "tg"
+  | "tk"
+  | "uz"
 
 export const LIVE_LOCALES: readonly LiveLocale[] = [
   "zh-CN",
@@ -44,6 +49,11 @@ export const LIVE_LOCALES: readonly LiveLocale[] = [
   "my-MM",
   "ar",
   "sw",
+  "kk",
+  "ky",
+  "tg",
+  "tk",
+  "uz",
 ] as const
 
 /**
@@ -73,7 +83,8 @@ export function isLiveLocale(value: unknown): value is LiveLocale {
  * en / en-US / en-GB -> en-US；zh / zh-CN / zh-Hans -> zh-CN；
  * vi-VN/vi、th-TH/th、km-KH/km（高棉语）、lo-LA/lo（老挝语）、de-DE/de（含 de-AT/de-CH）、
  * my-MM/my（缅甸语，mm 为常见国家码误用）、ar/ar-SA/ar-AE 等阿拉伯语变体归一化为裸 ar、
- * sw/sw-KE/sw-TZ 归一化为裸 sw；无法识别返回 null。
+ * sw/sw-KE/sw-TZ 归一化为裸 sw；中亚五国 kk/ky/tg/tk/uz（含 kk-KZ/uz-UZ 等区域码）归一化为裸码；
+ * 无法识别返回 null。
  */
 export function parseLiveLocale(raw: unknown): LiveLocale | null {
   if (typeof raw !== "string") return null
@@ -97,6 +108,11 @@ export function parseLiveLocale(raw: unknown): LiveLocale | null {
     mm: "my-MM", // 常见误用：国家码 MM 当语言码
     ar: "ar", // 泛阿拉伯语；ar-SA/ar-EG/ar-AE 等经前缀归一化
     sw: "sw", // 斯瓦希里语；sw-KE/sw-TZ 等经前缀归一化
+    kk: "kk", // 哈萨克语（西里尔）；kk-KZ 等经前缀归一化
+    ky: "ky", // 吉尔吉斯语（西里尔）；ky-KG 等经前缀归一化
+    tg: "tg", // 塔吉克语（西里尔）；tg-TJ 等经前缀归一化
+    tk: "tk", // 土库曼语（拉丁）；tk-TM 等经前缀归一化
+    uz: "uz", // 乌兹别克语（拉丁）；uz-UZ 等经前缀归一化
   }
   const prefix = lower.split("-")[0]
   return (prefix && prefixMap[prefix]) || null
@@ -181,6 +197,11 @@ export const LIVE_LOCALE_SHORT_LABELS: Record<LiveLocale, string> = {
   "my-MM": "MY",
   ar: "AR",
   sw: "SW",
+  kk: "KK",
+  ky: "KY",
+  tg: "TG",
+  tk: "TK",
+  uz: "UZ",
 }
 
 export const LIVE_LOCALE_NATIVE_NAMES: Record<LiveLocale, string> = {
@@ -196,4 +217,9 @@ export const LIVE_LOCALE_NATIVE_NAMES: Record<LiveLocale, string> = {
   "my-MM": "မြန်မာ",
   ar: "العربية",
   sw: "Kiswahili",
+  kk: "Қазақша",
+  ky: "Кыргызча",
+  tg: "Тоҷикӣ",
+  tk: "Türkmençe",
+  uz: "Oʻzbekcha",
 }

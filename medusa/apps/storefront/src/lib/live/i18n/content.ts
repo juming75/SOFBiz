@@ -8,7 +8,8 @@
  * de-DE 为机器初翻加人工术语核对，仍待德语母语/工业品业务审核（方案 §16）；
  * my-MM 为机器初翻，缅甸文术语/shaping/分词待母语与业务审核（方案 §17）；
  * ar 为机器初翻，阿拉伯语术语/数字格式/RTL 镜像待母语与业务审核（方案 §18）；
- * sw 为机器初翻，斯瓦希里语（东非/坦桑尼亚）术语待母语与工业品业务审核（方案 §19）。
+ * sw 为机器初翻，斯瓦希里语（东非/坦桑尼亚）术语待母语与工业品业务审核（方案 §19）；
+ * kk/ky/tg/tk/uz 为机器初翻，中亚五国工业术语与文字体系适配待母语与业务审核（方案 §20）。
  * 阶段 2 契约化后，译文改由 CarpaiLiveCueI18n / 商品多语字段 / 翻译服务下发，
  * 本文件可作为离线 mock 语料保留。
  */
@@ -34,6 +35,11 @@ import {
   SW_MESSAGE_TEXT,
   SW_PRODUCT_NAME_TEXT,
 } from "./content-sw"
+import {
+  CA_CUE_TEXT,
+  CA_MESSAGE_TEXT,
+  CA_PRODUCT_NAME_TEXT,
+} from "./content-ca"
 
 type TextMap = Record<string, string>
 
@@ -83,6 +89,7 @@ const CUE_TEXT: Partial<Record<LiveLocale, TextMap>> = {
   ...MY_CUE_TEXT,
   ...AR_CUE_TEXT,
   ...SW_CUE_TEXT,
+  ...CA_CUE_TEXT,
 }
 
 /** 演示商品外语名（与中文种子 CTN/STL/CBL 对应） */
@@ -111,6 +118,7 @@ const PRODUCT_NAME_TEXT: Partial<Record<LiveLocale, TextMap>> = {
   ...MY_PRODUCT_NAME_TEXT,
   ...AR_PRODUCT_NAME_TEXT,
   ...SW_PRODUCT_NAME_TEXT,
+  ...CA_PRODUCT_NAME_TEXT,
 }
 
 /** 演示场次历史弹幕（含两条合规 AI 回复与系统券消息）的外语译文 */
@@ -157,6 +165,7 @@ const MESSAGE_TEXT: Partial<Record<LiveLocale, TextMap>> = {
   ...MY_MESSAGE_TEXT,
   ...AR_MESSAGE_TEXT,
   ...SW_MESSAGE_TEXT,
+  ...CA_MESSAGE_TEXT,
 }
 
 function pick(map: Partial<Record<LiveLocale, TextMap>>, locale: LiveLocale, id?: string | null) {

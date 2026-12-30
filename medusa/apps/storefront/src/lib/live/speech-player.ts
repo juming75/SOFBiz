@@ -63,6 +63,9 @@ const AI_SUFFIX_AR_RE =
 /** 斯瓦希里语 AI 披露后缀（演示历史弹幕），如 "(Jibu lililotengenezwa na akili bandia)" */
 const AI_SUFFIX_SW_RE =
   /\s*[（(]\s*Jibu\s*lililotengenezwa\s*na\s*akili\s*bandia\s*[)）]\s*$/i
+/** 中亚五语 AI 披露后缀（演示历史弹幕），兼容西里尔与拉丁字母 */
+const AI_SUFFIX_CA_RE =
+  /\s*[（(]\s*(?:Жауап\s*ЖИ\s*виртуалды\s*жүргізушісімен\s*жасалды|Жооп\s*ЖИ\s*виртуалдык\s*алып\s*баруучусу\s*тарабынан\s*түзүлдү|Ҷавоб\s*аз\s*ҷониби\s*мизбони\s*маҷозии\s*ЗҲ\s*тавлид\s*шуд|Jogap\s*AI\s*wirtual\s*alyp\s*baryjy\s*tarapyndan\s*döredildi|Javob\s*sunʼiy\s*intellekt\s*virtual\s*boshlovchisi\s*tomonidan\s*yaratilgan)\s*[)）]\s*$/i
 const MAX_FIRST_CLAUSE_CHARS = 28
 
 type Listener = () => void
@@ -311,6 +314,7 @@ class LiveSpeechPlayer {
       .replace(AI_SUFFIX_MM_RE, "")
       .replace(AI_SUFFIX_AR_RE, "")
       .replace(AI_SUFFIX_SW_RE, "")
+      .replace(AI_SUFFIX_CA_RE, "")
       .trim()
   }
 

@@ -168,7 +168,8 @@
 | L2 | `de-DE` | 德国/德语区 | ✅ UI+字幕+演示内容已上线（§16，机器初翻+术语核对，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；CosyVoice3/云德语 TTS（需核实模型版本与许可） | 欧盟消费者保护/AI 告知/CE 等认证表达；`du/Sie` 口吻待母语定夺 |
 | L2/L3 | `ar`（RTL） | 中东（海湾等） | ✅ UI+字幕+演示内容+RTL 镜像已上线（§18，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商阿语语种与数据区域）待 PoC | RTL 已在直播域落地（html/根节点 dir，CDP 断言+截图）；阿拉伯-印度数字、方言、文化着装适配与少量物理方向图标待后续 |
 | L2 | `sw` | 东非（坦桑尼亚/肯尼亚/卢旺达/刚果金东部） | ✅ UI+字幕+演示内容已上线（§19，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商斯瓦希里语覆盖与数据区域）待 PoC | 拉丁字母 LTR，无 RTL/shaping 风险；工业术语、地区方言（坦桑/肯尼亚/刚果金）、东非货币（TZS/KES vs CNY 直出）与日期格式待母语审核 |
-| L3 | 中亚国语（kk/ky/tg/tk/uz）等 | 中亚本地 | 📋 路线图 | 云 TTS（确认供应商语种与数据区域） | 西里尔/拉丁字母体系差异；数字格式 |
+| L2/L3 | `kk/ky/tg/tk/uz` | 中亚五国（哈萨克/吉尔吉斯/塔吉克/土库曼/乌兹别克） | ✅ UI+字幕+演示内容已上线（§20，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商五语覆盖与数据区域）待 PoC | 按现网主力文字：kk/ky/tg 西里尔、tk/uz 拉丁；哈语拉丁化改革、uz 双文字并存、俄属西里尔混排、₸/somoni 等货币与数字格式待母语审核 |
+| L3 | 高棉以外剩余小语种（如 mn-MN、hy-AM、az-AZ 等） | 蒙古/亚美尼亚/阿塞拜疆等 | 📋 路线图 | 云 TTS（确认供应商语种与数据区域） | 字母体系与字体覆盖需逐语评估 |
 
 - 国家 → locale 默认映射复用 Medusa region/countries（按 §5.1 表配置，如 `CD→fr-FR、KZ→ru-RU、LA→lo-LA、KH→km-KH、RW→en-US`）；一个国家多语言（新加坡、中亚、瑞士、比利时、加拿大、非洲双语区）在观众端允许手动覆盖，手动选择持久化且可复位为「自动」。
 - **明确不做**：日语 `ja-JP`、韩语 `ko-KR` 不进入首发与近期路线图（模型能力支持不等于业务需要）；若未来出现具体日本/韩国客户订单，再以客户驱动的增量切片重启评审。
@@ -427,7 +428,7 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 
 ## 12. 待决策问题（Open Questions，建议评审会逐项结论）
 
-1. **首发语种与目标市场**（✅ 2026-12-28 已确认）：不做日语/韩语；以英语为第一枢纽语（新加坡/澳新/英国/卢旺达/东南亚商务），法语（法国/刚果金/非洲）、俄语（俄罗斯/中亚五国）为 L1 枢纽并已完成前端切片；东南亚国语越/泰/柬/老（§15）、德语 de-DE（§16）、缅甸语 my-MM（§17）、阿拉伯语 ar（§18，含 RTL 镜像）与斯瓦希里语 sw（§19，均为 2026-12-29）已完成前端切片，累计 12 语。剩余待决策：中亚国语 kk/ky/tg/tk/uz 按客户与订单数据进入后续排期（需先定语种与西里尔/拉丁体系）；各语种 TTS 供应商与术语母语审核资源、阿语阿拉伯-印度数字与文化形象适配、斯瓦希里语地区方言与东非货币（TZS/KES）。
+1. **首发语种与目标市场**（✅ 2026-12-28 已确认）：不做日语/韩语；以英语为第一枢纽语（新加坡/澳新/英国/卢旺达/东南亚商务），法语（法国/刚果金/非洲）、俄语（俄罗斯/中亚五国）为 L1 枢纽并已完成前端切片；东南亚国语越/泰/柬/老（§15）、德语 de-DE（§16）、缅甸语 my-MM（§17）、阿拉伯语 ar（§18，含 RTL 镜像）、斯瓦希里语 sw（§19，2026-12-29）与中亚五国语言 kk/ky/tg/tk/uz（§20，2026-12-30，按现网主力文字：kk/ky/tg 西里尔、tk/uz 拉丁）已完成前端切片，累计 17 语。剩余待决策：哈语拉丁化改革与 uz 双文字并存的长期策略、各语种 TTS 供应商与术语母语审核资源、阿语阿拉伯-印度数字与文化形象适配、斯瓦希里语地区方言与东非货币（TZS/KES）、中亚本地货币（₸/сом/манат/TMT/so‘m）。
 2. **公共主播音轨策略边界**：是否接受 §4.3 的「个体全自动 + 公共受控 AUTO（阈值/冷却/运营 FIXED）」？还是公共轨始终由运营手动切语言（更稳但不满足"全自动"字面）？
 3. **商品多语权威**：Medusa translations vs OFBiz Content/CueI18n 的分工（§7.3），需商品域与 OFBiz 负责人确认。
 4. **TTS 供应商与数据出境**：本地 CosyVoice2 GPU 资源是否到位；云供应商（火山/阿里/讯飞/腾讯/Azure）商务与 DPA；境外 LLM 翻译的数据合规路径。
@@ -786,7 +787,52 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 - 自由问答仍为英语确定性兜底；浏览器 SpeechSynthesis 斯瓦希里语音质/语音包因机器而异，不是生产 TTS；生产需云 TTS（先核实供应商 `sw` 语种与数据区域合规）或 CosyVoice 多语 PoC。
 - 全局站点导航/页脚/cookie 条、房间名、形象展示名仍为中文（历轮范围外）。
 - 本轮零新增依赖、未改后端契约/错误码。
-- 路线图剩余：中亚国语 kk/ky/tg/tk/uz（西里尔/拉丁体系差异，需先定语种）；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
+- 路线图剩余：高棉以外剩余小语种（如 mn-MN 蒙古语、az-AZ 阿塞拜疆语等，字母体系逐语评估）；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
+
+---
+
+## 20. 第八轮落地：中亚五国语言 `kk/ky/tg/tk/uz`（2026-12-30，UI + 演示内容 + 五语意图路由）
+
+### 20.1 需求与决策
+
+- 用户指令：「继续推进中亚五国语言（哈萨克语、吉尔吉斯语、塔吉克语、土库曼语、乌兹别克语）」。经 AskUserQuestion 确认**文字体系按现网主力文字**：`kk/ky/tg` 用西里尔字母，`tk/uz` 用拉丁字母；暂不做 kk 拉丁化改革与 uz 西里尔并存的第二套字典。
+- 五语均为**裸语言码**（与 `ar/sw` 同款），`kk-KZ/ky-KG/tg-TJ/tk-TM/uz-UZ` 等区域码经 `parseLiveLocale` 前缀归一化。
+- 沿用历轮约束（§14–§19）：零新增 npm 依赖；仅 storefront 前端 + mock 演示链路、技能脚本与文档；不改 OFBiz/Medusa 后端契约、错误码、实体。
+- 沿用语言策略：UI/CUE/商品名/历史弹幕全量本地语化；自由问答在阶段 2 契约 `live_guide_reply(locale)` 前统一走**英语确定性应答兜底**，运行时新回复后缀 `(AI-generated reply)`；朗读走浏览器 SpeechSynthesis。
+- 翻译口径：五语 UI 与演示内容均为**机器初翻**（型号 CTN-/STL-/CBL-、牌号 Q235B、楞型 A/B、单位 mm/kg/m、金额 2.35/3.95/5,000 CNY 结构保持不译）；工业术语（гофр/波纹、прокат/理计、таңгак/包装）、口吻与敬语（如 tk `siz` 系敬语形式）、哈语拉丁化改革与 uz 双文字并存的长期策略、本地货币（₸/сом/манат/TMT/so‘m vs CNY 直出）与数字格式**待各语母语及工业品业务审核**，审核前不得对外宣称专业翻译完成。
+
+### 20.2 变更文件清单
+
+| # | 文件 | 变更 |
+| --- | --- | --- |
+| 1 | `src/lib/live/i18n/locale.ts` | 注册 `kk/ky/tg/tk/uz` 五个裸码（联合/数组/前缀表/短标签 KK KY TG TK UZ/母语名 Қазақша Кыргызча Тоҷикӣ Türkmençe Oʻzbekcha）；注释更新为 17 语/第八轮 |
+| 2 | `src/lib/live/i18n/locales/{kk,ky,tg,tk,uz}.ts`（新建 ×5） | 五个 `xxDict: Record<LiveI18nKey, string>`，各 97 key 与 enDict 对齐，占位符原样；placeholder 短版本地语 |
+| 3 | `src/lib/live/i18n/dictionaries.ts` | import 并注册五个字典 |
+| 4 | `src/lib/live/i18n/content-ca.ts`（新建） | `CA_CUE_TEXT/CA_PRODUCT_NAME_TEXT/CA_MESSAGE_TEXT`：五语 ×（4 CUE + 3 商品名 + 5 历史弹幕），含五条本地语 AI 披露后缀（西里尔 `Жауап ЖИ виртуалды жүргізушісімен жасалды` 等与拉丁 `Jogap AI wirtual alyp baryjy tarapyndan döredildi` 等） |
+| 5 | `src/lib/live/i18n/content.ts` | 三个内容 map 展开 `...CA_*`；头注释标注 §20 审核口径 |
+| 6 | `src/lib/live/speech-player.ts` | 新增 `AI_SUFFIX_CA_RE`（五语后缀单正则联合，兼容西里尔与拉丁）并接入 `normalize()` 链 |
+| 7 | `src/app/api/live/tts/route.ts` | `SUPPORTED_TTS_LANGS` 与 `normalizeTtsLang` 前缀表加五语；顶部契约注释更新为 17 语 |
+| 8 | `src/lib/live/agent/local-en-provider.ts` | 五语关键词：三族品类词（西里尔 қорап/куту/қуттӣ/гофр、болат/табақ/барак/прокат/пӯлод/варақа、кабель/сым/зым/кабел/мыс/мис + 拉丁 gutu/gasly/gaplama/quti/gofr/qadoqlash、polat/list/togalanan/po‘lat/prokat、kabel/sim/mis）；问候、券、发货库存（含 steel/cable/carton 三个分支内联正则）、MOQ/定制、价格五个意图正则同步加词。回复文案保持英语不变 |
+| 9 | `docs/research/poc/live-2d-video/live-i18n-{kk,ky,tg,tk,uz}-20261230.png` | CDP 整屏证据截图 ×5（1440×1000，headless Edge，`?lang=<locale>`） |
+
+### 20.3 验证证据（2026-12-30，本机）
+
+- **类型门禁**：Node v22.23.5 执行 `tsc --noEmit -p tsconfig.json` → `TSC_EXIT=0`（五个 97-key 字典一次通过，Record 完整性由 tsc 强制）。
+- **路由预热**：`GET /live/LIVE-SES-9001?lang=uz` → HTTP 200（dev server 热编译新代码后 SSR 含 18 个 `data-locale-option`）。
+- **CDP 自动化断言 ×5**（技能脚本 + UTF-8 JSON 配置，验收后已删除）：五语均 `ok=true, failures=[]`、`assertions.locale` 正确、`optionCount=18`（auto + 17 语，末尾按 kk/ky/tg/tk/uz 顺序）、`documentDir/rootDir="ltr"`、`missing=[]`、`leaked=[]`；按钮标签 KK/KY/TG/TK/UZ，母语名 Қазақша/Кыргызча/Тоҷикӣ/Türkmençe/Oʻzbekcha 正确；placeholder 分别命中 `ЖИ жүргізушіден сұраңыз…/ЖИ алып баруучудан сураңыз…/Аз мизбони ЗҲ пурсед…/AI alyp baryjydan soraň…/AI boshlovchidan so‘rang…`。
+- **端到端问答（kk 抽样）**：`CTN-001 бағасы қанша?` 真实发送并回显（`questionCountAfter` +1）、`errorText=null`；回复为 mock 模式下**中文 RAG 模板**（与 ar/sw/my 轮一致——非中文自由问答在阶段 2 契约前不生成本地语回复，属既定设计），意图路由正确性由正则命中保障。
+- **截图目检 ×5**：Read 打开 kk 与 uz 抽检确认——切换器 18 项在列（kk/ky/tg/tk/uz 全见）、CUE 讲解区/商品卡/聊天区全部目标语渲染（kk：`Бірінші тауар: A немесе B гофры бар…`；uz：`CarpAI sanoat mahsulotlarining jonli efiriga xush kelibsiz…`）、加购按钮 `Себетке салуу/Savatga qo‘shish`。西里尔（kk/ky/tg）与拉丁变音（tk `ý/ň/ş`、uz `ʻ/‘`）无豆腐块。
+- **证据截图**：[live-i18n-kk-20261230.png](poc/live-2d-video/live-i18n-kk-20261230.png)、[live-i18n-ky-20261230.png](poc/live-2d-video/live-i18n-ky-20261230.png)、[live-i18n-tg-20261230.png](poc/live-2d-video/live-i18n-tg-20261230.png)、[live-i18n-tk-20261230.png](poc/live-2d-video/live-i18n-tk-20261230.png)、[live-i18n-uz-20261230.png](poc/live-2d-video/live-i18n-uz-20261230.png)。
+- **数据残留**：本机 OFBiz `8089`、Medusa `9000` 均无 LISTENING，:8000 为 mock 模式；QA 消息仅存 dev server 进程内存，未写 OFBiz/PostgreSQL，重启即净。临时 JSON 配置已删除。
+- **过程备注**：ky 首跑撞上 dev server 热重编译与临时配置未落盘的瞬态失败，补配置重跑后全绿；kk 配置首版误把不在 innerText 的 `Қазақша`（按钮 title）与拼错的英文词放进 `required`，修正后清零——均为验收配置问题，非代码回归。
+
+### 20.4 边界与后续
+
+- 五语为机器初翻，**待各语母语与工业品业务审核**：工业术语（波纹/楞型/理计重量/包装）、敬语口吻（哈/吉语 `-ыз/-із` 系、土库曼语敬语体系）、哈语拉丁化改革与 uz 双文字并存的长期策略、本地货币与数字格式。
+- 自由问答仍为英语确定性兜底；浏览器 SpeechSynthesis 五语音质/语音包因机器而异，不是生产 TTS；生产需云 TTS（先核实供应商对 kk/ky/tg/tk/uz 的语种覆盖与数据区域合规）或 CosyVoice 多语 PoC。
+- 全局站点导航/页脚/cookie 条、房间名、形象展示名仍为中文（历轮范围外）。
+- 本轮零新增依赖、未改后端契约/错误码。
+- 路线图剩余：§5.2 L3 行剩余小语种（如 mn-MN、az-AZ 等，字母体系逐语评估）；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
 
 ---
 
