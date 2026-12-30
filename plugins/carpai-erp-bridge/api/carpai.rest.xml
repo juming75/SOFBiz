@@ -909,4 +909,191 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 车间看板（管理端 JWT；operation 不加 auth 属性 = 默认 auth=true，对齐 /qc/v1/dashboard） -->
+    <resource name="mes-dashboard" path="/mes/v1/dashboard">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiMesDashboard"/>
+        </operation>
+    </resource>
+
+    <!-- ============ 检验流程引擎（IQC/IPQC/OQC，管理端 auth 会话） ============ -->
+
+    <resource name="qc-plans" path="/qc/v1/plans">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcListPlans"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcSavePlan"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-plan" path="/qc/v1/plans/{planId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcGetPlan"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-plan-activate" path="/qc/v1/plans/{planId}/activate">
+        <operation verb="post" produces="application/json">
+            <service name="carpaiQcActivatePlan"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-plan-disable" path="/qc/v1/plans/{planId}/disable">
+        <operation verb="post" produces="application/json">
+            <service name="carpaiQcDisablePlan"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-orders" path="/qc/v1/orders">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcListOrders"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcCreateOrder"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-order" path="/qc/v1/orders/{inspectionId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcGetOrder"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-order-start" path="/qc/v1/orders/{inspectionId}/start">
+        <operation verb="post" produces="application/json">
+            <service name="carpaiQcStartOrder"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-order-result" path="/qc/v1/orders/{inspectionId}/result">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcSubmitResult"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-order-cancel" path="/qc/v1/orders/{inspectionId}/cancel">
+        <operation verb="post" produces="application/json">
+            <service name="carpaiQcCancelOrder"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-order-dispositions" path="/qc/v1/orders/{inspectionId}/dispositions">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcCreateDisposition"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-disposition-decide" path="/qc/v1/dispositions/{dispositionId}/decide">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcDecideDisposition"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-disposition-execute" path="/qc/v1/dispositions/{dispositionId}/execute">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcExecuteDisposition"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-dashboard" path="/qc/v1/dashboard">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcDashboard"/>
+        </operation>
+    </resource>
+
+    <!-- ============ QC 统计分析（切片 1：检查表/帕累托/层别/直方图；AQL 查表） ============ -->
+
+    <resource name="qc-check-sheet" path="/qc/v1/analysis/check-sheet">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcCheckSheet"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-pareto" path="/qc/v1/analysis/pareto">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcPareto"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-stratify" path="/qc/v1/analysis/stratify">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcStratify"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-histogram" path="/qc/v1/analysis/histogram">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcHistogram"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-aql-lookup" path="/qc/v1/analysis/aql-lookup">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcAqlLookup"/>
+        </operation>
+    </resource>
+
+    <!-- ============ 组织/人员管理（Party 模型，管理端 auth 会话） ============ -->
+
+    <resource name="org-parties" path="/org/v1/parties">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiOrgListParties"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiOrgCreateParty"/>
+        </operation>
+    </resource>
+
+    <resource name="org-party" path="/org/v1/parties/{partyId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiOrgGetParty"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiOrgUpdateParty"/>
+        </operation>
+    </resource>
+
+    <resource name="org-party-status" path="/org/v1/parties/{partyId}/status">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiOrgSetPartyStatus"/>
+        </operation>
+    </resource>
+
+    <resource name="org-party-roles" path="/org/v1/parties/{partyId}/roles">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiOrgAssignRole"/>
+        </operation>
+    </resource>
+
+    <resource name="org-party-role-revoke" path="/org/v1/parties/{partyId}/roles/{roleTypeId}/revoke">
+        <operation verb="post" produces="application/json">
+            <service name="carpaiOrgRevokeRole"/>
+        </operation>
+    </resource>
+
+    <resource name="org-party-user-logins" path="/org/v1/parties/{partyId}/user-logins">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiOrgCreateUserLogin"/>
+        </operation>
+    </resource>
+
+    <resource name="org-user-login-enable" path="/org/v1/user-logins/{userLoginId}/enable">
+        <operation verb="post" produces="application/json">
+            <service name="carpaiOrgEnableUserLogin"/>
+        </operation>
+    </resource>
+
+    <resource name="org-user-login-disable" path="/org/v1/user-logins/{userLoginId}/disable">
+        <operation verb="post" produces="application/json">
+            <service name="carpaiOrgDisableUserLogin"/>
+        </operation>
+    </resource>
+
+    <resource name="org-roles" path="/org/v1/roles">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiOrgListRoles"/>
+        </operation>
+    </resource>
+
 </api>

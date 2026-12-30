@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  检验流程引擎服务（CarpaiQcServices.groovy + CarpaiQcSupport.groovy）。
+  与 api/carpai.rest.xml 中 /qc/v1/* 资源对应；管理端 auth="true"
+  （OFBiz REST JWT/Basic 会话），角色校验在服务层
+  （CARPAI_QC_INSPECTOR 检验员 / CARPAI_QC_REVIEWER 处置决策员 / FULLADMIN）。
+  实体：CarpaiQcPlan/CarpaiQcPlanItem/CarpaiQcOrder/CarpaiQcOrderItem/CarpaiQcDisposition。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CarpAI QC Inspection Services (IQC/IPQC/OQC plans, orders, dispositions, dashboard)</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <!-- ============ 检验方案（模板库） ============ -->
+
+    <service name="carpaiQcSavePlan" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcSavePlan">
+        <description>创建/更新检验方案与检验项（planId 为空创建，否则整单替换检验项）。</description>
+        <attribute name="planId" type="String" mode="IN" optional="true"/>
+        <attribute name="planName" type="String" mode="IN" optional="true"/>
+        <attribute name="planVersion" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="samplingType" type="String" mode="IN" optional="true"/>
+        <attribute name="sampleQty" type="String" mode="IN" optional="true"/>
+        <attribute name="aqlCode" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="items" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcActivatePlan" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcActivatePlan">
+        <description>方案启用（DRAFT/DISABLED → ACTIVE；同类型+产品唯一 ACTIVE 冲突返回 40919）。</description>
+        <attribute name="planId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcDisablePlan" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcDisablePlan">
+        <description>方案停用（ACTIVE → DISABLED）。</description>
+        <attribute name="planId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcListPlans" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcListPlans">
+        <description>检验方案列表（inspectionType/productId/statusId/planName 模糊）。</description>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="planName" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcGetPlan" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcGetPlan">
+        <description>检验方案详情（含检验项明细）。</description>
+        <attribute name="planId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 检验单（IQC/IPQC/OQC 流程） ============ -->
+
+    <service name="carpaiQcCreateOrder" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcCreateOrder">
+        <description>创建检验单：按方案抽样规则计算 sampleQty；planId 缺省自动匹配 ACTIVE 方案。</description>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceType" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceRefId" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="opSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="lotId" type="String" mode="IN" optional="true"/>
+        <attribute name="snId" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceQty" type="String" mode="IN" optional="true"/>
+        <attribute name="planId" type="String" mode="IN" optional="true"/>
+        <attribute name="sampleQty" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectorPartyId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="plannedDate" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcListOrders" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcListOrders">
+        <description>检验单列表（状态/类型/工单/工厂/产品/日期区间/单号过滤）。</description>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionNo" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcGetOrder" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcGetOrder">
+        <description>检验单详情（含检验记录明细与关联处置单）。</description>
+        <attribute name="inspectionId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcStartOrder" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcStartOrder">
+        <description>开始检验（QC_CREATED → QC_IN_PROGRESS）。</description>
+        <attribute name="inspectionId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcSubmitResult" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcSubmitResult">
+        <description>提交检验结果：写检验记录、汇总合格数；全 PASS → QC_PASSED，有 FAIL → QC_FAILED。</description>
+        <attribute name="inspectionId" type="String" mode="IN" optional="true"/>
+        <attribute name="records" type="java.util.List" mode="IN" optional="true"/>
+        <attribute name="completed" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcCancelOrder" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcCancelOrder">
+        <description>取消检验单（QC_CREATED/QC_IN_PROGRESS → QC_CANCELLED）。</description>
+        <attribute name="inspectionId" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 不合格处置 ============ -->
+
+    <service name="carpaiQcCreateDisposition" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcCreateDisposition">
+        <description>创建不合格处置单（检验单须 QC_FAILED；数量分配合计须等于 failQty）。</description>
+        <attribute name="inspectionId" type="String" mode="IN" optional="true"/>
+        <attribute name="dispositionType" type="String" mode="IN" optional="true"/>
+        <attribute name="qtyConceded" type="String" mode="IN" optional="true"/>
+        <attribute name="qtyToRework" type="String" mode="IN" optional="true"/>
+        <attribute name="qtyToReturn" type="String" mode="IN" optional="true"/>
+        <attribute name="qtyScrapped" type="String" mode="IN" optional="true"/>
+        <attribute name="reason" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcDecideDisposition" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcDecideDisposition">
+        <description>处置决策（PROPOSED → APPROVED/REJECTED；决策员 CARPAI_QC_REVIEWER/FULLADMIN）。</description>
+        <attribute name="dispositionId" type="String" mode="IN" optional="true"/>
+        <attribute name="decision" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcExecuteDisposition" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcExecuteDisposition">
+        <description>处置执行（APPROVED → EXECUTED；回填检验单 QC_DISPOSITIONED；REWORK 可挂返工工单）。</description>
+        <attribute name="dispositionId" type="String" mode="IN" optional="true"/>
+        <attribute name="reworkWorkEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 看板与统计（车间看板数据源） ============ -->
+
+    <service name="carpaiQcDashboard" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcDashboard">
+        <description>检验看板：状态分布/类型合格率/不良 Pareto/待检清单（facilityId/dateFrom/dateTo 过滤）。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ QC 统计分析（切片 1：检查表/帕累托/层别/直方图；AQL 查表） ============ -->
+
+    <service name="carpaiQcCheckSheet" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcCheckSheet">
+        <description>检查表：过滤范围内检验单台账（状态分布/已检数/不合格数汇总）。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcPareto" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcPareto">
+        <description>帕累托：FAIL 记录按维度聚合 + 累计百分比 + 关键少数（累计≤80%）标记。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="strataBy" type="String" mode="IN" optional="true"/>
+        <attribute name="topN" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcStratify" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcStratify">
+        <description>层别法：同窗口内按维度分组的不良记录数与不良率对比。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="strataBy" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcHistogram" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcHistogram">
+        <description>直方图：过滤范围内计量值 Sturges 等宽分箱（可按 itemName 过滤检验项）。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="itemName" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcAqlLookup" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcAqlLookup">
+        <description>AQL 查表：批量 → 样本量字码/样本量/接收数 Ac/拒收数 Re（GB/T 2828.1 水平 II 正常检验）。</description>
+        <attribute name="lotSize" type="Long" mode="IN" optional="false"/>
+        <attribute name="aql" type="String" mode="IN" optional="false"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

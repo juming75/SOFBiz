@@ -269,6 +269,38 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 | 422 | `42221` | 执行 cue 指定了 `locale` 但该语种译文缺失或未审核（非 `TRV_REVIEWED/TRV_PUBLISHED`），禁止未审核工业品脚本进公共播报链路 | OFBiz | 不重试；先完成该语种译文人工审核，或去掉 `locale` 用源文播报 |
 | 422 | `42262` | 直播多语参数非法：`locale/detectedLocale/replyLocale` 不在平台 21 语白名单、`translateStatusId/domainId/statusId` 枚举非法 | 双方 | 不重试；按 `message` 修正枚举取值 |
 
+### 2.16 检验流程引擎（IQC/IPQC/OQC）错误码（2026-12-30 新增）
+
+接口前缀为 OFBiz `/rest/carpai/qc/v1/*`（方案 plans、检验单 orders、处置 dispositions、看板 dashboard），管理端 REST 会话鉴权 + 服务层角色校验：`CARPAI_QC_INSPECTOR`（检验员：方案维护/建单/开始/提交/取消/发起处置）、`CARPAI_QC_REVIEWER`（处置决策员：批准/驳回/执行处置）、`FULLADMIN` 直通。检验单状态机 `QC_CREATED → QC_IN_PROGRESS → QC_PASSED / QC_FAILED →(处置 EXECUTED) QC_DISPOSITIONED / QC_CANCELLED`。MES 质检回传（`/mes/v1/quality-results`）携带 `inspectionId/inspectionNo` 时自动挂单推进，挂单失败优雅降级记入 `data.inspectionAttachMessage`，不阻塞回传主流程。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40312` | 非检验员/处置决策员（非 `FULLADMIN`/`CARPAI_QC_INSPECTOR`/`CARPAI_QC_REVIEWER`）访问方案维护、建单、开始检验、提交结果、取消、处置发起/决策/执行 | OFBiz | 不重试；切换有权限账号或申请对应安全组 |
+| 404 | `40438` | 检验方案（CarpaiQcPlan）不存在或非 ACTIVE 不可用于建单引用 | OFBiz | 不重试；核对 planId 或先启用方案 |
+| 404 | `40439` | 检验单（CarpaiQcOrder）按 inspectionId 查询/操作不存在 | OFBiz | 不重试；核对检验单号或刷新列表 |
+| 404 | `40440` | 处置单（CarpaiQcDisposition）按 dispositionId 决策/执行不存在 | OFBiz | 不重试；核对处置单号 |
+| 409 | `40919` | 检验单/方案状态冲突：状态机非法迁移（终态再提交、QC_CREATED 直接无效操作）、方案版本唯一约束冲突、同类型同产品多 ACTIVE 方案、已判定不合格再提交结果、处置数量合计≠不合格数 | OFBiz | 不重试；按当前状态调用对应动作或刷新列表 |
+| 409 | `40920` | 处置单状态冲突：非 PROPOSED 决策、非 APPROVED 执行、同检验单存在在途处置单 | OFBiz | 不重试；先完成在途处置决策 |
+| 422 | `42263` | 检验参数非法：`inspectionType` 不在 IQC/IPQC/OQC/FCT、`sourceType/samplingType/itemType/verdict/dispositionType` 枚举非法、数量非正或越界（sampleQty>sourceQty）、FAIL 记录缺 defectCode、处置数量为负或合计不等于 failQty、引用的 Product/Facility/Party/WorkEffort 不存在、日期不可解析 | OFBiz | 不重试；按 `message` 修正参数后重试 |
+
+### 2.16.1 QC 统计分析错误码（切片 1 新增，2026-12-30）
+
+接口前缀为 OFBiz `/rest/carpai/qc/v1/analysis/*`（检查表 check-sheet、帕累托 pareto、层别 stratify、直方图 histogram、AQL 查表 aql-lookup），全部只读统计、管理端 REST 会话鉴权。复用 42263 覆盖统计参数非法：`strataBy` 不在 defectCode/itemType/facilityId（层别另含 inspectionType）、`topN` 非正或超 100、`lotSize` 非正整数、`aql` 不在 0.25/0.4/0.65/1.0/1.5/2.5/4.0、直方图计量值样本不足（<2 个 measuredValue）、日期不可解析。无新增专属错误码。
+
+### 2.17 组织/人员管理（Party 模型）错误码（2026-12-30 新增）
+
+接口前缀为 OFBiz `/rest/carpai/org/v1/*`（主体 parties、角色 roles、登录账号 user-logins），管理端 REST 会话鉴权 + 服务层角色校验：`CARPAI_ORG_ADMIN`（组织管理员：主体/角色/账号全流程维护）、`FULLADMIN` 直通。基于 OFBiz 标准 Party/Person/PartyGroup/PartyRole/RoleType/UserLogin 模型，无自建实体；建账号经 OFBiz `createUserLogin` 服务加密密码；内置 `admin` 账号拒绝停用。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40313` | 非组织管理员（非 `FULLADMIN`/`CARPAI_ORG_ADMIN`）访问主体列表/详情/创建/更新/状态、角色分配/撤销/字典、账号创建/启停 | OFBiz | 不重试；切换有权限账号或申请 CARPAI_ORG_ADMIN 安全组 |
+| 404 | `40441` | 主体（Party）按 partyId 查询/更新/状态/角色/账号操作不存在 | OFBiz | 不重试；核对主体 ID 或先创建 |
+| 404 | `40442` | 登录账号（UserLogin）按 userLoginId 启停操作不存在 | OFBiz | 不重试；核对账号 ID 或先创建 |
+| 404 | `40443` | 主体未分配该角色（PartyRole 撤销时不存在） | OFBiz | 不重试；刷新角色列表 |
+| 409 | `40921` | 组织档案冲突：自定义 partyId 重复、userLoginId 已存在、createUserLogin 服务拒绝（密码策略等） | OFBiz | 不重试；改用系统生成 ID 或换账号名/符合密码策略 |
+| 422 | `42264` | 组织参数非法：`partyTypeId` 不在 PERSON/PARTY_GROUP、PERSON 缺姓名或 PARTY_GROUP 缺组织名、`statusId` 枚举非法、roleTypeId 不存在、userLoginId 缺失、密码少于 5 位或两次输入不一致、尝试停用内置 admin | OFBiz | 不重试；按 `message` 修正参数后重试 |
+
+
 ## 3. 传输层错误（默认不进入业务信封）
 
 下表只登记由 HTTP 框架、REST 网关或代理层直接产生的传输错误。OFBiz 服务层 `fail()` 显式返回的鉴权兜底码 `40104` 与 `40301` 属于统一业务信封，已在 §2 注册，不在本表重复登记。
