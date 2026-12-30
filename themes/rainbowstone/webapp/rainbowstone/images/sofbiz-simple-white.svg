@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SOFBiz 品牌标识：字母 S（替换 Apache OFBiz 橙色+蓝色大圆盘图标） -->
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="50" viewBox="0 0 44 50">
+  <defs>
+    <linearGradient id="sGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F5A623"/>
+      <stop offset="1" stop-color="#2F6FBA"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sGrad)" d="M22 1 L41 12 L41 38 L22 49 L3 38 L3 12 Z"/>
+  <text x="22" y="36" text-anchor="middle" font-family="Helvetica, Arial, sans-serif"
+        font-size="30" font-weight="bold" fill="#FFFFFF">S</text>
+</svg>

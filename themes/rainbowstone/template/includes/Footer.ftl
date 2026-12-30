@@ -20,8 +20,7 @@ under the License.
 <div id="footer">
     <span>${nowTimestamp?datetime?string.short} - <a href="<@ofbizUrl>ListTimezones</@ofbizUrl>">${timeZone.toZoneId().getDisplayName(Static["java.time.format.TextStyle"].FULL_STANDALONE, locale)}</a></span>
     <span>${uiLabelMap.CommonCopyright} (c) 2001-${nowTimestamp?string("yyyy")}
-        <a href="http://www.apache.org" target="_blank">The Apache Software Foundation</a>. ${uiLabelMap.CommonPoweredBy}
-        <a href="http://ofbiz.apache.org" target="_blank">Apache OFBiz.</a> ${uiLabelMap.CommonRelease}
+        SOFBiz. ${uiLabelMap.CommonRelease}
         <#include "ofbizhome://VERSION" ignore_missing=true/>
         <#include "ofbizhome://runtime/GitInfo.ftl" ignore_missing=true/>
     </span>
