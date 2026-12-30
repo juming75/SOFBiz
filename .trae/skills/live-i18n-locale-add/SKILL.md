@@ -15,7 +15,7 @@ description: Add a viewer language to SOFBiz live i18n — locale registry, full
 - 用户只说「继续推进下一语种」→ **必须先问**：该仓库没有冻结的语种顺序，方案文档 `docs/research/live-avatar-multilingual-plan.md` §5.2/§12 把后续语种列为按客户订单排期。用 `AskUserQuestion` 给 2–4 个候选并把推荐项放第一、label 加「(推荐)」，选项要带工程风险说明：
   - 拉丁/西里尔字母 + 空格分词语种（如 de-DE）路径最顺，复用本技能全套件。
   - `my-MM` 曾在 2026-12-28 被明确暂缓（缅甸文 shaping/无空格分词/字体）；**2026-12-29 用户显式指令「继续推进缅甸语」后已落地（§17）**。规则不变：不要替用户翻转暂缓决定，但用户点名时直接做，并按 §6 做 shaping/豆腐块目检（本轮 Windows Myanmar Text + headless Edge 通过，无空格长词换行仍需更多真实内容目检）。
-  - `ar` 已于 2026-12-29 第六轮落地（§18）：裸码 `ar` + `LIVE_RTL_LOCALES/isRtlLiveLocale`，Provider 同步 `<html dir>`（卸载还原），房间根节点 SSR 直出 `dir`。后续再做 RTL 语种（如 he）复用同一套件；注意 `/live` 广场/回放/切片页尚未做 RTL 验收，物理方向类与图标未迁移逻辑属性。
+  - `ar` 已于 2026-12-29 第六轮落地（§18）：裸码 `ar` + `LIVE_RTL_LOCALES/isRtlLiveLocale`，Provider 同步 `<html dir>`（卸载还原），房间根节点 SSR 直出 `dir`。后续再做 RTL 语种（如 he）复用同一套件；`/live` 广场/回放/切片页已于 2026-12-30 补验收并接入 `lib/live/i18n/live-dir-sync.tsx` 的 `LiveDirSync`（仅同步 `<html>` lang/dir，不做字典翻译）；物理方向类与图标未迁移逻辑属性。验收 dir 前先确认 SSR HTML 无 `LiveServiceUnavailable`（:8000 可能以 `OFBIZ_LIVE_MOCK=false` 运行而 OFBiz 未启动，页面落错误态），且须等 hydration 后读 dir（SSR 阶段 html 无 dir 属性）。
   - 中亚五语 kk/ky/tg/tk/uz 已于 2026-12-30 第八轮落地（§20）：按现网主力文字 kk/ky/tg 西里尔、tk/uz 拉丁，五个裸码一次切片；哈语拉丁化改革与 uz 双文字并存是长期策略待决策项，若客户点名第二套文字体系再开增量切片。
   - 剩余小语种 az/mn/hy/fa 已于 2026-12-30 第九轮落地（§21）：az 拉丁、mn 西里尔、hy 自有字母、**fa 为第二个 RTL 语种**（入 `LIVE_RTL_LOCALES`，复用 ar 的 dir 同步套件，CDP 断言 `expectDocumentDir:"rtl"`）。写西里尔语字典/内容时严禁词内混入拉丁字母（写完跑「拉丁-西里尔相邻」正则扫描验证）。
   - 日/韩按 §5 明确**不做**，除非用户出示真实客户订单驱动。

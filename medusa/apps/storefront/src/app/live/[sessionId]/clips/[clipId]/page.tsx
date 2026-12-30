@@ -8,6 +8,7 @@ import { TrackView } from "@/components/growth/track-view"
 import { getGrowthClip } from "@/lib/data/growth"
 import { listProductsByIds } from "@/lib/data/products"
 import { getLiveSessionState, LiveApiError } from "@/lib/live/client"
+import { LiveDirSync } from "@/lib/live/i18n/live-dir-sync"
 import { absoluteUrl, breadcrumbJsonLd, videoObjectJsonLd } from "@/lib/seo"
 
 export const revalidate = 300
@@ -47,8 +48,17 @@ function formatDuration(totalSeconds: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`
 }
 
-export default async function ClipPage({ params }: { params: Params }) {
+export default async function ClipPage({
+  params,
+  searchParams,
+}: {
+  params: Params
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { sessionId, clipId } = await params
+  const resolved = searchParams ? await searchParams : {}
+  const langParam = resolved.lang
+  const urlLang = Array.isArray(langParam) ? (langParam[0] ?? null) : (langParam ?? null)
   const clip = await getGrowthClip(clipId)
   if (!clip || clip.live_session_id !== sessionId) notFound()
 
@@ -68,6 +78,7 @@ export default async function ClipPage({ params }: { params: Params }) {
 
   return (
     <div className="shell py-10">
+      <LiveDirSync urlLang={urlLang} />
       <TrackView event="clip_view" objectType="clip" objectId={clip.id} />
       <JsonLd
         data={videoObjectJsonLd({

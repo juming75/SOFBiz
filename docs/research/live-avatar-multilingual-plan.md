@@ -739,7 +739,7 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 ### 18.5 边界与后续
 
 - 阿语为机器初翻（MSA），**待阿拉伯语母语与工业品业务审核**：术语（瓦楞/楞型、Q235B 牌号、理计重量）、方言选择（海湾/埃及/马格里布）、正式口吻、阿拉伯-印度数字与货币格式、日期（伊斯兰历可选）、阿语标点与引号方向。
-- RTL 本轮覆盖直播域布局方向；**物理方向工具类与少量图标未做逻辑属性迁移**，当前无视觉故障，但设计走查时应统一为 Tailwind 逻辑属性（`ms-/me-/ps-/pe-/start-/end-/text-start`）并修正返回/播放等方向性图标在 RTL 下的翻转；`/live` 广场页、回放页、切片页未在本轮 RTL 验收范围（它们复用部分直播组件但页面骨架不同，需要单独一轮）。
+- RTL 本轮覆盖直播域布局方向；**物理方向工具类与少量图标未做逻辑属性迁移**，当前无视觉故障，但设计走查时应统一为 Tailwind 逻辑属性（`ms-/me-/ps-/pe-/start-/end-/text-start`）并修正返回/播放等方向性图标在 RTL 下的翻转；`/live` 广场页、回放页、切片页未在本轮 RTL 验收范围（~~需要单独一轮~~ 已于 2026-12-30 §21.5 补验收并修复：三页接入 `LiveDirSync` 组件按 `?lang` 同步 `<html dir>`）。
 - 全局站点导航/页脚/cookie 条/AI 导购悬浮钮、房间名 `CarpAI 工业品直播厅`、形象展示名（小C 等）仍为中文；`<html dir=rtl>` 会让这些范围外中文区域也镜像，若业务不希望商城全局 chrome 跟随直播语种翻转，后续可把 dir 仅保留在直播根节点（撤回 Provider 的 html effect）或等全局 chrome 多语化后再启用整文档 RTL。
 - 自由问答仍为英语确定性兜底；浏览器 SpeechSynthesis 阿语音质/语音包因机器而异，不是生产 TTS；生产需云 TTS（先核实供应商 `ar` 语种、方言与数据区域合规）或 CosyVoice 多语 PoC。
 - 形象文化适配未做：现有主播形象为露肩礼服女性形象，中东市场可能需要更保守着装/专门形象版本（§5.1 已列），属于数字人资产任务而非 i18n 切片。
@@ -881,6 +881,14 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 - 全局站点导航/页脚/cookie 条、房间名、形象展示名仍为中文（历轮范围外）。
 - 本轮零新增依赖、未改后端契约/错误码。
 - 路线图剩余：§5.2 L3 行只剩更边缘小语种；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
+
+### 21.5 追加切片：广场/回放/切片页 RTL 验收与修复（2026-12-30，用户「逐项处理」指令）
+
+- **问题**：§18 遗留「`/live` 广场页、回放页、切片页未做 RTL 验收」。实测三页 `?lang=fa/ar` 下 `html dir=null / lang=zh-CN`——页面是纯服务端中文组件，不挂 `LiveLocaleProvider`，RTL 分享链接进来方向不跟随。
+- **修复**：新增 [live-dir-sync.tsx](../../medusa/apps/storefront/src/lib/live/i18n/live-dir-sync.tsx)（轻量客户端组件：仅按 `?lang` 同步 `<html>` 的 lang/dir，离开还原，不做字典翻译）；广场 [live/page.tsx](../../medusa/apps/storefront/src/app/live/page.tsx)、[replay/page.tsx](../../medusa/apps/storefront/src/app/live/[sessionId]/replay/page.tsx)、[clips/[clipId]/page.tsx](../../medusa/apps/storefront/src/app/live/[sessionId]/clips/[clipId]/page.tsx) 三页接入 `<LiveDirSync urlLang={urlLang} />` 并各自从 searchParams 读 `lang`。
+- **验证**：`tsc=0`；CDP 探针（headless Edge）：广场/回放/房间三页 `?lang=fa` 均 `dir=rtl, lang=fa, bodyDir=rtl`，`?lang=ar` 同过，zh 无 lang 参数回归 `dir=ltr`；截图目检广场与回放页镜像正常（中文内容随 html 镜像属既定边界，见 §18）。
+- **验收环境教训**：本机 :8000 曾被以 `OFBIZ_LIVE_MOCK=false` 重启（另一会话），而 OFBiz 8089 未监听，直播页全部落到 `LiveServiceUnavailable` 错误态——RTL 探针最初读到的「无效页面」实为错误态而非代码回归。已按 mock 口径重启（`OFBIZ_LIVE_MOCK=true NEXT_PUBLIC_LIVE_MOCK=true`）；**验收直播页前先确认 SSR HTML 无 `LiveServiceUnavailable`，再断言 dir**。探针还须等 hydration 后再读 dir（effect 客户端写入，SSR 阶段 html 无 dir 属性）。
+- 物理方向类（`ml/mr/left`）与方向图标未迁移逻辑属性维持已知边界（当前无视觉故障）；「撤回 html dir effect 只保留根节点 dir」的备选未采纳——广场/回放页无根节点 dir 载体，且全局 chrome 镜像为既定可接受边界。
 
 ---
 

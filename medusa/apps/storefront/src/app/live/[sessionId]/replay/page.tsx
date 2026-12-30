@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { JsonLd } from "@/components/seo/json-ld"
 import { getLiveSessionState, LiveApiError } from "@/lib/live/client"
 import { listGrowthClips } from "@/lib/data/growth"
+import { LiveDirSync } from "@/lib/live/i18n/live-dir-sync"
 import { breadcrumbJsonLd, videoObjectJsonLd } from "@/lib/seo"
 
 export const dynamic = "force-dynamic"
@@ -51,8 +52,17 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   }
 }
 
-export default async function LiveReplayPage({ params }: { params: Params }) {
+export default async function LiveReplayPage({
+  params,
+  searchParams,
+}: {
+  params: Params
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { sessionId } = await params
+  const resolved = searchParams ? await searchParams : {}
+  const langParam = resolved.lang
+  const urlLang = Array.isArray(langParam) ? (langParam[0] ?? null) : (langParam ?? null)
   let state
   try {
     state = await getLiveSessionState(sessionId)
@@ -62,6 +72,7 @@ export default async function LiveReplayPage({ params }: { params: Params }) {
     }
     return (
       <div className="flex min-h-screen flex-col bg-[#f6f7f9]">
+        <LiveDirSync urlLang={urlLang} />
         <SiteHeader />
         <main className="shell flex max-w-2xl flex-col items-start gap-4 py-16">
           <span className="border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold tracking-widest text-red-700">
@@ -94,6 +105,7 @@ export default async function LiveReplayPage({ params }: { params: Params }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f6f7f9]">
+      <LiveDirSync urlLang={urlLang} />
       <SiteHeader />
       {recordingUrl ? (
         <JsonLd

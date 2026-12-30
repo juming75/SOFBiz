@@ -6,6 +6,7 @@ import { LiveSquareCard } from "@/components/live/live-square-card"
 import { AiBadge } from "@/components/live/live-badges"
 import { LIVE_MOCK_PUBLIC } from "@/lib/live/config"
 import { listLiveRooms, listLiveSessions } from "@/lib/live/client"
+import { LiveDirSync } from "@/lib/live/i18n/live-dir-sync"
 import type { LiveRoomListResponse } from "@/lib/live/types"
 
 export const metadata: Metadata = {
@@ -30,7 +31,14 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic"
 
-export default async function LiveSquarePage() {
+export default async function LiveSquarePage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const resolved = searchParams ? await searchParams : {}
+  const langParam = resolved.lang
+  const urlLang = Array.isArray(langParam) ? (langParam[0] ?? null) : (langParam ?? null)
   let roomsResp: LiveRoomListResponse = { items: [], count: 0 }
   let serviceError: string | null = null
   try {
@@ -58,6 +66,7 @@ export default async function LiveSquarePage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f6f7f9]">
+      <LiveDirSync urlLang={urlLang} />
       <SiteHeader />
 
       <main className="flex-1">
