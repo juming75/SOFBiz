@@ -230,6 +230,45 @@
 | 422 | `42257` | 冲销数量超过未冲销余额、缺少原因码/明细/目标仓，或把客户退货误走人工冲销（应走 `carpaiReceiveReturn`） | OFBiz | 不重试；按 `message` 修正数量、原因或改走退货流程 |
 | 422 | `42258` | 直播库存策略非法：来源不是 INDEPENDENT/FACILITY_ATP、安全库存为负、FACILITY_ATP 仓库/映射无法解析 | OFBiz | 不重试；补齐仓库映射或改用独立配额 |
 
+### 2.13 平台商家入驻（ONB-1）错误码（2026-12-30 新增）
+
+接口前缀为 OFBiz `/rest/carpai/merchant/*`；入驻申请、资质、审核与审核通过后的开店编排权威在 OFBiz，Medusa BFF/Admin 仅做渠道与审核台。统一信封 `{ code, message, httpResponseStatus, data }`；申请人侧服务要求登录经办人，审核侧要求 `FULLADMIN` 或 `CARPAI_ONB_REVIEWER`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40311` | 非审核员（非 `FULLADMIN`/`CARPAI_ONB_REVIEWER`）访问审核队列/审核动作/开通重试；或非申请主体成员访问、修改他人入驻申请与资质 | OFBiz | 不重试；切换有权限账号或仅操作本人申请 |
+| 404 | `40433` | 按 applicationNo/qualificationId 查询的入驻申请、资质件或审核单不存在，或对当前角色不可见（不泄露存在性） | OFBiz | 不重试；核对单号或重新发起申请 |
+| 409 | `40916` | 同一 USCC 已存在在途入驻申请（SUBMITTED/REVIEWING/SUPPLEMENT）；申请状态非法迁移（如未受理直接通过、终态再操作、非补正态调用重新提交）；开店编排幂等状态冲突 | OFBiz | 不重试；继续既有申请或按当前状态调用对应动作，失败可走 provision-retry |
+| 422 | `42259` | 入驻申请材料非法：USCC 长度/校验位错误、店型不在 MST_FACTORY/MST_DEALER/MST_CATEGORY、联系人手机/邮箱格式非法、缺企业名称/法定代表人/店铺名/经营类目、提交时缺营业执照、授权经销店缺品牌授权书、未勾选入驻协议、资质类型/附件元数据非法 | OFBiz | 不重试；按 `message` 与字段明细补齐修正后重新提交 |
+
+### 2.14 MES 集成（自研 MES 双向对接）错误码（2026-12-30 新增）
+
+MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes/v1/*` 的映射见 [../mappings/mes-integration.md](../mappings/mes-integration.md)）；OFBiz→MES 下发为服务层出站调用。MES 写接口强制 `X-Api-Key` + `X-Signature`（HMAC-SHA256，签名串 = 原始 body + `X-Timestamp`）+ `X-Timestamp`（±300s 防重放窗口）+ `X-Nonce` + `Idempotency-Key`，全部在服务层自验（`auth="false"`，不依赖 OFBiz 登录态）。统一信封 `{ code, message, httpResponseStatus, data }`；幂等重放返回首次处理结果并带 `data.idempotentReplay=true`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 401 | `40107` | MES API Key 无效、HMAC 签名校验失败、`X-Timestamp` 超出 ±300s 时间窗或 `X-Nonce` 重放 | OFBiz | 不重试；核对密钥/签名串（body+timestamp）/时钟同步与 nonce 唯一性 |
+| 404 | `40434` | MES 完工/质量/工时回报引用的工单（WorkEffort，经 `workEffortId` 或 MES `woId` 映射）不存在 | OFBiz | 不重试；先下发工单并确认同步档案后重放回报 |
+| 404 | `40435` | MES 同步档案（工单同步/回报台账/事件台账）不存在 | OFBiz | 不重试；核对档案 ID |
+| 409 | `40917` | MES 回报幂等冲突：同 `Idempotency-Key`/`reportId`/`consumptionId`/`eventId` 但内容哈希不一致，或工单状态不允许该回报（如已完工再报完工） | OFBiz | 不重试；核对既有回报内容或刷新工单状态；内容一致的重放直接返回首次结果（非错误） |
+| 422 | `42260` | MES 回传参数非法（完工/工时/质量/物料消耗必填字段缺失、数量非正、`inspectionType` 不在 IQC/IPQC/OQC/FCT、`result` 不在 PASS/FAIL/REWORK、日期不可解析、事件信封缺 `eventId`/`eventType`/`payload`） | OFBiz | 不重试；按 `message` 修正回报体 |
+| 422 | `42261` | MES 物料消耗批次不存在或消耗后库存不足（`items[].productId` 无 `lotId` 批次档案，或 `quantity` 超过批次可用量） | OFBiz | 不重试；核对批次发料单与批次库存 |
+| 502 | `50205` | OFBiz→MES 下发被拒或不可达（MES 服务未配置真实基址保持 fail-closed、非 2xx、连接超时；`message` 带原因与 MES 响应） | OFBiz | 可重试；配置 `carpai.mes.endpoint` 后重试，持续失败检查 MES 可用性 |
+
+守恒对账（`finishedGoodQty + scrapQty + reworkQty` 与 `qtyPlanned` 偏差超阈值）不返回错误码，按契约在响应 `data.conservationCheck` 内标注 `OK/DEVIATION` 与偏差值，并写告警台账（message 前缀 `MES-CONSERVATION`）。
+
+### 2.15 直播多语（阶段 2 契约化）错误码（2026-12-30 新增）
+
+直播多语接口前缀为 OFBiz `/rest/carpai/live/cues/{scriptCueId}/i18n*` 与 `/rest/carpai/live/i18n/glossary*`（cue 译文子表 `CarpaiLiveCueI18n`、术语库 `CarpaiI18nGlossary`）；`carpaiLiveRunCue`/`carpaiLiveRobotReply`/`carpaiLivePostMessage` 新增 `locale` 等入参共用本段。审核状态机 `TRV_DRAFT/TRV_MT → TRV_REVIEWED → TRV_PUBLISHED`（另有 `TRV_STALE` 源文过期）。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 404 | `40436` | cue 译文（CarpaiLiveCueI18n）按 `(scriptCueId, locale)` 查询/更新/删除不存在 | OFBiz | 不重试；刷新译文列表或先创建 |
+| 404 | `40437` | 术语库条目（CarpaiI18nGlossary）不存在 | OFBiz | 不重试；刷新术语列表 |
+| 409 | `40918` | 直播多语唯一约束冲突：同 cue 同 locale 重复创建译文，或同 `(sourceLang,targetLang,domainId,sourceTerm)` 重复建术语 | OFBiz | 不重试；改为 PATCH 更新既有译文/术语 |
+| 422 | `42221` | 执行 cue 指定了 `locale` 但该语种译文缺失或未审核（非 `TRV_REVIEWED/TRV_PUBLISHED`），禁止未审核工业品脚本进公共播报链路 | OFBiz | 不重试；先完成该语种译文人工审核，或去掉 `locale` 用源文播报 |
+| 422 | `42262` | 直播多语参数非法：`locale/detectedLocale/replyLocale` 不在平台 21 语白名单、`translateStatusId/domainId/statusId` 枚举非法 | 双方 | 不重试；按 `message` 修正枚举取值 |
+
 ## 3. 传输层错误（默认不进入业务信封）
 
 下表只登记由 HTTP 框架、REST 网关或代理层直接产生的传输错误。OFBiz 服务层 `fail()` 显式返回的鉴权兜底码 `40104` 与 `40301` 属于统一业务信封，已在 §2 注册，不在本表重复登记。

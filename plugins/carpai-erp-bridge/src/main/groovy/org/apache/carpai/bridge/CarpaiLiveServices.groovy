@@ -652,6 +652,321 @@ Map carpaiLiveDeleteCue() {
 }
 
 // ──────────────────────────────────────────────────────────────────────
+// 3.5 讲解 cue 多语译文（阶段 2 契约化，方案 §6.1）
+// 审核状态机：TRV_DRAFT/TRV_MT → TRV_REVIEWED → TRV_PUBLISHED；源文变更后 TRV_STALE。
+// 工业品参数/价格/认证话术只有 REVIEWED/PUBLISHED（且非 STALE）才允许进公共音轨（carpaiLiveRunCue 校验）。
+// ──────────────────────────────────────────────────────────────────────
+
+/** 平台支持语种白名单（storefront 已注册 21 语，方案 §5）；不在表内的 locale 返回 422/42262 */
+private static final List<String> CARPAI_LIVE_LOCALES = [
+        'zh-CN', 'en-US', 'fr-FR', 'ru-RU', 'vi-VN', 'th-TH', 'km-KH', 'lo-LA', 'de-DE',
+        'my-MM', 'ar', 'sw', 'kk-KZ', 'ky-KG', 'tg-TJ', 'tk-TM', 'uz-UZ', 'az-AZ', 'mn-MN',
+        'hy-AM', 'fa-IR'
+]
+
+private boolean isValidLocale(String locale) {
+    return locale != null && CARPAI_LIVE_LOCALES.contains(locale)
+}
+
+/** GET /rest/carpai/live/cues/{scriptCueId}/i18n?locale=xx — 查询 cue 译文（可按 locale 过滤） */
+Map carpaiLiveListCueI18n() {
+    try {
+        GenericValue cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                .where('scriptCueId', parameters.scriptCueId).queryOne()
+        if (cue == null) return fail(404, 40404, "讲解 cue 不存在: ${parameters.scriptCueId}")
+        Map<String, Object> cond = [scriptCueId: parameters.scriptCueId]
+        String locale = parameters.locale?.toString()?.trim()
+        if (locale) {
+            if (!isValidLocale(locale)) return fail(422, 42262, "不支持的 locale: ${locale}")
+            cond.locale = locale
+        }
+        List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
+                .where(cond).orderBy('locale').queryList()
+        return ok([items: rows.collect { cueI18nMap(it) }, count: rows.size()])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "查询 cue 译文失败: ${e.message}")
+    }
+}
+
+/**
+ * POST /rest/carpai/live/cues/{scriptCueId}/i18n — 新增译文（upsert 语义按 (scriptCueId, locale) 唯一约束）。
+ * body: locale(必填), cueText(必填), translateStatusId(默认 TRV_DRAFT),
+ *       ttsProvider, ttsVoice, ttsAssetUrl, durationMs, subtitleUrl
+ */
+Map carpaiLiveCreateCueI18n() {
+    try {
+        GenericValue cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                .where('scriptCueId', parameters.scriptCueId).queryOne()
+        if (cue == null) return fail(404, 40404, "讲解 cue 不存在: ${parameters.scriptCueId}")
+        GenericValue cueSession = findSession(cue.getString('liveSessionId'))
+        if (cueSession == null) return fail(404, 40403, "直播场次不存在: ${cue.getString('liveSessionId')}")
+        Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
+        if (denied != null) return denied
+
+        String locale = parameters.locale?.toString()?.trim()
+        if (!locale) return fail(400, 40001, '缺少 locale')
+        if (!isValidLocale(locale)) return fail(422, 42262, "不支持的 locale: ${locale}")
+        String cueText = parameters.cueText?.toString()?.trim()
+        if (!cueText) return fail(400, 40001, '缺少 cueText')
+        String translateStatusId = parameters.translateStatusId?.toString()?.trim() ?: 'TRV_DRAFT'
+        if (!(translateStatusId in ['TRV_DRAFT', 'TRV_MT', 'TRV_REVIEWED', 'TRV_PUBLISHED'])) {
+            return fail(422, 42262, "translateStatusId 非法: ${translateStatusId}（可用 TRV_DRAFT/TRV_MT/TRV_REVIEWED/TRV_PUBLISHED）")
+        }
+
+        GenericValue existing = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
+                .where('scriptCueId', parameters.scriptCueId, 'locale', locale).queryOne()
+        if (existing != null) return fail(409, 40918, "该 cue 已存在 ${locale} 译文，请改用 PATCH 更新: ${parameters.scriptCueId}")
+
+        GenericValue row = delegator.create('CarpaiLiveCueI18n', [
+                cueI18nId            : delegator.getNextSeqId('CarpaiLiveCueI18n'),
+                scriptCueId          : parameters.scriptCueId,
+                locale               : locale,
+                cueText              : cueText,
+                translateStatusId    : translateStatusId,
+                ttsProvider          : parameters.ttsProvider ?: null,
+                ttsVoice             : parameters.ttsVoice ?: null,
+                ttsAssetUrl          : parameters.ttsAssetUrl ?: null,
+                durationMs           : parseLongOrNull(parameters.durationMs),
+                subtitleUrl          : parameters.subtitleUrl ?: null,
+                sourceHash           : sha256Hex(cue.getString('cueText') ?: ''),
+                lastReviewedByUserLogin: 'TRV_REVIEWED'.equals(translateStatusId) || 'TRV_PUBLISHED'.equals(translateStatusId) ? currentUserLoginId() : null,
+                lastReviewedDate     : 'TRV_REVIEWED'.equals(translateStatusId) || 'TRV_PUBLISHED'.equals(translateStatusId) ? UtilDateTime.nowTimestamp() : null,
+                createdDate          : UtilDateTime.nowTimestamp(),
+        ])
+        return ok(cueI18nMap(row), 201)
+    } catch (Exception e) {
+        if (isUniqueViolation(e, 'CARPAI_LCI_CUE_LOCALE_UQ')) {
+            return fail(409, 40918, "该 cue 已存在该语种译文（并发冲突）: ${parameters.scriptCueId}")
+        }
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "新增 cue 译文失败: ${e.message}")
+    }
+}
+
+/** PATCH /rest/carpai/live/cues/{scriptCueId}/i18n/{locale} — 更新译文（含审核动作）。 */
+Map carpaiLiveUpdateCueI18n() {
+    try {
+        GenericValue cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                .where('scriptCueId', parameters.scriptCueId).queryOne()
+        if (cue == null) return fail(404, 40404, "讲解 cue 不存在: ${parameters.scriptCueId}")
+        GenericValue cueSession = findSession(cue.getString('liveSessionId'))
+        if (cueSession == null) return fail(404, 40403, "直播场次不存在: ${cue.getString('liveSessionId')}")
+        Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
+        if (denied != null) return denied
+
+        String locale = parameters.locale?.toString()?.trim()
+        if (!locale) return fail(400, 40001, '缺少 locale')
+        if (!isValidLocale(locale)) return fail(422, 42262, "不支持的 locale: ${locale}")
+        GenericValue row = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
+                .where('scriptCueId', parameters.scriptCueId, 'locale', locale).queryOne()
+        if (row == null) return fail(404, 40436, "cue 译文不存在: ${parameters.scriptCueId} / ${locale}")
+
+        copyIfPresent(row, parameters, ['cueText', 'ttsProvider', 'ttsVoice', 'ttsAssetUrl', 'subtitleUrl'])
+        if (parameters.containsKey('durationMs') && parameters.durationMs != null) {
+            row.set('durationMs', parseLongOrNull(parameters.durationMs))
+        }
+        if (parameters.containsKey('translateStatusId') && parameters.translateStatusId != null) {
+            String next = parameters.translateStatusId.toString().trim()
+            if (!(next in ['TRV_DRAFT', 'TRV_MT', 'TRV_REVIEWED', 'TRV_PUBLISHED', 'TRV_STALE'])) {
+                return fail(422, 42262, "translateStatusId 非法: ${next}")
+            }
+            row.set('translateStatusId', next)
+            // 审核/发布留痕；回到草稿/机翻/过期态时清空审核人
+            if (next in ['TRV_REVIEWED', 'TRV_PUBLISHED']) {
+                row.set('lastReviewedByUserLogin', currentUserLoginId())
+                row.set('lastReviewedDate', UtilDateTime.nowTimestamp())
+                // 审核动作同时把 sourceHash 对齐当前源文（此后源文再变更时由比对逻辑标记过期）
+                row.set('sourceHash', sha256Hex(cue.getString('cueText')))
+            } else {
+                row.set('lastReviewedByUserLogin', null)
+                row.set('lastReviewedDate', null)
+            }
+        }
+        row.store()
+        return ok(cueI18nMap(row))
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "更新 cue 译文失败: ${e.message}")
+    }
+}
+
+/** DELETE /rest/carpai/live/cues/{scriptCueId}/i18n/{locale} — 删除译文。 */
+Map carpaiLiveDeleteCueI18n() {
+    try {
+        GenericValue cue = EntityQuery.use(delegator).from('CarpaiLiveScript')
+                .where('scriptCueId', parameters.scriptCueId).queryOne()
+        if (cue == null) return fail(404, 40404, "讲解 cue 不存在: ${parameters.scriptCueId}")
+        GenericValue cueSession = findSession(cue.getString('liveSessionId'))
+        if (cueSession == null) return fail(404, 40403, "直播场次不存在: ${cue.getString('liveSessionId')}")
+        Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
+        if (denied != null) return denied
+
+        String locale = parameters.locale?.toString()?.trim()
+        if (!locale) return fail(400, 40001, '缺少 locale')
+        GenericValue row = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
+                .where('scriptCueId', parameters.scriptCueId, 'locale', locale).queryOne()
+        if (row == null) return fail(404, 40436, "cue 译文不存在: ${parameters.scriptCueId} / ${locale}")
+        row.remove()
+        return ok([deleted: "${parameters.scriptCueId}/${locale}"])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "删除 cue 译文失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 3.6 直播多语术语库（方案 §6.3）
+// ──────────────────────────────────────────────────────────────────────
+
+private static final List<String> CARPAI_GLOSSARY_DOMAINS = ['GENERAL', 'PACKAGING', 'CONNECTED_VEHICLE', 'DRONE', 'UGV', 'TEXTILE']
+
+/** GET /rest/carpai/live/i18n/glossary — 术语查询，可按 sourceLang/targetLang/domainId/statusId/sourceTerm 过滤 */
+Map carpaiLiveListGlossary() {
+    try {
+        Map<String, Object> cond = [:]
+        if (parameters.sourceLang) cond.sourceLang = parameters.sourceLang.toString()
+        if (parameters.targetLang) cond.targetLang = parameters.targetLang.toString()
+        if (parameters.domainId) cond.domainId = parameters.domainId.toString()
+        if (parameters.statusId) cond.statusId = parameters.statusId.toString()
+        if (parameters.sourceTerm) cond.sourceTerm = parameters.sourceTerm.toString()
+        List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiI18nGlossary')
+                .where(cond).orderBy('-createdDate').queryList()
+        return ok([items: rows.collect { glossaryMap(it) }, count: rows.size()])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "查询术语库失败: ${e.message}")
+    }
+}
+
+/** POST /rest/carpai/live/i18n/glossary — 新增术语（(sourceLang,targetLang,domainId,sourceTerm) 唯一） */
+Map carpaiLiveCreateGlossary() {
+    try {
+        String sourceLang = parameters.sourceLang?.toString()?.trim()
+        String targetLang = parameters.targetLang?.toString()?.trim()
+        String sourceTerm = parameters.sourceTerm?.toString()?.trim()
+        String targetTerm = parameters.targetTerm?.toString()?.trim()
+        if (!sourceLang || !targetLang || !sourceTerm || !targetTerm) {
+            return fail(400, 40001, '缺少 sourceLang/targetLang/sourceTerm/targetTerm')
+        }
+        if (!isValidLocale(sourceLang) || !isValidLocale(targetLang)) return fail(422, 42262, 'locale 不在平台支持语种表内')
+        String domainId = parameters.domainId?.toString()?.trim() ?: 'GENERAL'
+        if (!(domainId in CARPAI_GLOSSARY_DOMAINS)) return fail(422, 42262, "domainId 非法: ${domainId}")
+        String statusId = parameters.statusId?.toString()?.trim() ?: 'GL_DRAFT'
+        if (!(statusId in ['GL_DRAFT', 'GL_REVIEWED', 'GL_RETIRED'])) return fail(422, 42262, "statusId 非法: ${statusId}")
+
+        GenericValue existing = EntityQuery.use(delegator).from('CarpaiI18nGlossary')
+                .where('sourceLang', sourceLang, 'targetLang', targetLang, 'domainId', domainId, 'sourceTerm', sourceTerm).queryOne()
+        if (existing != null) return fail(409, 40918, "术语已存在: ${sourceLang}→${targetLang}/${domainId}/${sourceTerm}")
+
+        GenericValue row = delegator.create('CarpaiI18nGlossary', [
+                glossaryId        : delegator.getNextSeqId('CarpaiI18nGlossary'),
+                sourceLang        : sourceLang,
+                targetLang        : targetLang,
+                domainId          : domainId,
+                sourceTerm        : sourceTerm,
+                targetTerm        : targetTerm,
+                statusId          : statusId,
+                note              : parameters.note ?: null,
+                createdByUserLogin: currentUserLoginId(),
+                createdDate       : UtilDateTime.nowTimestamp(),
+        ])
+        return ok(glossaryMap(row), 201)
+    } catch (Exception e) {
+        if (isUniqueViolation(e, 'CARPAI_GL_TERM_UQ')) {
+            return fail(409, 40918, "术语已存在（并发冲突）: ${parameters.sourceTerm}")
+        }
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "新增术语失败: ${e.message}")
+    }
+}
+
+/** PATCH /rest/carpai/live/i18n/glossary/{glossaryId} — 更新术语/审核状态 */
+Map carpaiLiveUpdateGlossary() {
+    try {
+        GenericValue row = EntityQuery.use(delegator).from('CarpaiI18nGlossary')
+                .where('glossaryId', parameters.glossaryId).queryOne()
+        if (row == null) return fail(404, 40437, "术语不存在: ${parameters.glossaryId}")
+        copyIfPresent(row, parameters, ['targetTerm', 'note'])
+        if (parameters.containsKey('statusId') && parameters.statusId != null) {
+            String statusId = parameters.statusId.toString().trim()
+            if (!(statusId in ['GL_DRAFT', 'GL_REVIEWED', 'GL_RETIRED'])) return fail(422, 42262, "statusId 非法: ${statusId}")
+            row.set('statusId', statusId)
+        }
+        row.store()
+        return ok(glossaryMap(row))
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "更新术语失败: ${e.message}")
+    }
+}
+
+/** DELETE /rest/carpai/live/i18n/glossary/{glossaryId} — 删除术语 */
+Map carpaiLiveDeleteGlossary() {
+    try {
+        GenericValue row = EntityQuery.use(delegator).from('CarpaiI18nGlossary')
+                .where('glossaryId', parameters.glossaryId).queryOne()
+        if (row == null) return fail(404, 40437, "术语不存在: ${parameters.glossaryId}")
+        String glossaryId = parameters.glossaryId
+        row.remove()
+        return ok([deleted: glossaryId])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiLiveServices')
+        return fail(500, 50001, "删除术语失败: ${e.message}")
+    }
+}
+
+private Map cueI18nMap(GenericValue r) {
+    if (r == null) return null
+    return [
+            cueI18nId             : r.getString('cueI18nId'),
+            scriptCueId           : r.getString('scriptCueId'),
+            locale                : r.getString('locale'),
+            cueText               : r.getString('cueText'),
+            translateStatusId     : r.getString('translateStatusId'),
+            ttsProvider           : r.getString('ttsProvider'),
+            ttsVoice              : r.getString('ttsVoice'),
+            ttsAssetUrl           : r.getString('ttsAssetUrl'),
+            durationMs            : r.getLong('durationMs'),
+            subtitleUrl           : r.getString('subtitleUrl'),
+            sourceHash            : r.getString('sourceHash'),
+            lastReviewedByUserLogin: r.getString('lastReviewedByUserLogin'),
+            lastReviewedDate      : ts(r.getTimestamp('lastReviewedDate')),
+            createdDate           : ts(r.getTimestamp('createdDate')),
+    ]
+}
+
+private Map glossaryMap(GenericValue r) {
+    if (r == null) return null
+    return [
+            glossaryId        : r.getString('glossaryId'),
+            sourceLang        : r.getString('sourceLang'),
+            targetLang        : r.getString('targetLang'),
+            domainId          : r.getString('domainId'),
+            sourceTerm        : r.getString('sourceTerm'),
+            targetTerm        : r.getString('targetTerm'),
+            statusId          : r.getString('statusId'),
+            note              : r.getString('note'),
+            createdByUserLogin: r.getString('createdByUserLogin'),
+            createdDate       : ts(r.getTimestamp('createdDate')),
+    ]
+}
+
+private Long parseLongOrNull(Object value) {
+    if (value == null || value.toString().trim().isEmpty()) return null
+    return Long.parseLong(value.toString().trim())
+}
+
+private String sha256Hex(String text) {
+    if (text == null) return null
+    MessageDigest digest = MessageDigest.getInstance('SHA-256')
+    byte[] hash = digest.digest(text.getBytes(StandardCharsets.UTF_8))
+    StringBuilder sb = new StringBuilder()
+    hash.each { b -> sb.append(String.format('%02x', b)) }
+    return sb.toString()
+}
+
+// ──────────────────────────────────────────────────────────────────────
 // 4. 小黄车商品
 // ──────────────────────────────────────────────────────────────────────
 
@@ -1165,6 +1480,11 @@ Map carpaiLivePostMessage() {
         if (!audience && parameters.aiLatencyMs != null) {
             try { aiLatencyMs = parameters.aiLatencyMs.toString() as Long } catch (Exception ignored) { }
         }
+        // 阶段 2 契约化：弹幕语言检测/回复语言/译文（供运营审核台看外语弹幕译文；locale 须在平台语种白名单内）
+        String detectedLocale = parameters.detectedLocale?.toString()?.trim() ?: null
+        String replyLocale = parameters.replyLocale?.toString()?.trim() ?: null
+        if (detectedLocale && !isValidLocale(detectedLocale)) return fail(422, 42262, "不支持的 detectedLocale: ${detectedLocale}")
+        if (replyLocale && !isValidLocale(replyLocale)) return fail(422, 42262, "不支持的 replyLocale: ${replyLocale}")
         Map<String, Object> fields = [
                 liveMessageId  : messageId,
                 liveSessionId  : liveSessionId,
@@ -1181,6 +1501,9 @@ Map carpaiLivePostMessage() {
                 aiProvider     : aiProvider,
                 aiModel        : aiModel,
                 aiLatencyMs    : aiLatencyMs,
+                detectedLocale : detectedLocale,
+                replyLocale    : replyLocale,
+                translatedText : parameters.translatedText ?: null,
                 createdDate    : UtilDateTime.nowTimestamp(),
         ]
         delegator.create('CarpaiLiveMessage', fields)
@@ -1884,15 +2207,22 @@ Map carpaiLiveRobotReply() {
         if (deniedReply != null) return deniedReply
         String question = parameters.content?.toString()?.trim()
         if (!question) return fail(400, 40001, '缺少 content')
+        // 阶段 2 契约化：观众 locale（策略 A 回复语言）。缺省跟随房间机器人配置；显式传入须在平台语种白名单内
+        String requestLocale = parameters.locale?.toString()?.trim()
+        if (requestLocale && !isValidLocale(requestLocale)) {
+            return fail(422, 42262, "不支持的 locale: ${requestLocale}")
+        }
 
         GenericValue room = findRoom(session.getString('liveRoomId'))
         GenericValue robotConfig = findRobotConfig(room)
         String aiLabelText = robotConfig?.getString('aiLabelText') ?: '本直播间由 AI 虚拟主播提供讲解'
         String moderationWords = robotConfig?.getString('moderationWords') ?: '最先进,最好,第一,国家级,顶级,绝无仅有,100%'
-        String localeId = robotConfig?.getString('localeId') ?: 'zh-CN'
+        String localeId = requestLocale ?: (robotConfig?.getString('localeId') ?: 'zh-CN')
 
         List<Map> products = buildLiveProductFacts(liveSessionId)
         List<Map> cues = buildLiveCueFacts(liveSessionId)
+        // 阶段 2：为上下文中的 cue 装配已发布（REVIEWED/PUBLISHED）的目标语译文，供 MCP/编排层做多语应答
+        List<Map> cueI18n = loadPublishedCueI18n(cues.collect { it.scriptCueId?.toString() }.findAll { it }, localeId)
         List<Map> coupons = extractCouponHints(cues)
         Map context = [
                 liveSessionId: liveSessionId,
@@ -1906,7 +2236,8 @@ Map carpaiLiveRobotReply() {
                         knowledgeScope: robotConfig.getString('knowledgeScope')
                 ],
                 products     : products,
-                cues         : cues
+                cues         : cues,
+                cueI18n      : cueI18n
         ]
 
         String providerPref = (parameters.provider ?: 'auto').toString().toLowerCase()
@@ -1978,6 +2309,7 @@ Map carpaiLiveRobotReply() {
                 aiProvider     : provider,
                 aiModel        : aiModel,
                 aiLatencyMs    : latencyMs,
+                replyLocale    : localeId,
                 createdDate    : UtilDateTime.nowTimestamp(),
         ])
 
@@ -1985,6 +2317,7 @@ Map carpaiLiveRobotReply() {
                 liveSessionId : liveSessionId,
                 replyMessageId: messageId,
                 reply         : safeText,
+                locale        : localeId,
                 provider      : provider,
                 fallback      : fallback,
                 fallbackReason: fallbackReason,
@@ -2053,7 +2386,21 @@ Map carpaiLiveRunCue() {
         List<Map> facts = buildLiveProductFacts(liveSessionId)
         Map productFact = productId ? facts.find { it.productId == productId } : null
 
-        String text = parameters.content?.toString()?.trim() ?: cue.getString('cueText')
+        // 阶段 2 契约化：请求指定 locale 时必须提供该语种已审核（REVIEWED/PUBLISHED）译文，
+        // 防止未审核机器初翻进入公共播报链路（方案 §6.5 错误码 42221）。缺省不带 locale 时维持源文行为。
+        String runLocale = parameters.locale?.toString()?.trim()
+        String i18nText = null
+        if (runLocale) {
+            if (!isValidLocale(runLocale)) return fail(422, 42262, "不支持的 locale: ${runLocale}")
+            GenericValue trv = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
+                    .where('scriptCueId', cue.getString('scriptCueId'), 'locale', runLocale).queryOne()
+            if (trv == null || !(trv.getString('translateStatusId') in ['TRV_REVIEWED', 'TRV_PUBLISHED'])) {
+                return fail(422, 42221, "该 cue 缺少 ${runLocale} 已审核译文，禁止未审核播报: ${cue.getString('scriptCueId')}")
+            }
+            i18nText = trv.getString('cueText')
+        }
+
+        String text = parameters.content?.toString()?.trim() ?: (i18nText ?: cue.getString('cueText'))
         if (!text?.trim()) {
             if ('PRODUCT_CARD'.equals(cueType) && productFact != null) {
                 text = buildProductCueText(productFact)
@@ -2087,6 +2434,7 @@ Map carpaiLiveRunCue() {
                 aiModel        : null,
                 aiLatencyMs    : null,
                 filteredFlag : 'Y',
+                replyLocale  : runLocale ?: null,
                 createdDate  : UtilDateTime.nowTimestamp(),
         ])
 
@@ -2226,6 +2574,26 @@ private List<Map> buildLiveCueFacts(String liveSessionId) {
                 cueText     : c.getString('cueText'),
                 actionPayload: c.getString('actionPayload'),
                 cueStatusId : c.getString('cueStatusId')
+        ]
+    }
+}
+
+/** 批量加载 cue 的已发布译文（REVIEWED/PUBLISHED 且非 STALE），按 scriptCueId → locale → 译文行 */
+private List<Map> loadPublishedCueI18n(List<String> scriptCueIds, String locale) {
+    if (!scriptCueIds || !locale) return []
+    List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
+            .where('scriptCueId', EntityOperator.IN, scriptCueIds,
+                    'locale', locale,
+                    'translateStatusId', EntityOperator.IN, ['TRV_REVIEWED', 'TRV_PUBLISHED']).queryList()
+    return rows.collect { GenericValue r ->
+        [
+                scriptCueId       : r.getString('scriptCueId'),
+                locale            : r.getString('locale'),
+                cueText           : r.getString('cueText'),
+                translateStatusId : r.getString('translateStatusId'),
+                ttsAssetUrl       : r.getString('ttsAssetUrl'),
+                subtitleUrl       : r.getString('subtitleUrl'),
+                durationMs        : r.getLong('durationMs')
         ]
     }
 }
@@ -3039,6 +3407,9 @@ private Map messageMap(GenericValue m) {
             aiLatencyMs  : m.getLong('aiLatencyMs'),
             auditedByUserLogin: m.getString('auditedByUserLogin'),
             auditedDate  : ts(m.getTimestamp('auditedDate')),
+            detectedLocale: m.getString('detectedLocale'),
+            replyLocale  : m.getString('replyLocale'),
+            translatedText: m.getString('translatedText'),
             createdDate  : ts(m.getTimestamp('createdDate')),
     ]
 }

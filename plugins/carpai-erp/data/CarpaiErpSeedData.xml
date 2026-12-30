@@ -604,6 +604,20 @@
     <StatusItem statusId="CG_USED" statusTypeId="CARPAI_CG_STATUS" statusCode="CG_USED" sequenceId="03" description="已核销"/>
     <StatusItem statusId="CG_EXPIRED" statusTypeId="CARPAI_CG_STATUS" statusCode="CG_EXPIRED" sequenceId="04" description="已过期"/>
 
+    <!-- 直播讲解 cue 译文审核状态（阶段 2 契约化，方案 §6.1；工业品参数须 REVIEWED/PUBLISHED 才进公共音轨） -->
+    <StatusType statusTypeId="CARPAI_TRV_STATUS" description="直播 cue 译文审核状态" hasTable="N"/>
+    <StatusItem statusId="TRV_DRAFT" statusTypeId="CARPAI_TRV_STATUS" statusCode="TRV_DRAFT" sequenceId="01" description="草稿"/>
+    <StatusItem statusId="TRV_MT" statusTypeId="CARPAI_TRV_STATUS" statusCode="TRV_MT" sequenceId="02" description="机翻初稿（待人工审核）"/>
+    <StatusItem statusId="TRV_REVIEWED" statusTypeId="CARPAI_TRV_STATUS" statusCode="TRV_REVIEWED" sequenceId="03" description="已人工审核"/>
+    <StatusItem statusId="TRV_PUBLISHED" statusTypeId="CARPAI_TRV_STATUS" statusCode="TRV_PUBLISHED" sequenceId="04" description="已发布（可进公共音轨）"/>
+    <StatusItem statusId="TRV_STALE" statusTypeId="CARPAI_TRV_STATUS" statusCode="TRV_STALE" sequenceId="05" description="源文已变更，译文过期"/>
+
+    <!-- 直播多语术语库状态 -->
+    <StatusType statusTypeId="CARPAI_GL_STATUS" description="直播多语术语状态" hasTable="N"/>
+    <StatusItem statusId="GL_DRAFT" statusTypeId="CARPAI_GL_STATUS" statusCode="GL_DRAFT" sequenceId="01" description="草稿"/>
+    <StatusItem statusId="GL_REVIEWED" statusTypeId="CARPAI_GL_STATUS" statusCode="GL_REVIEWED" sequenceId="02" description="已审核"/>
+    <StatusItem statusId="GL_RETIRED" statusTypeId="CARPAI_GL_STATUS" statusCode="GL_RETIRED" sequenceId="03" description="已停用"/>
+
     <!-- 主播类型 -->
     <EnumerationType enumTypeId="CARPAI_HOST_TYPE" description="直播主播类型" hasTable="N"/>
     <Enumeration enumId="ROBOT" enumTypeId="CARPAI_HOST_TYPE" enumCode="ROBOT" sequenceId="01" description="虚拟机器人"/>
@@ -642,6 +656,8 @@
     <EnumerationType enumTypeId="CARPAI_TENANT_MODE" description="SOFBiz 租户业态模式" hasTable="N"/>
     <Enumeration enumId="TM_FACTORY" enumTypeId="CARPAI_TENANT_MODE" enumCode="FACTORY" sequenceId="01" description="工厂模式（全量 ERP，含制造域）"/>
     <Enumeration enumId="TM_DEALER" enumTypeId="CARPAI_TENANT_MODE" enumCode="DEALER" sequenceId="02" description="经销商模式（进销存+成本+结算裁剪版）"/>
+    <!-- ONB-1 平台入驻卖家：审核通过开店后写入 CarpaiTenantProfile.tenantMode=SELLER -->
+    <Enumeration enumId="TM_SELLER" enumTypeId="CARPAI_TENANT_MODE" enumCode="SELLER" sequenceId="03" description="平台入驻卖家（本企业店铺/交易/库存/结算作用域）"/>
 
     <EnumerationType enumTypeId="CARPAI_DLR_DEPLOY" description="经销商交付形态" hasTable="N"/>
     <Enumeration enumId="DD_MULTI" enumTypeId="CARPAI_DLR_DEPLOY" enumCode="MULTI_TENANT" sequenceId="01" description="A 平台多租户"/>

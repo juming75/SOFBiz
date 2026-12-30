@@ -487,6 +487,7 @@ under the License.
         <attribute name="guestToken" type="String" mode="IN" optional="true"/>
         <attribute name="partyId" type="String" mode="IN" optional="true"/>
         <attribute name="provider" type="String" mode="IN" optional="true"/>
+        <attribute name="locale" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -502,6 +503,119 @@ under the License.
         <attribute name="force" type="String" mode="IN" optional="true"/>
         <attribute name="partyId" type="String" mode="IN" optional="true"/>
         <attribute name="content" type="String" mode="IN" optional="true"/>
+        <attribute name="locale" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 11. 直播多语（阶段 2 契约化，方案 §6）：cue 译文子表 + 术语库 -->
+    <service name="carpaiLiveListCueI18n" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveListCueI18n">
+        <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
+        <attribute name="locale" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveCreateCueI18n" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveCreateCueI18n">
+        <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
+        <attribute name="locale" type="String" mode="IN" optional="false"/>
+        <attribute name="cueText" type="String" mode="IN" optional="false"/>
+        <attribute name="translateStatusId" type="String" mode="IN" optional="true"/>
+        <attribute name="ttsProvider" type="String" mode="IN" optional="true"/>
+        <attribute name="ttsVoice" type="String" mode="IN" optional="true"/>
+        <attribute name="ttsAssetUrl" type="String" mode="IN" optional="true"/>
+        <attribute name="durationMs" type="Long" mode="IN" optional="true"/>
+        <attribute name="subtitleUrl" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveUpdateCueI18n" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveUpdateCueI18n">
+        <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
+        <attribute name="locale" type="String" mode="IN" optional="false"/>
+        <attribute name="cueText" type="String" mode="IN" optional="true"/>
+        <attribute name="translateStatusId" type="String" mode="IN" optional="true"/>
+        <attribute name="ttsProvider" type="String" mode="IN" optional="true"/>
+        <attribute name="ttsVoice" type="String" mode="IN" optional="true"/>
+        <attribute name="ttsAssetUrl" type="String" mode="IN" optional="true"/>
+        <attribute name="durationMs" type="Long" mode="IN" optional="true"/>
+        <attribute name="subtitleUrl" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveDeleteCueI18n" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveDeleteCueI18n">
+        <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
+        <attribute name="locale" type="String" mode="IN" optional="false"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveListGlossary" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveListGlossary">
+        <attribute name="sourceLang" type="String" mode="IN" optional="true"/>
+        <attribute name="targetLang" type="String" mode="IN" optional="true"/>
+        <attribute name="domainId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceTerm" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveCreateGlossary" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveCreateGlossary">
+        <attribute name="sourceLang" type="String" mode="IN" optional="false"/>
+        <attribute name="targetLang" type="String" mode="IN" optional="false"/>
+        <attribute name="domainId" type="String" mode="IN" optional="true"/>
+        <attribute name="sourceTerm" type="String" mode="IN" optional="false"/>
+        <attribute name="targetTerm" type="String" mode="IN" optional="false"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveUpdateGlossary" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveUpdateGlossary">
+        <attribute name="glossaryId" type="String" mode="IN" optional="false"/>
+        <attribute name="targetTerm" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="note" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiLiveDeleteGlossary" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
+            invoke="carpaiLiveDeleteGlossary">
+        <attribute name="glossaryId" type="String" mode="IN" optional="false"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>

@@ -390,6 +390,9 @@
         <field name="aiLatencyMs" type="numeric"><description>AI 生成耗时（毫秒）</description></field>
         <field name="auditedByUserLogin" type="id"><description>审核人 UserLoginId（人工审核动作写入）</description></field>
         <field name="auditedDate" type="date-time"><description>审核时间（人工审核动作写入）</description></field>
+        <field name="detectedLocale" type="id"><description>弹幕语言检测结果（BCP-47 短码，如 ru-RU；可空）</description></field>
+        <field name="replyLocale" type="id"><description>AI 实际回复语言（策略 A 下=观众 locale 或弹幕语言；可空）</description></field>
+        <field name="translatedText" type="very-long"><description>译文（如外语弹幕翻译成中文供运营审核台；可空）</description></field>
         <field name="createdDate" type="date-time"><description>发送时间</description></field>
         <prim-key field="liveMessageId"/>
         <index name="CARPAI_LM_SES_TIME" unique="false">
@@ -452,6 +455,63 @@
         </index>
         <index name="CARPAI_LCG_PROMO" unique="false">
             <index-field name="productPromoId"/>
+        </index>
+    </entity>
+
+    <!-- ==================== 直播多语（阶段 2 契约化，方案 §6） ====================
+         直播讲解脚本多语译文子表：主表 CarpaiLiveScript 不随语种膨胀。
+         审核状态机 TRV_DRAFT → TRV_MT/TRV_REVIEWED → TRV_PUBLISHED（另有 TRV_STALE 表示源文已变更）；
+         工业品参数/价格/认证必须 REVIEWED/PUBLISHED 才允许进入公共音轨（未审核播报返回 422/42221）。
+         唯一约束 (scriptCueId, locale)；locale 存 BCP-47 短码（如 en-US），由服务层校验。 -->
+
+    <entity entity-name="CarpaiLiveCueI18n" package-name="carpai.erp"
+            title="直播讲解 cue 多语译文">
+        <field name="cueI18nId" type="id"><description>译文主键</description></field>
+        <field name="scriptCueId" type="id"><description>所属讲解 cue CarpaiLiveScript.scriptCueId</description></field>
+        <field name="locale" type="id"><description>目标语种 BCP-47 短码，如 en-US / fr-FR / ar</description></field>
+        <field name="cueText" type="very-long"><description>该语种讲解文本（供 TTS 与字幕）</description></field>
+        <field name="translateStatusId" type="id"><description>审核状态：TRV_DRAFT 草稿 / TRV_MT 机翻初稿 / TRV_REVIEWED 已人工审核 / TRV_PUBLISHED 已发布 / TRV_STALE 源文已变更过期</description></field>
+        <field name="ttsProvider" type="id"><description>合成所用 TTS provider（可空则用 locale 默认）</description></field>
+        <field name="ttsVoice" type="id"><description>合成所用音色标识（可空则用 locale 默认）</description></field>
+        <field name="ttsAssetUrl" type="url"><description>预生成音频资产地址（WAV/MP3/AAC，循环轨 segments）</description></field>
+        <field name="durationMs" type="numeric"><description>音频时长（毫秒），用于字幕时间轴与混音编排</description></field>
+        <field name="subtitleUrl" type="url"><description>可选 WebVTT/字幕 JSON 地址</description></field>
+        <field name="sourceHash" type="id-vlong"><description>源 cue 文本 SHA-256；源文变更后译文标记 TRV_STALE</description></field>
+        <field name="lastReviewedByUserLogin" type="id"><description>最近人工审核人 UserLoginId（合规留痕）</description></field>
+        <field name="lastReviewedDate" type="date-time"><description>最近人工审核时间</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="cueI18nId"/>
+        <index name="CARPAI_LCI_CUE_LOCALE_UQ" unique="true">
+            <index-field name="scriptCueId"/>
+            <index-field name="locale"/>
+        </index>
+        <index name="CARPAI_LCI_STATUS" unique="false">
+            <index-field name="translateStatusId"/>
+        </index>
+    </entity>
+
+    <!-- 直播多语术语库：工业品术语/型号口径权威，供翻译 Prompt 与译后校验消费 -->
+    <entity entity-name="CarpaiI18nGlossary" package-name="carpai.erp"
+            title="直播多语术语库">
+        <field name="glossaryId" type="id"><description>术语主键</description></field>
+        <field name="sourceLang" type="id"><description>源语种 BCP-47 短码，如 zh-CN</description></field>
+        <field name="targetLang" type="id"><description>目标语种 BCP-47 短码，如 en-US</description></field>
+        <field name="domainId" type="id"><description>领域：GENERAL 通用 / PACKAGING 包装 / CONNECTED_VEHICLE 车联网 / DRONE 无人机 / UGV 无人车 / TEXTILE 纺织</description></field>
+        <field name="sourceTerm" type="name"><description>源术语</description></field>
+        <field name="targetTerm" type="name"><description>目标译文</description></field>
+        <field name="statusId" type="id"><description>状态：GL_DRAFT 草稿 / GL_REVIEWED 已审核 / GL_RETIRED 已停用</description></field>
+        <field name="note" type="long-varchar"><description>备注（用法、禁翻口径、占位符保护规则等）</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人 UserLoginId</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="glossaryId"/>
+        <index name="CARPAI_GL_TERM_UQ" unique="true">
+            <index-field name="sourceLang"/>
+            <index-field name="targetLang"/>
+            <index-field name="domainId"/>
+            <index-field name="sourceTerm"/>
+        </index>
+        <index name="CARPAI_GL_TARGET" unique="false">
+            <index-field name="targetLang"/>
         </index>
     </entity>
 

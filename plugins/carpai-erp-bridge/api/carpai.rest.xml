@@ -523,6 +523,43 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 11. 直播多语（阶段 2 契约化）：cue 译文子表 + 术语库 -->
+    <resource name="live-cue-i18n" path="/live/cues/{scriptCueId}/i18n">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListCueI18n"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveCreateCueI18n"/>
+        </operation>
+    </resource>
+
+    <resource name="live-cue-i18n-item" path="/live/cues/{scriptCueId}/i18n/{locale}">
+        <operation verb="patch" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveUpdateCueI18n"/>
+        </operation>
+        <operation verb="delete" produces="application/json">
+            <service name="carpaiLiveDeleteCueI18n"/>
+        </operation>
+    </resource>
+
+    <resource name="live-i18n-glossary" path="/live/i18n/glossary">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiLiveListGlossary"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveCreateGlossary"/>
+        </operation>
+    </resource>
+
+    <resource name="live-i18n-glossary-item" path="/live/i18n/glossary/{glossaryId}">
+        <operation verb="patch" consumes="application/json" produces="application/json">
+            <service name="carpaiLiveUpdateGlossary"/>
+        </operation>
+        <operation verb="delete" produces="application/json">
+            <service name="carpaiLiveDeleteGlossary"/>
+        </operation>
+    </resource>
+
     <!-- ========== P1a 利润瀑布与落地成本（seller-data-decisions Task 5） ========== -->
     <resource name="cost-rates" path="/costs/rates">
         <operation verb="get" produces="application/json">
@@ -719,6 +756,156 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiUpsertTenantProfile"/>
+        </operation>
+    </resource>
+
+    <!-- ========== ONB-1 平台商家入驻：/merchant/* ========== -->
+
+    <!-- 招商配置（公开只读：店型/材料/类目/协议占位） -->
+    <resource name="merchant-onboarding-config" path="/merchant/onboarding/config">
+        <operation verb="get" produces="application/json" auth="false">
+            <service name="carpaiGetOnboardingConfig"/>
+        </operation>
+    </resource>
+
+    <!-- 我的申请列表（字面量路径优先于 /merchant/applications/{applicationNo}） -->
+    <resource name="merchant-applications-mine" path="/merchant/applications/mine">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListMyMerchantApplications"/>
+        </operation>
+    </resource>
+
+    <!-- 创建申请（默认草稿，submit=true 直接提交） -->
+    <resource name="merchant-applications" path="/merchant/applications">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiSaveMerchantApplication"/>
+        </operation>
+    </resource>
+
+    <!-- 申请详情/草稿更新 -->
+    <resource name="merchant-application" path="/merchant/applications/{applicationNo}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetMerchantApplication"/>
+        </operation>
+        <operation verb="put" consumes="application/json" produces="application/json">
+            <service name="carpaiUpdateMerchantApplication"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-application-submit" path="/merchant/applications/{applicationNo}/submit">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiSubmitMerchantApplication"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-application-supplement" path="/merchant/applications/{applicationNo}/supplement">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiResubmitMerchantSupplement"/>
+        </operation>
+    </resource>
+
+    <!-- 资质件：登记与列表（ONB-1 元数据，文件流上传在 ONB-2） -->
+    <resource name="merchant-qualifications" path="/merchant/qualifications">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiRegisterMerchantQualification"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-application-qualifications" path="/merchant/applications/{applicationNo}/qualifications">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListMerchantQualifications"/>
+        </operation>
+    </resource>
+
+    <!-- 审核队列与审核详情 -->
+    <resource name="merchant-review-applications" path="/merchant/review/applications">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiListMerchantReviewQueue"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-review-application" path="/merchant/review/applications/{applicationNo}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetMerchantReviewDetail"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-review-accept" path="/merchant/review/applications/{applicationNo}/accept">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiAcceptMerchantApplication"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-review-supplement-request" path="/merchant/review/applications/{applicationNo}/supplement-request">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiRequestMerchantSupplement"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-review-approve" path="/merchant/review/applications/{applicationNo}/approve">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiApproveMerchantApplication"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-review-reject" path="/merchant/review/applications/{applicationNo}/reject">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiRejectMerchantApplication"/>
+        </operation>
+    </resource>
+
+    <resource name="merchant-review-provision-retry" path="/merchant/review/applications/{applicationNo}/provision-retry">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiRetryMerchantProvision"/>
+        </operation>
+    </resource>
+
+    <!-- ========== 自研 MES 集成（docs/mes-contract-extracted.txt）：服务层自验 API Key+HMAC 签名，不走 JWT ========== -->
+    <resource name="mes-work-order-completion" path="/mes/v1/work-orders/{workEffortId}/completion">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiMesReceiveCompletion"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-time-reports" path="/mes/v1/time-reports">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiMesReceiveTimeReport"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-quality-results" path="/mes/v1/quality-results">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiMesReceiveQualityResult"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-material-consumptions" path="/mes/v1/material-consumptions">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiMesReceiveMaterialConsumption"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-webhooks" path="/mes/v1/webhooks/mes">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiMesReceiveWebhookEvent"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-sync-status" path="/mes/v1/work-orders/{workEffortId}/sync-status">
+        <operation verb="get" produces="application/json" auth="false">
+            <service name="carpaiMesGetSyncStatus"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-work-order-downloads" path="/mes/v1/work-order-downloads">
+        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+            <service name="carpaiMesDownloadWorkOrder"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-work-order-status" path="/mes/v1/work-orders/{workEffortId}/mes-status">
+        <operation verb="get" produces="application/json" auth="false">
+            <service name="carpaiMesGetWorkOrderStatus"/>
         </operation>
     </resource>
 

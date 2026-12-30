@@ -74,6 +74,8 @@ tags:
     description: 直播券发放留痕
   - name: live-robot-configs
     description: 虚拟主播/机器人配置（Prompt、知识范围、审核词、音色）
+  - name: live-i18n
+    description: 直播多语（阶段 2 契约化）：cue 译文子表 CarpaiLiveCueI18n（审核状态机 TRV_*）与术语库 CarpaiI18nGlossary
 
 paths:
   # ── 1. 直播间 ──────────────────────────────────────────────────────────
@@ -1282,6 +1284,282 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LiveErrorEnvelope"
+        "422":
+          description: locale 不在平台语种白名单（42262）或指定语种译文未审核（42221）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ── 11. 直播多语（阶段 2 契约化，方案 §6）：cue 译文子表 + 术语库 ──────────
+  /carpai/live/cues/{scriptCueId}/i18n:
+    parameters:
+      - $ref: "#/components/parameters/ScriptCueId"
+    get:
+      tags: [live-i18n]
+      operationId: carpaiLiveListCueI18n
+      summary: 查询 cue 译文（可按 locale 过滤）
+      parameters:
+        - name: locale
+          in: query
+          required: false
+          schema: { type: string, example: en-US }
+      responses:
+        "200":
+          description: 译文列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCueI18nListEnvelope"
+        "404":
+          $ref: "#/components/responses/CueNotFound"
+        "422":
+          description: locale 不在平台 21 语白名单（42262）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-i18n]
+      operationId: carpaiLiveCreateCueI18n
+      summary: 新增 cue 译文
+      description: |
+        `(scriptCueId, locale)` 有唯一约束，重复创建返回 `409 / 40918`。
+        `locale` 须在平台 21 语白名单内（`422 / 42262`）；`translateStatusId` 仅接受
+        `TRV_DRAFT/TRV_MT/TRV_REVIEWED/TRV_PUBLISHED`，审核态写入审核人留痕。需店铺写权限。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCueI18nCreateRequest"
+            examples:
+              russian:
+                value:
+                  locale: ru-RU
+                  cueText: "CTN-001 по специальной цене 2,35 юаня за штуку."
+                  translateStatusId: TRV_MT
+      responses:
+        "201":
+          description: 已创建译文
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCueI18nEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "404":
+          $ref: "#/components/responses/CueNotFound"
+        "409":
+          description: 该 cue 已存在该语种译文（40918）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "422":
+          description: locale 或 translateStatusId 非法（42262）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/cues/{scriptCueId}/i18n/{locale}:
+    parameters:
+      - $ref: "#/components/parameters/ScriptCueId"
+      - name: locale
+        in: path
+        required: true
+        schema: { type: string, example: en-US }
+    patch:
+      tags: [live-i18n]
+      operationId: carpaiLiveUpdateCueI18n
+      summary: 更新 cue 译文（含审核动作）
+      description: |
+        审核动作：`translateStatusId=TRV_REVIEWED/TRV_PUBLISHED` 时写入 `lastReviewedByUserLogin/lastReviewedDate`
+        并把 `sourceHash` 对齐当前源文；回到 `TRV_DRAFT/TRV_MT/TRV_STALE` 时清空审核留痕。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCueI18nUpdateRequest"
+      responses:
+        "200":
+          description: 更新后的译文
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveCueI18nEnvelope"
+        "404":
+          description: cue 不存在（40404）或译文不存在（40436）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "422":
+          description: locale 或 translateStatusId 非法（42262）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    delete:
+      tags: [live-i18n]
+      operationId: carpaiLiveDeleteCueI18n
+      summary: 删除 cue 译文
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveEnvelope"
+        "404":
+          description: cue 不存在（40404）或译文不存在（40436）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/i18n/glossary:
+    get:
+      tags: [live-i18n]
+      operationId: carpaiLiveListGlossary
+      summary: 查询直播多语术语库
+      parameters:
+        - { name: sourceLang, in: query, required: false, schema: { type: string, example: zh-CN } }
+        - { name: targetLang, in: query, required: false, schema: { type: string, example: en-US } }
+        - { name: domainId, in: query, required: false, schema: { type: string, enum: [GENERAL, PACKAGING, CONNECTED_VEHICLE, DRONE, UGV, TEXTILE] } }
+        - { name: statusId, in: query, required: false, schema: { type: string, enum: [GL_DRAFT, GL_REVIEWED, GL_RETIRED] } }
+        - { name: sourceTerm, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: 术语列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveGlossaryListEnvelope"
+        "422":
+          description: 过滤条件枚举非法（42262）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      tags: [live-i18n]
+      operationId: carpaiLiveCreateGlossary
+      summary: 新增术语
+      description: |
+        `(sourceLang, targetLang, domainId, sourceTerm)` 唯一，重复返回 `409 / 40918`。
+        语言须在平台 21 语白名单内（`422 / 42262`）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveGlossaryCreateRequest"
+            examples:
+              packaging:
+                value:
+                  sourceLang: zh-CN
+                  targetLang: en-US
+                  domainId: PACKAGING
+                  sourceTerm: 瓦楞纸箱
+                  targetTerm: corrugated carton
+                  statusId: GL_REVIEWED
+      responses:
+        "201":
+          description: 已创建术语
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveGlossaryEnvelope"
+        "400":
+          $ref: "#/components/responses/MissingParam"
+        "409":
+          description: 术语已存在（40918）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "422":
+          description: locale/domainId/statusId 非法（42262）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /carpai/live/i18n/glossary/{glossaryId}:
+    parameters:
+      - name: glossaryId
+        in: path
+        required: true
+        schema: { type: string, example: LIVE-GL-9001 }
+    patch:
+      tags: [live-i18n]
+      operationId: carpaiLiveUpdateGlossary
+      summary: 更新术语/审核状态
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveGlossaryUpdateRequest"
+      responses:
+        "200":
+          description: 更新后的术语
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveGlossaryEnvelope"
+        "404":
+          description: 术语不存在（40437）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "422":
+          description: statusId 非法（42262）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    delete:
+      tags: [live-i18n]
+      operationId: carpaiLiveDeleteGlossary
+      summary: 删除术语
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveEnvelope"
+        "404":
+          description: 术语不存在（40437）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveErrorEnvelope"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -1691,6 +1969,9 @@ components:
         aiLatencyMs: { type: [integer, "null"], description: AI 生成耗时（毫秒）, example: 12 }
         auditedByUserLogin: { type: [string, "null"], description: 人工审核人 UserLoginId }
         auditedDate: { type: [string, "null"], format: date-time, description: 人工审核时间 }
+        detectedLocale: { type: [string, "null"], description: 弹幕语言检测结果（BCP-47 短码）, example: ru-RU }
+        replyLocale: { type: [string, "null"], description: AI 实际回复语言（策略 A）, example: ru-RU }
+        translatedText: { type: [string, "null"], description: 译文（如外语弹幕翻译成中文供运营审核台） }
         createdDate: { type: [string, "null"], format: date-time }
 
     LiveCouponGrant:
@@ -2000,6 +2281,10 @@ components:
         guestToken: { type: string }
         partyId: { type: string }
         provider: { type: string, enum: [auto, local, mcp], default: auto }
+        locale:
+          type: [string, "null"]
+          description: 观众回复语言（策略 A 个体通道）；缺省跟随房间机器人配置 localeId，显式传入须在平台 21 语白名单内
+          example: ru-RU
 
     LiveRobotReplyResult:
       type: object
@@ -2008,6 +2293,10 @@ components:
         liveSessionId: { type: string }
         replyMessageId: { type: string }
         reply: { type: string, description: 已追加 AI 标识的最终回复文本 }
+        locale:
+          type: [string, "null"]
+          description: 实际回复语言（入参 locale 或机器人配置默认）
+          example: ru-RU
         provider: { type: string, enum: [mcp, local] }
         fallback: { type: boolean, description: MCP 失败/未配置时降级本地应答 }
         fallbackReason: { type: [string, "null"] }
@@ -2031,6 +2320,10 @@ components:
         force: { type: string, description: "true/Y 时允许已播放 cue 重播" }
         partyId: { type: string, description: 发券对象（可选） }
         content: { type: string, description: 覆盖话术（可选） }
+        locale:
+          type: [string, "null"]
+          description: 播报语言；传入时该 cue 必须有 TRV_REVIEWED/TRV_PUBLISHED 译文，否则 422/42221；缺省用源文
+          example: en-US
 
     LiveCueRunResult:
       type: object
@@ -2111,6 +2404,30 @@ components:
         - type: object
           properties:
             data: { $ref: "#/components/schemas/LiveCueList" }
+    LiveCueI18nEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCueI18n" }
+    LiveCueI18nListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveCueI18nList" }
+    LiveGlossaryEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveGlossary" }
+    LiveGlossaryListEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/LiveEnvelope"
+        - type: object
+          properties:
+            data: { $ref: "#/components/schemas/LiveGlossaryList" }
     LiveProductEnvelope:
       allOf:
         - $ref: "#/components/schemas/LiveEnvelope"
@@ -2346,6 +2663,112 @@ components:
         durationSec: { type: integer }
         cueStatusId: { type: string, enum: [CUE_DRAFT, CUE_READY, CUE_PLAYED, CUE_SKIPPED] }
 
+    # ── 直播多语（阶段 2 契约化，方案 §6）──
+    LiveCueI18n:
+      type: object
+      required: [cueI18nId, scriptCueId, locale, translateStatusId]
+      properties:
+        cueI18nId: { type: string, example: LIVE-CI-9001 }
+        scriptCueId: { type: string, example: LIVE-CUE-9002 }
+        locale: { type: string, example: en-US, description: 目标语种 BCP-47 短码（平台 21 语白名单） }
+        cueText: { type: [string, "null"], description: 该语种讲解文本 }
+        translateStatusId:
+          type: string
+          enum: [TRV_DRAFT, TRV_MT, TRV_REVIEWED, TRV_PUBLISHED, TRV_STALE]
+          example: TRV_REVIEWED
+          description: 审核状态机；工业品参数须 REVIEWED/PUBLISHED 才允许进公共音轨
+        ttsProvider: { type: [string, "null"], description: 合成所用 TTS provider（空按 locale 默认） }
+        ttsVoice: { type: [string, "null"], description: 合成所用音色标识 }
+        ttsAssetUrl: { type: [string, "null"], format: uri, description: 预生成音频资产地址 }
+        durationMs: { type: [integer, "null"], description: 音频时长（毫秒） }
+        subtitleUrl: { type: [string, "null"], format: uri, description: WebVTT/字幕 JSON 地址 }
+        sourceHash: { type: [string, "null"], description: 审核时对齐的源文 SHA-256 }
+        lastReviewedByUserLogin: { type: [string, "null"] }
+        lastReviewedDate: { type: [string, "null"], format: date-time }
+        createdDate: { type: [string, "null"], format: date-time }
+
+    LiveCueI18nList:
+      type: object
+      required: [items, count]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LiveCueI18n" }
+        count: { type: integer }
+
+    LiveCueI18nCreateRequest:
+      type: object
+      required: [locale, cueText]
+      properties:
+        locale: { type: string, example: en-US }
+        cueText: { type: string }
+        translateStatusId: { type: string, enum: [TRV_DRAFT, TRV_MT, TRV_REVIEWED, TRV_PUBLISHED], default: TRV_DRAFT }
+        ttsProvider: { type: string }
+        ttsVoice: { type: string }
+        ttsAssetUrl: { type: string }
+        durationMs: { type: integer }
+        subtitleUrl: { type: string }
+
+    LiveCueI18nUpdateRequest:
+      type: object
+      properties:
+        cueText: { type: string }
+        translateStatusId: { type: string, enum: [TRV_DRAFT, TRV_MT, TRV_REVIEWED, TRV_PUBLISHED, TRV_STALE] }
+        ttsProvider: { type: string }
+        ttsVoice: { type: string }
+        ttsAssetUrl: { type: string }
+        durationMs: { type: integer }
+        subtitleUrl: { type: string }
+
+    LiveGlossary:
+      type: object
+      required: [glossaryId, sourceLang, targetLang, domainId, sourceTerm, targetTerm, statusId]
+      properties:
+        glossaryId: { type: string, example: LIVE-GL-9001 }
+        sourceLang: { type: string, example: zh-CN }
+        targetLang: { type: string, example: en-US }
+        domainId:
+          type: string
+          enum: [GENERAL, PACKAGING, CONNECTED_VEHICLE, DRONE, UGV, TEXTILE]
+          example: PACKAGING
+        sourceTerm: { type: string, example: 瓦楞纸箱 }
+        targetTerm: { type: string, example: corrugated carton }
+        statusId:
+          type: string
+          enum: [GL_DRAFT, GL_REVIEWED, GL_RETIRED]
+          example: GL_REVIEWED
+        note: { type: [string, "null"] }
+        createdByUserLogin: { type: [string, "null"] }
+        createdDate: { type: [string, "null"], format: date-time }
+
+    LiveGlossaryList:
+      type: object
+      required: [items, count]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LiveGlossary" }
+        count: { type: integer }
+
+    LiveGlossaryCreateRequest:
+      type: object
+      required: [sourceLang, targetLang, sourceTerm, targetTerm]
+      properties:
+        sourceLang: { type: string, example: zh-CN }
+        targetLang: { type: string, example: en-US }
+        domainId: { type: string, enum: [GENERAL, PACKAGING, CONNECTED_VEHICLE, DRONE, UGV, TEXTILE], default: GENERAL }
+        sourceTerm: { type: string }
+        targetTerm: { type: string }
+        statusId: { type: string, enum: [GL_DRAFT, GL_REVIEWED, GL_RETIRED], default: GL_DRAFT }
+        note: { type: string }
+
+    LiveGlossaryUpdateRequest:
+      type: object
+      properties:
+        targetTerm: { type: string }
+        statusId: { type: string, enum: [GL_DRAFT, GL_REVIEWED, GL_RETIRED] }
+        note: { type: string }
+
     LiveProductAddRequest:
       type: object
       required: [productId]
@@ -2404,6 +2827,9 @@ components:
         clientIp: { type: string, description: 可选，观众请求来源 IP（由可信反代覆写 X-Forwarded-For/X-Real-IP 后传入），用于独立 IP 限流桶 20 条/10 秒；无 guestToken/partyId 时亦作为限流维度 }
         auditStatusId: { type: string, enum: [MSG_PENDING, MSG_VISIBLE, MSG_BLOCKED], default: MSG_VISIBLE, description: 仅非观众角色生效；观众由服务端按房间审核模式判定 }
         filteredFlag: { type: string, enum: ["Y", "N"], default: "N", description: 仅非观众角色生效 }
+        detectedLocale: { type: [string, "null"], description: 弹幕语言检测结果（须在平台 21 语白名单内，否则 422/42262） }
+        replyLocale: { type: [string, "null"], description: AI 回复语言（须在平台 21 语白名单内） }
+        translatedText: { type: [string, "null"], description: 译文（运营审核台看外语弹幕译文用） }
 
     LiveMessageModerateRequest:
       type: object
