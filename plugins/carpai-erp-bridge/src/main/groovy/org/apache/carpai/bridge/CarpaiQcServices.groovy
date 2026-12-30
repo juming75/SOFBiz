@@ -975,6 +975,11 @@ Map carpaiQcStratify() {
         if (!(strataBy in ['defectcode', 'itemtype', 'facilityid', 'inspectiontype'])) {
             return fail(422, 42263, "strataBy 非法（应为 defectCode/itemType/facilityId/inspectionType）: ${parameters.strataBy}")
         }
+        // 归一化维度键 → 实体字段名（camelCase），避免小写键直接查询实体报错；
+        // itemType 是检验记录字段而非检验单字段，统一走 failRecords 计数分支
+        String strataField = strataBy == 'facilityid' ? 'facilityId' :
+                (strataBy == 'itemtype' ? 'itemType' :
+                        (strataBy == 'inspectiontype' ? 'inspectionType' : strataBy))
         Map fetched = fetchOrdersAndFailRecords()
         if (fetched == null) {
             return fail(422, 42263, "inspectionType 非法: ${parameters.inspectionType}")
@@ -982,8 +987,8 @@ Map carpaiQcStratify() {
         Map<String, GenericValue> orderMap = (fetched.orders as List<GenericValue>).collectEntries { [(it.getString('inspectionId')): it] }
         Map<String, Map> strata = [:]
         for (GenericValue order in fetched.orders as List<GenericValue>) {
-            String key = strataBy == 'inspectiontype' ? order.getString('inspectionType') :
-                    (strataBy == 'defectcode' ? null : order.getString(strataBy))
+            String key = (strataBy == 'inspectiontype') ? order.getString('inspectionType') :
+                    (strataBy in ['defectcode', 'itemtype'] ? null : order.getString(strataField))
             if (key == null) {
                 continue
             }
@@ -991,9 +996,10 @@ Map carpaiQcStratify() {
             bucket.inspectedQty = (bucket.inspectedQty as BigDecimal).add(order.getBigDecimal('inspectedQty') ?: BigDecimal.ZERO)
             bucket.failQty = (bucket.failQty as BigDecimal).add(order.getBigDecimal('failQty') ?: BigDecimal.ZERO)
         }
-        if (strataBy == 'defectcode') {
+        if (strataBy in ['defectcode', 'itemtype']) {
+            // 记录级维度：直接按 FAIL 记录的 defectCode/itemType 聚合计数
             Map<String, Long> counts = aggregateBy(fetched.failRecords as List<GenericValue>,
-                    fetched.orders as List<GenericValue>, 'defectcode')
+                    fetched.orders as List<GenericValue>, strataBy)
             counts.each { String k, Long v -> strata.put(k, [failRecords: v]) }
         } else {
             for (GenericValue record in fetched.failRecords as List<GenericValue>) {
@@ -1001,14 +1007,14 @@ Map carpaiQcStratify() {
                 if (order == null) {
                     continue
                 }
-                String key = order.getString(strataBy) ?: 'UNSPECIFIED'
+                String key = order.getString(strataField) ?: 'UNSPECIFIED'
                 Map bucket = strata.computeIfAbsent(key, { [inspectedQty: BigDecimal.ZERO, failQty: BigDecimal.ZERO, failRecords: 0L] })
                 bucket.failRecords = (bucket.failRecords as long) + 1L
             }
         }
         List<Map> rows = strata.entrySet().toList().sort { -(it.value.failRecords as long) }.collect { entry ->
-            BigDecimal inspected = entry.value.inspectedQty as BigDecimal
-            BigDecimal failQty = entry.value.failQty as BigDecimal
+            BigDecimal inspected = (entry.value.inspectedQty ?: BigDecimal.ZERO) as BigDecimal
+            BigDecimal failQty = (entry.value.failQty ?: BigDecimal.ZERO) as BigDecimal
             [stratum: entry.key, failRecords: entry.value.failRecords,
              inspectedQty: inspected, failQty: failQty,
              defectRate: inspected.signum() > 0 ?
