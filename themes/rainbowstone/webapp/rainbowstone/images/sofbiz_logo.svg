@@ -1,15 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- SOFBiz 品牌标识（宽版）：橙蓝六边形字母 S + SOFBIZ 字标（替换 Apache OFBiz 组合 logo） -->
-<svg xmlns="http://www.w3.org/2000/svg" width="129" height="50" viewBox="0 0 129 50">
-  <defs>
-    <linearGradient id="sGradWide" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F5A623"/>
-      <stop offset="1" stop-color="#2F6FBA"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#sGradWide)" d="M24 1 L45 12.5 L45 37.5 L24 49 L3 37.5 L3 12.5 Z"/>
-  <text x="24" y="35" text-anchor="middle" font-family="Helvetica, Arial, sans-serif"
-        font-size="28" font-weight="bold" fill="#FFFFFF">S</text>
-  <text x="54" y="34" font-family="Helvetica, Arial, sans-serif" font-size="21"
-        font-weight="bold" letter-spacing="0.5" fill="#FFFFFF">SOFBIZ</text>
+<!-- SOFBiz 品牌标识（宽版）：橙色斜体字标，矢量化自品牌 BMP -->
+<svg xmlns="http://www.w3.org/2000/svg" width="269" height="94" viewBox="14 10 253 75">
+  <text x="134.5" y="76" text-anchor="middle"
+        font-family="'Arial Black', Arial, Helvetica, sans-serif"
+        font-size="82" font-weight="900" font-style="italic"
+        textLength="250" lengthAdjust="spacingAndGlyphs"
+        fill="#FFFFFF">SOFBiz</text>
 </svg>

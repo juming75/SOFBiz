@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- SOFBiz 品牌标识：橙蓝六边形字母 S（窄版，替换 Apache OFBiz 圆盘图标） -->
-<svg xmlns="http://www.w3.org/2000/svg" width="44" height="50" viewBox="0 0 44 50">
-  <defs>
-    <linearGradient id="sGradAppbar" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F5A623"/>
-      <stop offset="1" stop-color="#2F6FBA"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#sGradAppbar)" d="M22 1 L41 12 L41 38 L22 49 L3 38 L3 12 Z"/>
-  <text x="22" y="36" text-anchor="middle" font-family="Helvetica, Arial, sans-serif"
-        font-size="30" font-weight="bold" fill="#FFFFFF">S</text>
+<!-- SOFBiz 品牌标识（顶栏）：橙色斜体字标白色版，矢量化自品牌 BMP -->
+<svg xmlns="http://www.w3.org/2000/svg" width="269" height="94" viewBox="14 10 253 75">
+  <text x="134.5" y="76" text-anchor="middle"
+        font-family="'Arial Black', Arial, Helvetica, sans-serif"
+        font-size="82" font-weight="900" font-style="italic"
+        textLength="250" lengthAdjust="spacingAndGlyphs"
+        fill="#FFFFFF">SOFBiz</text>
 </svg>
