@@ -16,6 +16,7 @@
  * - ar：阿拉伯语（泛阿拉伯/中东市场，2026-12-29 第六轮；RTL 布局，代码按方案 §5 用裸语言码 ar）
  * - sw：斯瓦希里语（东非/坦桑尼亚/肯尼亚，2026-12-29 第七轮，拉丁字母 LTR）
  * - kk/ky/tg/tk/uz：中亚五国语言（2026-12-29 第八轮，按现网主力文字：kk/ky/tg 西里尔，tk/uz 拉丁）
+ * - az/mn/hy/fa：第九轮小语种（2026-12-30；az 拉丁、mn 西里尔、hy 自有字母、fa RTL 复用 ar 套件）
  */
 export type LiveLocale =
   | "zh-CN"
@@ -35,6 +36,10 @@ export type LiveLocale =
   | "tg"
   | "tk"
   | "uz"
+  | "az"
+  | "mn"
+  | "hy"
+  | "fa"
 
 export const LIVE_LOCALES: readonly LiveLocale[] = [
   "zh-CN",
@@ -54,13 +59,18 @@ export const LIVE_LOCALES: readonly LiveLocale[] = [
   "tg",
   "tk",
   "uz",
+  "az",
+  "mn",
+  "hy",
+  "fa",
 ] as const
 
 /**
- * RTL（从右向左书写）直播语种。ar 为泛阿拉伯语裸语言码（方案 §5.1 中东行）。
+ * RTL（从右向左书写）直播语种。ar 为泛阿拉伯语裸语言码（方案 §5.1 中东行）；
+ * fa 为波斯语（伊朗，2026-12-30 第九轮，复用 ar 的 RTL 套件）。
  * 新增希伯来语等 RTL 语种时在此登记，根节点与 <html> 的 dir 由 Provider/房间视图统一消费。
  */
-export const LIVE_RTL_LOCALES: readonly LiveLocale[] = ["ar"] as const
+export const LIVE_RTL_LOCALES: readonly LiveLocale[] = ["ar", "fa"] as const
 
 export function isRtlLiveLocale(locale: LiveLocale): boolean {
   return (LIVE_RTL_LOCALES as readonly string[]).includes(locale)
@@ -84,6 +94,7 @@ export function isLiveLocale(value: unknown): value is LiveLocale {
  * vi-VN/vi、th-TH/th、km-KH/km（高棉语）、lo-LA/lo（老挝语）、de-DE/de（含 de-AT/de-CH）、
  * my-MM/my（缅甸语，mm 为常见国家码误用）、ar/ar-SA/ar-AE 等阿拉伯语变体归一化为裸 ar、
  * sw/sw-KE/sw-TZ 归一化为裸 sw；中亚五国 kk/ky/tg/tk/uz（含 kk-KZ/uz-UZ 等区域码）归一化为裸码；
+ * az/mn/hy/fa（含 az-AZ/fa-IR 等区域码）归一化为裸码；
  * 无法识别返回 null。
  */
 export function parseLiveLocale(raw: unknown): LiveLocale | null {
@@ -113,6 +124,10 @@ export function parseLiveLocale(raw: unknown): LiveLocale | null {
     tg: "tg", // 塔吉克语（西里尔）；tg-TJ 等经前缀归一化
     tk: "tk", // 土库曼语（拉丁）；tk-TM 等经前缀归一化
     uz: "uz", // 乌兹别克语（拉丁）；uz-UZ 等经前缀归一化
+    az: "az", // 阿塞拜疆语（拉丁）；az-AZ/az-IR 等经前缀归一化
+    mn: "mn", // 蒙古语（西里尔）；mn-MN 等经前缀归一化
+    hy: "hy", // 亚美尼亚语（自有字母）；hy-AM/hy 等经前缀归一化
+    fa: "fa", // 波斯语（伊朗，RTL）；fa-IR 等经前缀归一化
   }
   const prefix = lower.split("-")[0]
   return (prefix && prefixMap[prefix]) || null
@@ -202,6 +217,10 @@ export const LIVE_LOCALE_SHORT_LABELS: Record<LiveLocale, string> = {
   tg: "TG",
   tk: "TK",
   uz: "UZ",
+  az: "AZ",
+  mn: "MN",
+  hy: "HY",
+  fa: "FA",
 }
 
 export const LIVE_LOCALE_NATIVE_NAMES: Record<LiveLocale, string> = {
@@ -222,4 +241,8 @@ export const LIVE_LOCALE_NATIVE_NAMES: Record<LiveLocale, string> = {
   tg: "Тоҷикӣ",
   tk: "Türkmençe",
   uz: "Oʻzbekcha",
+  az: "Azərbaycan",
+  mn: "Монгол",
+  hy: "Հայերեն",
+  fa: "فارسی",
 }

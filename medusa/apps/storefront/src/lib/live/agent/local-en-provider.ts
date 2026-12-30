@@ -113,6 +113,9 @@ export function localEnglishReply(input: LiveAgentInput): LiveAgentProviderResul
     // 中亚五语品类词（西里尔 kk/ky/tg + 拉丁 tk/uz）
     "қорап", "гофр", "қаптама", "куту", "таңгак", "қуттӣ", "мавҷ", "бастабандӣ",
     "gutu", "gasly", "gaplama", "quti", "gofr", "qadoqlash",
+    // 第九轮品类词（az 拉丁 / mn 西里尔 / hy 亚美尼亚 / fa 波斯）
+    "karton qutusu", "corrugated", "qutu", "гофрлан картон", "картон",
+    "կարտոնե արկղ", "գոֆր", "carton package", "جعبه", "کارتن", "مقوا",
   ], "CTN-001")
   const steel = findProduct(input, [
     "stl", "steel", "plate", "sheet", "coil", "钢板",
@@ -133,6 +136,8 @@ export function localEnglishReply(input: LiveAgentInput): LiveAgentProviderResul
     // 中亚五语品类词
     "болат", "табақ", "илемделген", "барак", "прокат", "пӯлод", "варақа",
     "polat", "list", "togalanan", "po‘lat", "prokat",
+    // 第九轮品类词
+    "polat lövhə", "qara metal", "ганз", "پولاد", "فولاد", "ورق",
   ], "STL-001")
   const cable = findProduct(input, [
     "cbl", "cable", "wire", "copper", "电缆",
@@ -153,13 +158,15 @@ export function localEnglishReply(input: LiveAgentInput): LiveAgentProviderResul
     // 中亚五语品类词
     "кабель", "сым", "мыс", "зым", "жез", "кабел", "сим", "мис",
     "kabel", "sim", "mis",
+    // 第九轮品类词
+    "kabel", "naqil", "кабель", "зэс", "կաբել", "سیم",
   ], "CBL-001")
   const product = carton ?? steel ?? cable ?? null
   const productId = product?.productId ?? (carton ? "CTN-001" : steel ? "STL-001" : cable ? "CBL-001" : null)
 
   // 问候（英/法/俄/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语）
   // 注意：JS \b 对西里尔/泰/高棉/老挝/缅甸/阿拉伯字母按非单词字符处理，故用非锚定子串匹配
-  if (/(^|[^a-z])(hi|hello|hey|bonjour|salut|bonsoir|привет|здравствуй|здравствуйте|добрый|xin chào|chào|สวัสดี|សួស្តី|ສະບາຍດີ|hallo|guten tag|guten morgen|guten abend|moin|servus|မင်္ဂလာပါ|ဟယ်လို|مرحبا|مرحبًا|السلام عليكم|أهلا|اهلا|habari|jambo|halo|mambo|shikamoo|сәлем|саламатсыз|қайырлы күн|салам|саламатсызбы|жакшы күн|салом|хуш омадед|hoş geldiňiz|assalomu alaykum|salom|xush kelibsiz)/.test(q)) {
+  if (/(^|[^a-z])(hi|hello|hey|bonjour|salut|bonsoir|привет|здравствуй|здравствуйте|добрый|xin chào|chào|สวัสดี|សួស្តី|ສະບາຍດີ|hallo|guten tag|guten morgen|guten abend|moin|servus|မင်္ဂလာပါ|ဟယ်လို|مرحبا|مرحبًا|السلام عليكم|أهلا|اهلا|habari|jambo|halo|mambo|shikamoo|сәлем|саламатсыз|қайырлы күн|салам|саламатсызбы|жакшы күн|салом|хуш омадед|hoş geldiňiz|assalomu alaykum|salom|xush kelibsiz|salam|salam azərbaycan|şad olun|šum širde|sdoyotis|բարև|բարի օր|سلام|درود)/.test(q)) {
     return {
       text:
         "Hello! Welcome to the CarpAI industrial supplies live room. You can ask me about carton specs and MOQ, steel plate thickness and mill certificates, or cable pricing and shipping.",
@@ -167,8 +174,8 @@ export function localEnglishReply(input: LiveAgentInput): LiveAgentProviderResul
     }
   }
 
-  // 券/优惠（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语）
-  if (/(coupon|discount|promo|voucher|deal|offer|券|优惠|remise|réduction|reduction|купон|скидк|промокод|акци|mã giảm giá|khuyến mãi|ส่วนลด|คูปอง|โปรโมชัน|គូប៉ុង|បញ្ចុះតម្លៃ|ສ່ວນຫຼຸດ|ຄູປອງ|gutschein|rabatt|aktionscode|sonderangebot|aktion|ကူပွန်|လျှော့စျေး|ပရိုမို|ဘောက်ချာ|قسيمة|كوبون|خصم|تخفيض|عرض ترويجي|vocha|punguzo|kupon|ofaa|matoleo|жеңілдік|арзандатуу|тахфиф|arzanladyş|chegirma)/.test(q)) {
+  // 券/优惠（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语/第九轮）
+  if (/(coupon|discount|promo|voucher|deal|offer|券|优惠|remise|réduction|reduction|купон|скидк|промокод|акци|mã giảm giá|khuyến mãi|ส่วนลด|คูปอง|โปรโมชัน|គូប៉ុង|បញ្ចុះតម្លៃ|ສ່ວນຫຼຸດ|ຄູປອງ|gutschein|rabatt|aktionscode|sonderangebot|aktion|ကူပွန်|လျှော့စျေး|ပရိုမို|ဘောက်ချာ|قسيمة|كوبون|خصم|تخفيض|عرض ترويجي|vocha|punguzo|kupon|ofaa|matoleo|жеңілдік|арзандатуу|тахфиф|arzanladyş|chegirma|endirim|хөнгөлөлт|զեղչ|تخفیف|کوپن)/.test(q)) {
     const coupon = findCoupon(input)
     if (coupon?.threshold != null && coupon.discount != null) {
       return {
@@ -183,23 +190,23 @@ export function localEnglishReply(input: LiveAgentInput): LiveAgentProviderResul
     }
   }
 
-  // 发货/库存/到货（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语）
-  if (/(ship|delivery|dispatch|arrive|lead ?time|stock|available|inventory|when can|发货|库存|livraison|expédi|expedi|délai|delai|disponible|доставк|отправ|склад|наличи|срок|giao hàng|vận chuyển|tồn kho|จัดส่ง|ขนส่ง|สต็อก|ដឹកជញ្ជូន|ស្តុក|ຈັດສົ່ງ|ຂົນສົ່ງ|ສະຕັອກ|versand|lieferung|liefern|lieferzeit|lager|verfügbar|verfuegbar|bestand|vorrätig|vorratig|ပို့ဆောင်|ပို့နိုင်|သယ်ယူ|စတော့|ရရှိနိုင်|ပစ္စည်းလက်ကျန်|ရောက်ရှိ|شحن|توصيل|تسليم|مخزون|متوفر|متاح|إرسال|ارسال|usafirishaji|usafiri|kuwasilisha|hisa|maghala|poa inapatikana|wapi|bidi|жеткізу|жіберу|қор|қолжетімді|жеткирүү|жөнөтүү|кампалык|inalchkana|интиқол|фиристодан|захира|мавҷуд|елтилген|угатылды|eltmek|ugratmak|ammarda|barmy|yetkazib berish|jo‘natish|omborda|mavjud)/.test(q)) {
-    if (steel || /steel|plate|stl|钢板|tôle|tole|acier|сталь|стальной|лист|thép|เหล็ก|ដែក|ເຫຼັກ|stahl|blech|သံမဏိ|သံပြား|ပူလိပ်|حديد|فولاذ|صاج|chuma|steelei|bati|болат|табақ|пӯлод|варақа|polat|po‘lat/.test(q)) {
+  // 发货/库存/到货（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语/第九轮）
+  if (/(ship|delivery|dispatch|arrive|lead ?time|stock|available|inventory|when can|发货|库存|livraison|expédi|expedi|délai|delai|disponible|доставк|отправ|склад|наличи|срок|giao hàng|vận chuyển|tồn kho|จัดส่ง|ขนส่ง|สต็อก|ដឹកជញ្ជូន|ស្តុក|ຈັດສົ່ງ|ຂົນສົ່ງ|ສະຕັອກ|versand|lieferung|liefern|lieferzeit|lager|verfügbar|verfuegbar|bestand|vorrätig|vorratig|ပို့ဆောင်|ပို့နိုင်|သယ်ယူ|စတော့|ရရှိနိုင်|ပစ္စည်းလက်ကျန်|ရောက်ရှိ|شحن|توصيل|تسليم|مخزون|متوفر|متاح|إرسال|ارسال|usafirishaji|usafiri|kuwasilisha|hisa|maghala|poa inapatikana|wapi|bidi|жеткізу|жіберу|қор|қолжетімді|жеткирүү|жөнөтүү|кампалык|inalchkana|интиқол|фиристодан|захира|мавҷуд|елтилген|угатылды|eltmek|ugratmak|ammarda|barmy|yetkazib berish|jo‘natish|omborda|mavjud|çatdırılma|göndərmə|хүргэлт|илгээх|առաքում|ارسال|حمل و نقل)/.test(q)) {
+    if (steel || /steel|plate|stl|钢板|tôle|tole|acier|сталь|стальной|лист|thép|เหล็ก|ដែក|ເຫຼັກ|stahl|blech|သံမဏိ|သံပြား|ပူလိပ်|حديد|فولاذ|صاج|chuma|steelei|bati|болат|табақ|пӯлод|варақа|polat|po‘lat|polat|ganiz|պողպատ|پولاد|فولاد|ورق فولادی/.test(q)) {
       return {
         text:
           "Regular thicknesses of STL-001 Q235B steel plate are in stock and ship with the Shagang mill test certificate. Orders confirmed before 15:00 are typically dispatched within 48 hours; the exact transit time is confirmed on the work order.",
         productId: "STL-001",
       }
     }
-    if (cable || /cable|wire|cbl|电缆|câble|cable électrique|кабель|провод|cáp|สายเคเบิล|ខ្សែកាប|ສາຍເຄເບິນ|kabel|kupfer|ကေဘယ်|ကြိုး|ကြေးနီ|كابل|كبل|سلك|نحاس|kebo|waya|coppa|shaba|кабель|сым|кабел|мыс|мис|сым/.test(q)) {
+    if (cable || /cable|wire|cbl|电缆|câble|cable électrique|кабель|провод|cáp|สายเคเบิล|ខ្សែកាប|ສາຍເຄເບິນ|kabel|kupfer|ကေဘယ်|ကြိုး|ကြေးနီ|كابل|كبل|سلك|نحاس|kebo|waya|coppa|shaba|кабель|сым|кабел|мыс|мис|сым|kabel|зэс|կաբել|کابل|سیم/.test(q)) {
       return {
         text:
           "CBL-001 copper power cable is cut to length by the meter and regular specifications are in stock. Dispatch is usually arranged within 48 hours after order confirmation; bulk reels may need a short lead time, which we will confirm before payment.",
         productId: "CBL-001",
       }
     }
-    if (carton || /carton|box|ctn|纸箱|boîte|boite|картон|короб|thùng|กล่อง|ប្រអប់|ກ່ອງ|karton|wellpappe|schachtel|ကတ်ထူပုံး|ပုံး|လှိုင်း|كرتون|صندوق|مموج|katoni|sanduku|boksi|papiri|қорап|куту|қуттӣ|гофр|gofr|gutu|quti/.test(q)) {
+    if (carton || /carton|box|ctn|纸箱|boîte|boite|картон|короб|thùng|กล่อง|ប្រអប់|ກ່ອງ|karton|wellpappe|schachtel|ကတ်ထူပုံး|ပုံး|လှိုင်း|كرتون|صندوق|مموج|katoni|sanduku|boksi|papiri|қорап|куту|қуттӣ|гофр|gofr|gutu|quti|qutu|картон|carton|արկղ|کارتن|جعبه|مقوا/.test(q)) {
       return {
         text:
           "CTN-001 corrugated cartons are in stock in A/B flute options. Standard sizes ship within 48 hours; custom printing or special dimensions are produced to order — please share dimensions and quantity for a lead-time quote.",
@@ -213,8 +220,8 @@ export function localEnglishReply(input: LiveAgentInput): LiveAgentProviderResul
     }
   }
 
-  // 起订量/MOQ/定制（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语）
-  if (/(moq|minimum|order quantity|bulk|wholesale|custom|print|logo|flute|dimension|起订|定制|印刷|quantité|commande minimum|gros|personnalis|impression|dimension|минимальн|опт|парти|печать|индивидуальн|размер|số lượng tối thiểu|đơn lớn|in ấn|ขั้นต่ำ|สั่งซื้อล็อต|พิมพ์โลโก้|បរិមាណអប្បបរមា|ការបញ្ជាទិញធំ|បោះពុម្ព|ຂັ້ນຕ່ຳ|ສັ່ງຊື້ລັອດ|ພິມໂລໂກ້|mindestbestellmenge|mindestmenge|großbestellung|grossbestellung|großhandel|grosshandel|staffelpreis|großmenge|grossmenge|individuell|bedruck|wellenprofil|abmessung|stückzahl|အနည်းဆုံးမှာယူမှု|အနည်းဆုံးအရေအတွက်|အစုလိုက်မှာယူ|လက်ကား|စိတ်ကြိုက်|ပုံနှိပ်|လိုဂို|الحد الأدنى للطلب|حد أدنى|كمية الطلب|طلب كبير|جملة|طباعة|شعار|مخصص|kiasi cha chini|maagizo|forodha|kukubalika|chapa|ukubwa|kilomita|wingi|jumla|binafasi|kubuni|ең төменгі|көлемді тапсырыс|логотип басу|өлшем|эң аз|жаппай буйрутма|өлчөм|ҳадди ақал|оммавӣ|чопи логотип|андоза|iň az sargyt|köp mukdarly|logo çapyň|ölçeg|eng kam buyurtma|ommaviy buyurtma|logotip bosish|o‘lcham)/.test(q)) {
+  // 起订量/MOQ/定制（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语/第九轮）
+  if (/(moq|minimum|order quantity|bulk|wholesale|custom|print|logo|flute|dimension|起订|定制|印刷|quantité|commande minimum|gros|personnalis|impression|dimension|минимальн|опт|парти|печать|индивидуальн|размер|số lượng tối thiểu|đơn lớn|in ấn|ขั้นต่ำ|สั่งซื้อล็อต|พิมพ์โลโก้|បរិមាណអប្បបរមា|ការបញ្ជាទិញធំ|បោះពុម្ព|ຂັ້ນຕ່ຳ|ສັ່ງຊື້ລັອດ|ພິມໂລໂກ້|mindestbestellmenge|mindestmenge|großbestellung|grossbestellung|großhandel|grosshandel|staffelpreis|großmenge|grossmenge|individuell|bedruck|wellenprofil|abmessung|stückzahl|အနည်းဆုံးမှာယူမှု|အနည်းဆုံးအရေအတွက်|အစုလိုက်မှာယူ|လက်ကား|စိတ်ကြိုက်|ပုံနှိပ်|လိုဂို|الحد الأدنى للطلب|حد أدنى|كمية الطلب|طلب كبير|جملة|طباعة|شعار|مخصص|kiasi cha chini|maagizo|forodha|kukubalika|chapa|ukubwa|kilomita|wingi|jumla|binafasi|kubuni|ең төменгі|көлемді тапсырыс|логотип басу|өлшем|эң аз|жаппай буйрутма|өлчөм|ҳадди ақал|оммавӣ|чопи логотип|андоза|iň az sargyt|köp mukdarly|logo çapyň|ölçeg|eng kam buyurtma|ommaviy buyurtma|logotip bosish|o‘lcham|miqdar|захиалгын тоо|քանակ|مقدار|حداقل سفارش|طرح|چاپ)/.test(q)) {
     if (carton) {
       return {
         text:
@@ -229,8 +236,8 @@ export function localEnglishReply(input: LiveAgentInput): LiveAgentProviderResul
     }
   }
 
-  // 价格/报价（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语）
-  if (/(price|cost|how much|quote|rate|pricing|多少钱|价格|报价|prix|coût|cout|combien|devis|tarif|цена|цену|стоимост|сколько|расценк|прайс|giá|báo giá|bao nhiêu tiền|ราคา|เท่าไหร่|ใบเสนอราคา|តម្លៃ|សម្រង់តម្លៃ|ລາຄາ|ເທົ່າໃດ|ໃບສະເໜີລາຄາ|preis|kosten|wie viel|wieviel|kostenvoranschlag|tarif|ဈေးနှုန်း|စျေးနှုန်း|ဘယ်လောက်|ကိုးကားချက်|ဈေး|ကုန်ကျစရိတ်|سعر|السعر|كم سعر|بكم|تسعيرة|عرض سعر|تكلفة|bei|gharima|salio|ngapi|kiasi|dhamana|tohara|bei gani|kwa bei|wapi bei|баға|құны|қанша тұрады|баа|нарк|канча|нарх|қандо|bahasy|qancha|narxi|qanday narxda)/.test(q)) {
+  // 价格/报价（英/法/俄/中/越/泰/柬/老/德/缅/阿/斯瓦希里/中亚五语/第九轮）
+  if (/(price|cost|how much|quote|rate|pricing|多少钱|价格|报价|prix|coût|cout|combien|devis|tarif|цена|цену|стоимост|сколько|расценк|прайс|giá|báo giá|bao nhiêu tiền|ราคา|เท่าไหร่|ใบเสนอราคา|តម្លៃ|សម្រង់តម្លៃ|ລາຄາ|ເທົ່າໃດ|ໃບສະເໜີລາຄາ|preis|kosten|wie viel|wieviel|kostenvoranschlag|tarif|ဈေးနှုန်း|စျေးနှုန်း|ဘယ်လောက်|ကိုးကားချက်|ဈေး|ကုန်ကျစရိတ်|سعر|السعر|كم سعر|بكم|تسعيرة|عرض سعر|تكلفة|bei|gharima|salio|ngapi|kiasi|dhamana|tohara|bei gani|kwa bei|wapi bei|баға|құны|қанша тұрады|баа|нарк|канча|нарх|қандо|bahasy|qancha|narxi|qanday narxda|qiymət|үнэ|գին|قیمت|چند در|به چه قیمت)/.test(q)) {
     if (product) {
       return {
         text: `${productBrief(product)}. Tap the live cart link for details, or tell me the quantity and delivery city for a landed quote.`,

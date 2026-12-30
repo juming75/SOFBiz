@@ -17,6 +17,10 @@ import { kyDict } from "./locales/ky"
 import { tgDict } from "./locales/tg"
 import { tkDict } from "./locales/tk"
 import { uzDict } from "./locales/uz"
+import { azDict } from "./locales/az"
+import { mnDict } from "./locales/mn"
+import { hyDict } from "./locales/hy"
+import { faDict } from "./locales/fa"
 
 const enDict = {
   // 顶部房间条
@@ -531,6 +535,10 @@ const dictionaries: Record<LiveLocale, Record<LiveI18nKey, string>> = {
   tg: tgDict,
   tk: tkDict,
   uz: uzDict,
+  az: azDict,
+  mn: mnDict,
+  hy: hyDict,
+  fa: faDict,
 }
 
 export type TranslateVars = Record<string, string | number>

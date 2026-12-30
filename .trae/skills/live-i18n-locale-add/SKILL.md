@@ -7,7 +7,7 @@ description: Add a viewer language to SOFBiz live i18n — locale registry, full
 
 把「新增一个直播间观众端语种」做成固定闭环：**确认语种 → 注册 locale → 全量字典 → 稳定 ID 演示译文 → 后缀正则 → TTS 白名单 → Agent 意图词 → tsc → CDP 断言截图 → 方案文档回写 → 清理**。
 
-已落地语种以 `locale.ts` 的 `LIVE_LOCALES` 为唯一权威（2026-12-30 第八轮后为 17 语：zh-CN/en-US/fr-FR/ru-RU/vi-VN/th-TH/km-KH/lo-LA/de-DE/my-MM/ar/sw/kk/ky/tg/tk/uz；`ar` 为裸语言码且是首个 RTL 语种，`sw` 为裸语言码且是首个拉丁字母非洲语种，`kk/ky/tg/tk/uz` 五个中亚裸码按现网主力文字 kk/ky/tg 西里尔、tk/uz 拉丁）。本技能只服务 `medusa/apps/storefront` 直播域的零依赖自建 i18n，不引入 next-intl/i18next。
+已落地语种以 `locale.ts` 的 `LIVE_LOCALES` 为唯一权威（2026-12-30 第九轮后为 21 语：zh-CN/en-US/fr-FR/ru-RU/vi-VN/th-TH/km-KH/lo-LA/de-DE/my-MM/ar/sw/kk/ky/tg/tk/uz/az/mn/hy/fa；`ar` 为裸语言码且是首个 RTL 语种，`fa` 为第二个 RTL 语种（`LIVE_RTL_LOCALES=["ar","fa"]`，复用 ar 的 dir 同步套件与 CDP `expectDocumentDir:"rtl"` 断言），`sw` 为裸语言码且是首个拉丁字母非洲语种，`kk/ky/tg/tk/uz` 五个中亚裸码按现网主力文字 kk/ky/tg 西里尔、tk/uz 拉丁，`az` 拉丁、`mn` 西里尔、`hy` 自有字母、`fa` RTL 波斯语）。CDP 配置注意：`locale` 字段必须用**裸码**（根节点 `data-live-locale` 存裸码）；`expectOptions = auto + 21 = 22`；语言切换器标签不在 innerText 不能进 `required`；共享 CDP 端口下勿并发跑多个 locale。本技能只服务 `medusa/apps/storefront` 直播域的零依赖自建 i18n，不引入 next-intl/i18next。
 
 ## 0. 先确认目标语种，不要猜
 
@@ -17,8 +17,9 @@ description: Add a viewer language to SOFBiz live i18n — locale registry, full
   - `my-MM` 曾在 2026-12-28 被明确暂缓（缅甸文 shaping/无空格分词/字体）；**2026-12-29 用户显式指令「继续推进缅甸语」后已落地（§17）**。规则不变：不要替用户翻转暂缓决定，但用户点名时直接做，并按 §6 做 shaping/豆腐块目检（本轮 Windows Myanmar Text + headless Edge 通过，无空格长词换行仍需更多真实内容目检）。
   - `ar` 已于 2026-12-29 第六轮落地（§18）：裸码 `ar` + `LIVE_RTL_LOCALES/isRtlLiveLocale`，Provider 同步 `<html dir>`（卸载还原），房间根节点 SSR 直出 `dir`。后续再做 RTL 语种（如 he）复用同一套件；注意 `/live` 广场/回放/切片页尚未做 RTL 验收，物理方向类与图标未迁移逻辑属性。
   - 中亚五语 kk/ky/tg/tk/uz 已于 2026-12-30 第八轮落地（§20）：按现网主力文字 kk/ky/tg 西里尔、tk/uz 拉丁，五个裸码一次切片；哈语拉丁化改革与 uz 双文字并存是长期策略待决策项，若客户点名第二套文字体系再开增量切片。
-  - 剩余小语种（mn-MN、az-AZ 等）与日/韩按 §5 明确**不做**，除非用户出示真实客户订单驱动。
-- 动手前读方案文档最新一章（当前 §18）与 `locale.ts`、`dictionaries.ts`、一个最近语种字典（如 `locales/ar.ts`、`locales/my-MM.ts`、`locales/de-DE.ts` 或 `locales/vi-VN.ts`）作为复制模板。
+  - 剩余小语种 az/mn/hy/fa 已于 2026-12-30 第九轮落地（§21）：az 拉丁、mn 西里尔、hy 自有字母、**fa 为第二个 RTL 语种**（入 `LIVE_RTL_LOCALES`，复用 ar 的 dir 同步套件，CDP 断言 `expectDocumentDir:"rtl"`）。写西里尔语字典/内容时严禁词内混入拉丁字母（写完跑「拉丁-西里尔相邻」正则扫描验证）。
+  - 日/韩按 §5 明确**不做**，除非用户出示真实客户订单驱动。
+- 动手前读方案文档最新一章（当前 §21）与 `locale.ts`、`dictionaries.ts`、一个最近语种字典（如 `locales/fa.ts`、`locales/az.ts`、`locales/ar.ts` 或 `locales/uz.ts`）作为复制模板。
 
 ## 1. 固定触点地图（7 个代码/配置文件，缺一 tsc 或运行时会暴露）
 

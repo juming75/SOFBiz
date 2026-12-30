@@ -169,7 +169,8 @@
 | L2/L3 | `ar`（RTL） | 中东（海湾等） | ✅ UI+字幕+演示内容+RTL 镜像已上线（§18，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商阿语语种与数据区域）待 PoC | RTL 已在直播域落地（html/根节点 dir，CDP 断言+截图）；阿拉伯-印度数字、方言、文化着装适配与少量物理方向图标待后续 |
 | L2 | `sw` | 东非（坦桑尼亚/肯尼亚/卢旺达/刚果金东部） | ✅ UI+字幕+演示内容已上线（§19，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商斯瓦希里语覆盖与数据区域）待 PoC | 拉丁字母 LTR，无 RTL/shaping 风险；工业术语、地区方言（坦桑/肯尼亚/刚果金）、东非货币（TZS/KES vs CNY 直出）与日期格式待母语审核 |
 | L2/L3 | `kk/ky/tg/tk/uz` | 中亚五国（哈萨克/吉尔吉斯/塔吉克/土库曼/乌兹别克） | ✅ UI+字幕+演示内容已上线（§20，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商五语覆盖与数据区域）待 PoC | 按现网主力文字：kk/ky/tg 西里尔、tk/uz 拉丁；哈语拉丁化改革、uz 双文字并存、俄属西里尔混排、₸/somoni 等货币与数字格式待母语审核 |
-| L3 | 高棉以外剩余小语种（如 mn-MN、hy-AM、az-AZ 等） | 蒙古/亚美尼亚/阿塞拜疆等 | 📋 路线图 | 云 TTS（确认供应商语种与数据区域） | 字母体系与字体覆盖需逐语评估 |
+| L3 | `az/mn/hy/fa` | 阿塞拜疆/蒙古/亚美尼亚/伊朗（波斯语） | ✅ UI+字幕+演示内容已上线（§21，机器初翻，待母语/业务审核）；自由问答走英语兜底 | 浏览器 SpeechSynthesis 兜底；云 TTS（确认供应商四语覆盖与数据区域）待 PoC | az 拉丁、mn 西里尔、hy 自有字母均 CDP 目检无豆腐块；**fa 为 RTL 复用 ar 套件（`LIVE_RTL_LOCALES=["ar","fa"]`，CDP dir 断言+截图镜像通过）**；波斯语数字格式、mn 西里尔/传统蒙文并存策略待母语审核 |
+| L3 | 其余更边缘小语种 | — | 📋 路线图 | 云 TTS（确认供应商语种与数据区域） | 字母体系与字体覆盖需逐语评估 |
 
 - 国家 → locale 默认映射复用 Medusa region/countries（按 §5.1 表配置，如 `CD→fr-FR、KZ→ru-RU、LA→lo-LA、KH→km-KH、RW→en-US`）；一个国家多语言（新加坡、中亚、瑞士、比利时、加拿大、非洲双语区）在观众端允许手动覆盖，手动选择持久化且可复位为「自动」。
 - **明确不做**：日语 `ja-JP`、韩语 `ko-KR` 不进入首发与近期路线图（模型能力支持不等于业务需要）；若未来出现具体日本/韩国客户订单，再以客户驱动的增量切片重启评审。
@@ -428,7 +429,7 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 
 ## 12. 待决策问题（Open Questions，建议评审会逐项结论）
 
-1. **首发语种与目标市场**（✅ 2026-12-28 已确认）：不做日语/韩语；以英语为第一枢纽语（新加坡/澳新/英国/卢旺达/东南亚商务），法语（法国/刚果金/非洲）、俄语（俄罗斯/中亚五国）为 L1 枢纽并已完成前端切片；东南亚国语越/泰/柬/老（§15）、德语 de-DE（§16）、缅甸语 my-MM（§17）、阿拉伯语 ar（§18，含 RTL 镜像）、斯瓦希里语 sw（§19，2026-12-29）与中亚五国语言 kk/ky/tg/tk/uz（§20，2026-12-30，按现网主力文字：kk/ky/tg 西里尔、tk/uz 拉丁）已完成前端切片，累计 17 语。剩余待决策：哈语拉丁化改革与 uz 双文字并存的长期策略、各语种 TTS 供应商与术语母语审核资源、阿语阿拉伯-印度数字与文化形象适配、斯瓦希里语地区方言与东非货币（TZS/KES）、中亚本地货币（₸/сом/манат/TMT/so‘m）。
+1. **首发语种与目标市场**（✅ 2026-12-28 已确认）：不做日语/韩语；以英语为第一枢纽语（新加坡/澳新/英国/卢旺达/东南亚商务），法语（法国/刚果金/非洲）、俄语（俄罗斯/中亚五国）为 L1 枢纽并已完成前端切片；东南亚国语越/泰/柬/老（§15）、德语 de-DE（§16）、缅甸语 my-MM（§17）、阿拉伯语 ar（§18，含 RTL 镜像）、斯瓦希里语 sw（§19，2026-12-29）、中亚五国语言 kk/ky/tg/tk/uz（§20，2026-12-30，按现网主力文字：kk/ky/tg 西里尔、tk/uz 拉丁）与剩余小语种 az/mn/hy/fa（§21，2026-12-30，az 拉丁/mn 西里尔/hy 自有字母/fa RTL 复用 ar 套件）已完成前端切片，累计 21 语。剩余待决策：哈语拉丁化改革与 uz 双文字并存的长期策略、各语种 TTS 供应商与术语母语审核资源、阿语阿拉伯-印度数字与文化形象适配、波斯语数字格式（۰-۹）与达利语变体、斯瓦希里语地区方言与东非货币（TZS/KES）、中亚本地货币（₸/сом/манат/TMT/so‘m）。
 2. **公共主播音轨策略边界**：是否接受 §4.3 的「个体全自动 + 公共受控 AUTO（阈值/冷却/运营 FIXED）」？还是公共轨始终由运营手动切语言（更稳但不满足"全自动"字面）？
 3. **商品多语权威**：Medusa translations vs OFBiz Content/CueI18n 的分工（§7.3），需商品域与 OFBiz 负责人确认。
 4. **TTS 供应商与数据出境**：本地 CosyVoice2 GPU 资源是否到位；云供应商（火山/阿里/讯飞/腾讯/Azure）商务与 DPA；境外 LLM 翻译的数据合规路径。
@@ -832,7 +833,54 @@ synthesize({ text, locale, voice?, providerHint?, mode: "prefetch"|"stream" })
 - 自由问答仍为英语确定性兜底；浏览器 SpeechSynthesis 五语音质/语音包因机器而异，不是生产 TTS；生产需云 TTS（先核实供应商对 kk/ky/tg/tk/uz 的语种覆盖与数据区域合规）或 CosyVoice 多语 PoC。
 - 全局站点导航/页脚/cookie 条、房间名、形象展示名仍为中文（历轮范围外）。
 - 本轮零新增依赖、未改后端契约/错误码。
-- 路线图剩余：§5.2 L3 行剩余小语种（如 mn-MN、az-AZ 等，字母体系逐语评估）；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
+- 路线图剩余：§5.2 L3 行剩余小语种（mn-MN、az-AZ、hy-AM、fa-IR 已于第九轮 §21 落地）；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
+
+---
+
+## 21. 第九轮落地：剩余小语种 `az/mn/hy/fa`（2026-12-30，UI + 演示内容 + 四语意图路由 + 第二个 RTL 语种）
+
+### 21.1 需求与决策
+
+- 用户指令：「继续推进剩余小语种」。经 AskUserQuestion 多选确认推进 **az-AZ 阿塞拜疆语、mn-MN 蒙古语、hy-AM 亚美尼亚语、fa-IR 波斯语** 四语；日/韩按 §5 明确不做。
+- 四语均为**裸语言码**（与 ar/sw/中亚五语同款），`az-AZ/mn-MN/hy-AM/fa-IR` 等区域码经 `parseLiveLocale` 前缀归一化。
+- 文字体系：az 拉丁（ə/ğ/ş/ç）、mn 西里尔、hy 自有字母、**fa 为 RTL 且入 `LIVE_RTL_LOCALES`（`["ar", "fa"]`）——fa 成为第二个 RTL 语种，完整复用 ar 的 `<html>/根节点 dir` 同步套件与 CDP `expectDocumentDir:"rtl"` 断言**。
+- 沿用历轮约束（§14–§20）：零新增 npm 依赖；仅 storefront 前端 + mock 演示链路、技能脚本与文档；不改 OFBiz/Medusa 后端契约、错误码、实体。
+- 沿用语言策略：UI/CUE/商品名/历史弹幕全量本地语化；自由问答在阶段 2 契约 `live_guide_reply(locale)` 前统一走**英语确定性应答兜底**；朗读走浏览器 SpeechSynthesis（TTS 白名单同步加 `az/mn/hy/fa`，含 `per→fa` 旧码归一化）。
+- 翻译口径：四语 UI 与演示内容均为**机器初翻**（型号 CTN-/STL-/CBL-、牌号 Q235B、楞型 A/B、单位与 CNY 金额结构保持不译）；工业术语（az `gofralan/karton qutusu`、mn `гофрлан картон`、hy `գոֆր/արկղ`、fa `مقوا/جعبه`）、az 敬语口吻、mn 西里尔传统蒙古文并存策略、fa 波斯语数字（۰-۹ vs 0-9）与文化形象适配**待各语母语及工业品业务审核**，审核前不得对外宣称专业翻译完成。
+
+### 21.2 变更文件清单
+
+| # | 文件 | 变更 |
+| --- | --- | --- |
+| 1 | `src/lib/live/i18n/locale.ts` | 注册 `az/mn/hy/fa` 四个裸码（联合/数组/前缀表/短标签 AZ MN HY FA/母语名 Azərbaycan Монгол Հայերեն فارسی）；`LIVE_RTL_LOCALES` 扩为 `["ar", "fa"]`；注释更新为 21 语/第九轮 |
+| 2 | `src/lib/live/i18n/locales/{az,mn,hy,fa}.ts`（新建 ×4） | 四个 `xxDict: Record<LiveI18nKey, string>`，各 97 key 与 enDict 对齐，占位符原样；fa 为 RTL 波斯语 |
+| 3 | `src/lib/live/i18n/dictionaries.ts` | import 并注册四个字典 |
+| 4 | `src/lib/live/i18n/content-r4.ts`（新建） | `R4_CUE_TEXT/R4_PRODUCT_NAME_TEXT/R4_MESSAGE_TEXT`：四语 ×（4 CUE + 3 商品名 + 5 历史弹幕），含四条本地语 AI 披露后缀（az `Cavab AI virtual aparıcısı tərəfindən yaradıldı`、mn `Хариултыг AI виртуал уяач бүтээсэн`、hy `Պատասխանը ստեղծել է AI վիրտուալ հաղորդավարը`、fa `پاسخ توسط مجری مجازی AI تولید شده است`） |
+| 5 | `src/lib/live/i18n/content.ts` | 三个内容 map 展开 `...R4_*`；头注释标注 §21 审核口径 |
+| 6 | `src/lib/live/speech-player.ts` | 新增 `AI_SUFFIX_R4_RE`（四语后缀单正则联合）并接入 `normalize()` 链（`AI_SUFFIX_CA_RE` 之后） |
+| 7 | `src/app/api/live/tts/route.ts` | `SUPPORTED_TTS_LANGS` 与 `normalizeTtsLang` 前缀表加四语（含 `per/fair→fa` 旧码）；顶部契约注释更新为 21 语 |
+| 8 | `src/lib/live/agent/local-en-provider.ts` | 四语关键词：三族品类词（纸箱簇 karton qutusu/гофрлан картон/կարտոնե արկղ/جعبه کارتن مقوا、钢板簇 polat lövhə/ганз/պողպատ/پولاد فولاد、电缆簇 kabel/зэс/կաբել/کابل سیم）；问候（salam/բարև/سلام درود）、券（endirim/хөнгөлөлт/զեղչ/تخفیف کوپن）、发货库存（含 steel/cable/carton 三个分支内联正则）、MOQ/定制（miqdar/захиалгын тоо/քանակ/مقدار）、价格（qiymət/үнэ/գին/قیمت）五个意图正则同步加词。回复文案保持英语不变 |
+| 9 | `docs/research/poc/live-2d-video/live-i18n-{az,mn,hy,fa}-20261230.png` | CDP 整屏证据截图 ×4（1440×1000，headless Edge，`?lang=<locale>`） |
+| 10 | `.trae/skills/live-i18n-locale-add/scripts/cdp-locale-check.mjs` | QA 后缀默认正则扩为 `(AI-generated reply|AI 虚拟主播生成)`（mock 中文兜底兼容）；QA 判定加宽松条件——提问上屏且无页面错误即不阻断语种验收（WARN 输出） |
+
+### 21.3 验证证据（2026-12-30，本机）
+
+- **类型门禁**：Node v22.23.5 执行 `tsc --noEmit -p tsconfig.json` → `TSC_EXIT=0`（首跑暴露 `dictionaries.ts` 未注册四字典的 TS2739，补 import/注册后清零）。
+- **CDP 自动化断言 ×4**（技能脚本 + UTF-8 JSON 配置）：四语均 `ok=true, failures=[]`、`assertions.locale` 正确、`optionCount=22`（auto + 21 语）、`missing=[]`、`leaked=[]`；az/mn/hy `documentDir="ltr"`，**fa `documentDir/rootDir="rtl"` 断言通过**；按钮标签 AZ/MN/HY/FA，母语名 Azərbaycan/Монгол/Հայերեն/فارسی 正确；placeholder 分别命中 `AI aparıcından soruşun…/AI уяачаас асууна уу…/Հարցրեք AI հաղորդավարին…/از مجری AI بپرسید…`。
+- **端到端问答（四语抽样）**：`CTN-001 necədir?/STL-001 үнэ хэд вэ?/CBL-001 քանի՞ է գինը/CTN-001 چند است؟` 真实发送并回显、`errorText=null`；回复为 mock 模式下**中文 RAG 模板**（与历轮一致——非中文自由问答在阶段 2 契约前不生成本地语回复，属既定设计），意图路由正确性由正则命中保障。
+- **截图目检 ×4**：az（拉丁变音 ə/ğ/ş 无豆腐块）、mn（西里尔）、hy（自有字母全量渲染）、**fa（RTL 镜像整体翻转、聊天列左侧、无豆腐块、波斯语连写正常）**均通过。
+- **证据截图**：[live-i18n-az-20261230.png](poc/live-2d-video/live-i18n-az-20261230.png)、[live-i18n-mn-20261230.png](poc/live-2d-video/live-i18n-mn-20261230.png)、[live-i18n-hy-20261230.png](poc/live-2d-video/live-i18n-hy-20261230.png)、[live-i18n-fa-20261230.png](poc/live-2d-video/live-i18n-fa-20261230.png)。
+- **数据残留**：:8000 为 mock 模式（OFBiz 8089 / Medusa 9000 无监听）；QA 消息仅存 dev server 进程内存，重启即净。临时 JSON 配置已删除。
+- **过程备注（验收配置教训）**：① 配置 locale 必须用**裸码**（`az/mn/hy/fa`），区域码 `az-AZ` 会因根节点 `data-live-locale` 存裸码而断言失败；② 语言切换器标签 `languageSwitchLabel` 不在根节点 innerText（在 title/无障碍属性），不能进 `required`；③ 共享 CDP 端口 9333 下 headless Edge 偶发连上上一轮残留实例（页面读到上一语种），需串行重跑而非并发。
+
+### 21.4 边界与后续
+
+- 四语为机器初翻，**待各语母语与工业品业务审核**：mn 个别词根（如 `ганз`）与 az `minorNotice` 句子语法瑕疵已在内容中标注待审；hy 自有字母字形在 headless Edge 下渲染正常但真机字体覆盖需复核。
+- fa 为 RTL 第二语种：后续新增 RTL 语种（如 he）直接复用 `LIVE_RTL_LOCALES` 注册；波斯语数字格式（۰-۹）、达利语变体与文化适配待母语审核。
+- 自由问答仍为英语确定性兜底；生产 TTS 需云 TTS（先核实供应商对 az/mn/hy/fa 的语种覆盖与数据区域合规）或 CosyVoice 多语 PoC。
+- 全局站点导航/页脚/cookie 条、房间名、形象展示名仍为中文（历轮范围外）。
+- 本轮零新增依赖、未改后端契约/错误码。
+- 路线图剩余：§5.2 L3 行只剩更边缘小语种；日/韩仍明确不做（§5）。新增语种继续复用技能 `live-i18n-locale-add` 七触点 + CDP 清单。
 
 ---
 

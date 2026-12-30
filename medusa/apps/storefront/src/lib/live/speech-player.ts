@@ -66,6 +66,9 @@ const AI_SUFFIX_SW_RE =
 /** 中亚五语 AI 披露后缀（演示历史弹幕），兼容西里尔与拉丁字母 */
 const AI_SUFFIX_CA_RE =
   /\s*[（(]\s*(?:Жауап\s*ЖИ\s*виртуалды\s*жүргізушісімен\s*жасалды|Жооп\s*ЖИ\s*виртуалдык\s*алып\s*баруучусу\s*тарабынан\s*түзүлдү|Ҷавоб\s*аз\s*ҷониби\s*мизбони\s*маҷозии\s*ЗҲ\s*тавлид\s*шуд|Jogap\s*AI\s*wirtual\s*alyp\s*baryjy\s*tarapyndan\s*döredildi|Javob\s*sunʼiy\s*intellekt\s*virtual\s*boshlovchisi\s*tomonidan\s*yaratilgan)\s*[)）]\s*$/i
+/** 第九轮小语种 AI 披露后缀（演示历史弹幕），az 拉丁 / mn 西里尔 / hy 亚美尼亚 / fa 波斯 */
+const AI_SUFFIX_R4_RE =
+  /\s*[（(]\s*(?:Cavab\s*AI\s*virtual\s*aparıcısı\s*tərəfindən\s*yaradıldı|Хариултыг\s*AI\s*виртуал\s*уяач\s*бүтээсэн|Պատասխանը\s*ստեղծել\s*է\s*AI\s*վիրտուալ\s*հաղորդավարը|پاسخ\s*توسط\s*مجری\s*مجازی\s*AI\s*تولید\s*شده\s*است)\s*[)）]\s*$/i
 const MAX_FIRST_CLAUSE_CHARS = 28
 
 type Listener = () => void
@@ -315,6 +318,7 @@ class LiveSpeechPlayer {
       .replace(AI_SUFFIX_AR_RE, "")
       .replace(AI_SUFFIX_SW_RE, "")
       .replace(AI_SUFFIX_CA_RE, "")
+      .replace(AI_SUFFIX_R4_RE, "")
       .trim()
   }
 
