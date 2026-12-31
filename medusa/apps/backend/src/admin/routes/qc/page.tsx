@@ -596,6 +596,16 @@ const QcPage = () => {
     setPlItems(plItems.filter((row, i) => i !== index))
   }, [plItems])
 
+  const movePlItem = useCallback((index: number, offset: number) => {
+    const target = index + offset
+    if (target < 0 || target >= plItems.length) return
+    const next = [...plItems]
+    const swap = next[index]
+    next[index] = next[target]
+    next[target] = swap
+    setPlItems(next)
+  }, [plItems])
+
   const loadOrders = useCallback(async () => {
     setOrLoading(true)
     setError(null)
@@ -801,7 +811,36 @@ const QcPage = () => {
     setStLoading(true)
     setError(null)
     try {
-      if (stView === "check-sheet") {
+      if (stView === "all") {
+        setStCheck(await getQcCheckSheet({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+        }))
+        setStPareto(await getQcPareto({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+          strataBy: stStrataBy.trim() || undefined,
+          topN: Number.parseInt(stTopN, 10) || undefined,
+        }))
+        setStStratify(await getQcStratify({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+          strataBy: stStrataBy.trim() || undefined,
+        }))
+        setStHistogram(await getQcHistogram({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+          itemName: stItemName.trim() || undefined,
+        }))
+      } else if (stView === "check-sheet") {
         setStCheck(await getQcCheckSheet({
           inspectionType: stInspectionType || undefined,
           facilityId: stFacility.trim() || undefined,
@@ -1806,9 +1845,12 @@ const QcPage = () => {
               </label>
             </div>
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Text size="base" className="font-medium">检验项（逐行编辑，名称必填；数字项校验）</Text>
                 <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void addPlItem()}>+ 添加检验项</button>
+                <Text size="small" className="text-ui-fg-subtle">
+                  已填 {plItems.filter((row) => (row.itemName ?? "").trim().length > 0).length} / 共 {plItems.length} 行；关键项 {plItems.filter((row) => row.criticalFlag === "Y").length} 项；含公差 {plItems.filter((row) => `${(row.upperTolerance ?? "").trim()}${(row.lowerTolerance ?? "").trim()}`.length > 0).length} 项
+                </Text>
               </div>
               {plItems.map((row, index) => {
                 const hasAny = `${row.itemName ?? ""}${row.itemType ?? ""}${row.standardDesc ?? ""}${row.targetValue ?? ""}${row.upperTolerance ?? ""}${row.lowerTolerance ?? ""}${row.unit ?? ""}`.trim().length > 0
@@ -1822,6 +1864,9 @@ const QcPage = () => {
                   >
                     <div className="flex flex-wrap items-end gap-1">
                       <span className="inline-block w-6 shrink-0 pb-1 text-xs font-mono text-ui-fg-subtle">#{index + 1}</span>
+                      {row.criticalFlag === "Y" && (
+                        <span className="inline-block shrink-0 rounded bg-ui-bg-error px-1 text-xs text-ui-fg-on-color">关键</span>
+                      )}
                       <input className={`${inputClass} w-36`} placeholder="检验项名称*" value={row.itemName} onChange={(e) => void updatePlItem(index, "itemName", e.target.value)} />
                       <input className={`${inputClass} w-20`} placeholder="类型" value={row.itemType} onChange={(e) => void updatePlItem(index, "itemType", e.target.value)} />
                       <input className={`${inputClass} w-36`} placeholder="标准描述" value={row.standardDesc} onChange={(e) => void updatePlItem(index, "standardDesc", e.target.value)} />
@@ -1833,6 +1878,8 @@ const QcPage = () => {
                         <option value="N">一般 N</option>
                         <option value="Y">关键 Y</option>
                       </select>
+                      <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" disabled={index === 0} onClick={() => void movePlItem(index, -1)}>上移</button>
+                      <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" disabled={index === plItems.length - 1} onClick={() => void movePlItem(index, 1)}>下移</button>
                       <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void removePlItem(index)}>删除</button>
                     </div>
                     {invalidRow && (
@@ -2452,6 +2499,7 @@ const QcPage = () => {
               <label className="flex flex-col gap-1 text-xs">
                 统计视图
                 <select className={`${inputClass} w-44`} value={stView} onChange={(e) => setStView(e.target.value)}>
+                  <option value="all">四图总览 all</option>
                   <option value="check-sheet">检验汇总检查表 check-sheet</option>
                   <option value="pareto">不良帕累托图 pareto</option>
                   <option value="stratify">层别分析 stratify</option>
@@ -2479,7 +2527,7 @@ const QcPage = () => {
                 截止日期 dateTo
                 <input className={`${inputClass} w-32`} value={stDateTo} placeholder="2026-12-31" onChange={(e) => setStDateTo(e.target.value)} />
               </label>
-              {(stView === "pareto" || stView === "stratify") && (
+              {(stView === "pareto" || stView === "stratify" || stView === "all") && (
                 <label className="flex flex-col gap-1 text-xs">
                   层别字段 strataBy
                   <select className={`${inputClass} w-40`} value={stStrataBy} onChange={(e) => setStStrataBy(e.target.value)}>
@@ -2489,13 +2537,13 @@ const QcPage = () => {
                   </select>
                 </label>
               )}
-              {stView === "pareto" && (
+              {(stView === "pareto" || stView === "all") && (
                 <label className="flex flex-col gap-1 text-xs">
                   前 N 项 topN
                   <input className={`${inputClass} w-20`} value={stTopN} onChange={(e) => setStTopN(e.target.value)} />
                 </label>
               )}
-              {stView === "histogram" && (
+              {(stView === "histogram" || stView === "all") && (
                 <label className="flex flex-col gap-1 text-xs">
                   检验项 itemName
                   <input className={`${inputClass} w-32`} value={stItemName} onChange={(e) => setStItemName(e.target.value)} />
@@ -2505,8 +2553,11 @@ const QcPage = () => {
             </div>
 
             {stLoading && <Skeleton className="h-24 w-full" />}
+            {stView === "all" && (
+              <Text size="small" className="text-ui-fg-subtle">四图总览：一次加载检查表、帕累托、层别、直方图四个统计图。</Text>
+            )}
 
-            {stView === "check-sheet" && stCheck && (
+            {(stView === "check-sheet" || stView === "all") && stCheck && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <StatCell label="检验单数" value={formatQty(stCheck.totals.orders)} />
@@ -2579,7 +2630,7 @@ const QcPage = () => {
               </div>
             )}
 
-            {stView === "pareto" && stPareto && (
+            {(stView === "pareto" || stView === "all") && stPareto && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <StatCell label="缺陷总数" value={formatQty(stPareto.totalDefects)} />
@@ -2706,7 +2757,7 @@ const QcPage = () => {
               </div>
             )}
 
-            {stView === "stratify" && stStratify && (
+            {(stView === "stratify" || stView === "all") && stStratify && (
               <div className="space-y-3">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-3">
@@ -2786,7 +2837,7 @@ const QcPage = () => {
               </div>
             )}
 
-            {stView === "histogram" && stHistogram && (
+            {(stView === "histogram" || stView === "all") && stHistogram && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                   <StatCell label="样本数 n" value={formatQty(stHistogram.n)} />
