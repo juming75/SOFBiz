@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  自研 IE（工业工程）基础主数据（.trae/specs/ie-cost-mapping/spec.md，IE-COST-1）：
+    CarpaiStdRoute   产品×工序标准工时表（秒表时间研究/预定动作时间标准落点）
+    CarpaiDowntime   设备停机台账（工作抽样→设备利用率 OEE 时间开动率因子）
+    CarpaiDowntimeReason 停机原因字典（8 条 seed）
+
+  状态常量（字符串，不建 Lookup，与 CarpaiMesWorkOrderSync.mesStatus 同风格）：
+    CarpaiStdRoute.statusId  IEC_STD_DRAFT → IEC_STD_ACTIVE ⇄ IEC_STD_DISABLED
+  停机原因：CarpaiDowntimeReason 字典表（新 trunk 已无 Lookup/LookupType 实体，
+  改用自研字典；seed 8 条见 data/CarpaiIecSeedData.xml）。
+  利用率口径：available = 窗口自然分钟 − 停机并集分钟（TechDataCalendar 日历缺配时
+  自然分钟兜底，calendarConfigured=false）。
+-->
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI IE / Cost Mapping Entities</title>
+    <description>IE 基础主数据：产品工序标准工时、设备停机台账。</description>
+
+    <entity entity-name="CarpaiStdRoute" package-name="carpai.erp"
+            title="产品工序标准工时">
+        <field name="stdRouteId" type="id"><description>标准工时主键</description></field>
+        <field name="productId" type="id"><description>产品（软引用 Product）</description></field>
+        <field name="version" type="numeric"><description>版本（同产品递增，从 1 起）</description></field>
+        <field name="opSeqId" type="numeric"><description>工序序号（010/020 步进 10）</description></field>
+        <field name="operationName" type="name"><description>工序名称</description></field>
+        <field name="stdMinutes" type="fixed-point"><description>标准单件工时（分钟/件，含宽放）</description></field>
+        <field name="laborCodeId" type="id"><description>岗位/工种码（软引用）</description></field>
+        <field name="laborCount" type="numeric"><description>该工序并行人数（默认 1）</description></field>
+        <field name="allowancePct" type="fixed-point"><description>宽放百分比（预定动作时间法合成宽放）</description></field>
+        <field name="actionMinutes" type="fixed-point"><description>纯动作时间（分钟/件，不含宽放）</description></field>
+        <field name="facilityId" type="id"><description>标准适用工厂/车间；空=全局</description></field>
+        <field name="ratePerHour" type="fixed-point"><description>时薪快照（元/小时）</description></field>
+        <field name="effectiveFrom" type="date-time"><description>版本生效时间</description></field>
+        <field name="statusId" type="id"><description>IEC_STD_DRAFT/IEC_STD_ACTIVE/IEC_STD_DISABLED</description></field>
+        <field name="remarks" type="very-long"><description>备注（测时方法：秒表/预定动作/工作定额）</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="stdRouteId"/>
+        <index name="CARPAI_IEC_STD_UQ" unique="true">
+            <index-field name="productId"/>
+            <index-field name="version"/>
+            <index-field name="opSeqId"/>
+        </index>
+        <index name="CARPAI_IEC_STD_PROD">
+            <index-field name="productId"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiDowntimeReason" package-name="carpai.erp"
+            title="设备停机原因字典">
+        <field name="downtimeReasonTypeId" type="id"><description>停机原因码</description></field>
+        <field name="description" type="description"><description>原因描述</description></field>
+        <field name="isDefaultN" type="indicator"><description>系统原因（非用户自定义）</description></field>
+        <prim-key field="downtimeReasonTypeId"/>
+    </entity>
+
+    <entity entity-name="CarpaiDowntime" package-name="carpai.erp"
+            title="设备停机台账">
+        <field name="downtimeId" type="id"><description>停机记录主键</description></field>
+        <field name="facilityId" type="id"><description>设备/工位（软引用 Facility）</description></field>
+        <field name="downtimeReasonTypeId" type="id"><description>停机原因（CarpaiDowntimeReason 字典）</description></field>
+        <field name="workEffortId" type="id"><description>关联工单（如可归因）</description></field>
+        <field name="fromDate" type="date-time"><description>停机开始</description></field>
+        <field name="thruDate" type="date-time"><description>停机结束</description></field>
+        <field name="quantity" type="fixed-point"><description>停机分钟（冗余，thru−from 计算）</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="downtimeId"/>
+        <index name="CARPAI_IEC_DT_FAC">
+            <index-field name="facilityId"/>
+            <index-field name="fromDate"/>
+        </index>
+        <index name="CARPAI_IEC_DT_REASON">
+            <index-field name="downtimeReasonTypeId"/>
+        </index>
+    </entity>
+</entitymodel>

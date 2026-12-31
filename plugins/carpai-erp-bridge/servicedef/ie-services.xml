@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  IE 标准工时 / 停机台账服务（CarpaiIecServices.groovy，IE-COST-1）。
+  与 api/carpai.rest.xml 中 /ie/v1/* 资源对应；管理端 auth="true"（JWT/Basic 会话），
+  服务层角色校验（FULLADMIN / CARPAI_FAC_ADMIN 可写，其余登录会话只读）。
+  实体：CarpaiStdRoute / CarpaiDowntime / CarpaiDowntimeReason。
+  错误码（error-codes.md §2.18）：40922 标准工时版本冲突、40444 标准工时不存在、
+  40445 停机记录不存在、42265 IE 参数非法、42266 利用率窗口非法。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CarpAI IE Services (standard route, downtime, facility utilization)</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <!-- ============ 标准工时（产品×工序） ============ -->
+
+    <service name="carpaiIecSaveStdRoute" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIecServices.groovy"
+            invoke="carpaiIecSaveStdRoute">
+        <description>创建/更新标准工时（stdRouteId 为空创建：productId/opSeqId/stdMinutes 必填；否则更新可变字段）。ACTIVE 同产品唯一，冲突 40922。</description>
+        <attribute name="stdRouteId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="version" type="String" mode="IN" optional="true"/>
+        <attribute name="opSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="operationName" type="String" mode="IN" optional="true"/>
+        <attribute name="stdMinutes" type="String" mode="IN" optional="true"/>
+        <attribute name="laborCodeId" type="String" mode="IN" optional="true"/>
+        <attribute name="laborCount" type="String" mode="IN" optional="true"/>
+        <attribute name="allowancePct" type="String" mode="IN" optional="true"/>
+        <attribute name="actionMinutes" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="ratePerHour" type="String" mode="IN" optional="true"/>
+        <attribute name="effectiveFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIecSetStdRouteStatus" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIecServices.groovy"
+            invoke="carpaiIecSetStdRouteStatus">
+        <description>启用/停用标准工时（statusId=IEC_STD_ACTIVE|IEC_STD_DISABLED）；同产品另一 ACTIVE 行存在时启用冲突 40922。</description>
+        <attribute name="stdRouteId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIecListStdRoutes" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIecServices.groovy"
+            invoke="carpaiIecListStdRoutes">
+        <description>标准工时列表（productId/statusId/opSeqId 过滤 + 分页）；stdRouteId 传入时返回单条详情（不存在 40444）。</description>
+        <attribute name="stdRouteId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="opSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 停机台账与利用率 ============ -->
+
+    <service name="carpaiIecRecordDowntime" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIecServices.groovy"
+            invoke="carpaiIecRecordDowntime">
+        <description>记录设备停机区间（facilityId/downtimeReasonTypeId/fromDate/thruDate 必填；thruDate 必须晚于 fromDate；原因码须在 CarpaiDowntimeReason 字典）。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="downtimeReasonTypeId" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="fromDate" type="String" mode="IN" optional="true"/>
+        <attribute name="thruDate" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIecListDowntime" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIecServices.groovy"
+            invoke="carpaiIecListDowntime">
+        <description>停机查询（facilityId/downtimeReasonTypeId/窗口过滤 + 分页），data.totalMinutes 为窗口内合计分钟。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="downtimeReasonTypeId" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIecGetFacilityUtilization" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIecServices.groovy"
+            invoke="carpaiIecGetFacilityUtilization">
+        <description>设备利用率：availableMinutes − downtimeMinutes（区间并集去重）；窗口缺省最近 7 天；日历缺配时自然分钟兜底 calendarConfigured=false。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>
