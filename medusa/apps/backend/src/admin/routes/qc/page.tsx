@@ -85,6 +85,28 @@ const TABS: Array<{ key: TabKey; label: string }> = [
 
 const INSPECTION_TYPES = ["IQC", "IPQC", "OQC", "FCT"]
 
+const QC_DISP_STATUS_LABEL: Record<string, string> = {
+  QC_DISP_PROPOSED: "待决策",
+  QC_DISP_APPROVED: "已批准",
+  QC_DISP_REJECTED: "已驳回",
+  QC_DISP_EXECUTED: "已执行",
+}
+
+const QC_DISP_TYPE_LABEL: Record<string, string> = {
+  CONCESSION: "让步接收",
+  REWORK: "返工",
+  RETURN_SUPPLIER: "退供应商",
+  SCRAP: "报废",
+  SORT_REINSPECT: "挑选重检",
+}
+
+function dispoStatusToneClass(statusId: string): string {
+  if (statusId === "QC_DISP_APPROVED") return "text-ui-fg-success"
+  if (statusId === "QC_DISP_REJECTED") return "text-ui-fg-error"
+  if (statusId === "QC_DISP_EXECUTED") return "text-ui-fg-interactive"
+  return "text-ui-fg-warning"
+}
+
 function StatCell({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-ui-border-base px-4 py-3">
@@ -687,15 +709,18 @@ const QcPage = () => {
     }
   }, [orResultText, orCompleted, orResultRemarks, loadOrders])
 
-  const loadDpList = useCallback(async () => {
+  const loadDpList = useCallback(async (overrides?: { statusId?: string; dispositionType?: string; inspectionId?: string }) => {
+    const statusId = overrides?.statusId ?? dpFilterStatus
+    const dispositionType = overrides?.dispositionType ?? dpFilterType
+    const inspectionId = overrides?.inspectionId ?? dpFilterInspection
     setDpLoading(true)
     setError(null)
     try {
       setDpList(
         await listQcDispositions({
-          statusId: dpFilterStatus || undefined,
-          dispositionType: dpFilterType || undefined,
-          inspectionId: dpFilterInspection.trim() || undefined,
+          statusId: statusId || undefined,
+          dispositionType: dispositionType || undefined,
+          inspectionId: inspectionId.trim() || undefined,
         })
       )
     } catch (e) {
@@ -732,20 +757,20 @@ const QcPage = () => {
       }
       await createQcDisposition(inspectionId, payload as never)
       setDpDetail(await getQcOrder(inspectionId))
-      setDpList(null)
+      await loadDpList()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setDpLoading(false)
     }
-  }, [dpForm])
+  }, [dpForm, loadDpList])
 
   const decideDisp = useCallback(async (dispositionId: string | number, decision: string) => {
     setDpLoading(true)
     setError(null)
     try {
       await decideQcDisposition(dispositionId, decision, dpDecideRemarks.trim() || undefined)
-      setDpList(null)
+      await loadDpList()
       if (dpInspectionId.trim()) {
         setDpDetail(await getQcOrder(dpInspectionId.trim()))
       }
@@ -754,14 +779,14 @@ const QcPage = () => {
     } finally {
       setDpLoading(false)
     }
-  }, [dpInspectionId, dpDecideRemarks])
+  }, [dpInspectionId, dpDecideRemarks, loadDpList])
 
   const executeDisp = useCallback(async (dispositionId: string | number) => {
     setDpLoading(true)
     setError(null)
     try {
       await executeQcDisposition(dispositionId, dpRework.trim() || undefined)
-      setDpList(null)
+      await loadDpList()
       if (dpInspectionId.trim()) {
         setDpDetail(await getQcOrder(dpInspectionId.trim()))
       }
@@ -770,7 +795,7 @@ const QcPage = () => {
     } finally {
       setDpLoading(false)
     }
-  }, [dpInspectionId, dpRework])
+  }, [dpInspectionId, dpRework, loadDpList])
 
   const loadStats = useCallback(async () => {
     setStLoading(true)
@@ -2103,6 +2128,14 @@ const QcPage = () => {
                   >
                     导出 CSV 报告
                   </a>
+                  <a
+                    className="rounded border border-ui-border-base px-3 py-1.5 text-xs text-ui-fg-interactive"
+                    href={`/admin/qc/orders/${orDetail.order.inspectionId}/report?format=html&download=1`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    下载 HTML 报告
+                  </a>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <StatCell label="类型" value={orDetail.order.inspectionType} />
@@ -2212,7 +2245,7 @@ const QcPage = () => {
             <div className="flex flex-wrap items-end gap-2">
               <label className="flex flex-col gap-1 text-xs">
                 状态 statusId
-                <select className={`${inputClass} w-44`} value={dpFilterStatus} onChange={(e) => { setDpFilterStatus(e.target.value); setDpList(null) }}>
+                <select className={`${inputClass} w-44`} value={dpFilterStatus} onChange={(e) => { const value = e.target.value; setDpFilterStatus(value); void loadDpList({ statusId: value, dispositionType: dpFilterType, inspectionId: dpFilterInspection }) }}>
                   <option value="">全部</option>
                   <option value="QC_DISP_PROPOSED">QC_DISP_PROPOSED 待决策</option>
                   <option value="QC_DISP_APPROVED">QC_DISP_APPROVED 已批准</option>
@@ -2222,7 +2255,7 @@ const QcPage = () => {
               </label>
               <label className="flex flex-col gap-1 text-xs">
                 类型 dispositionType
-                <select className={`${inputClass} w-48`} value={dpFilterType} onChange={(e) => { setDpFilterType(e.target.value); setDpList(null) }}>
+                <select className={`${inputClass} w-48`} value={dpFilterType} onChange={(e) => { const value = e.target.value; setDpFilterType(value); void loadDpList({ statusId: dpFilterStatus, dispositionType: value, inspectionId: dpFilterInspection }) }}>
                   <option value="">全部</option>
                   <option value="CONCESSION">CONCESSION 让步接收</option>
                   <option value="REWORK">REWORK 返工</option>
@@ -2237,6 +2270,16 @@ const QcPage = () => {
               </label>
               <Button variant="secondary" size="small" onClick={() => void loadDpList()}>刷新列表</Button>
             </div>
+
+            {dpList && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <StatCell label="当前列表处置单" value={String(dpList.items.length)} />
+                <StatCell label="待决策" value={String(dpList.items.filter((d) => d.statusId === "QC_DISP_PROPOSED").length)} />
+                <StatCell label="已批准" value={String(dpList.items.filter((d) => d.statusId === "QC_DISP_APPROVED").length)} />
+                <StatCell label="已执行" value={String(dpList.items.filter((d) => d.statusId === "QC_DISP_EXECUTED").length)} />
+                <StatCell label="已驳回" value={String(dpList.items.filter((d) => d.statusId === "QC_DISP_REJECTED").length)} />
+              </div>
+            )}
 
             {dpList && (
               <div className="overflow-x-auto rounded-lg border border-ui-border-base">
@@ -2258,8 +2301,8 @@ const QcPage = () => {
                       <tr key={String(disp.dispositionId)} className="border-t border-ui-border-base">
                         <td className="px-3 py-2 font-mono text-xs">{disp.dispositionNo}</td>
                         <td className="px-3 py-2 font-mono text-xs">{String(disp.inspectionId)}</td>
-                        <td className="px-3 py-2 text-xs">{disp.dispositionType}</td>
-                        <td className="px-3 py-2 text-xs">{disp.statusId}</td>
+                        <td className="px-3 py-2 text-xs" title={disp.dispositionType}>{QC_DISP_TYPE_LABEL[disp.dispositionType] ?? disp.dispositionType}</td>
+                        <td className={`px-3 py-2 text-xs ${dispoStatusToneClass(disp.statusId)}`} title={disp.statusId}>{QC_DISP_STATUS_LABEL[disp.statusId] ?? disp.statusId}</td>
                         <td className="px-3 py-2 text-xs">{formatQty(disp.qtyConceded)} / {formatQty(disp.qtyToRework)} / {formatQty(disp.qtyToReturn)} / {formatQty(disp.qtyScrapped)}</td>
                         <td className="px-3 py-2 text-xs">{disp.reason ?? "-"}</td>
                         <td className="px-3 py-2 text-xs">{disp.proposedBy ?? "-"}<br />{formatDateTime(disp.proposedTs)}</td>
