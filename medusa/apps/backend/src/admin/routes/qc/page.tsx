@@ -43,6 +43,9 @@ import {
   listQcDispositions,
   listQcOrders,
   listQcPlans,
+  listQcPlanRevisions,
+  publishQcPlanRevision,
+  getQcPlanRevision,
   saveQcPlan,
   startQcOrder,
   submitQcOrderResult,
@@ -62,6 +65,8 @@ import type {
   QcPlanDetail,
   QcPlanItemInput,
   QcPlanList,
+  QcPlanRevisionDetail,
+  QcPlanRevisionList,
   QcStratifResult,
 } from "../../../modules/ofbiz-adapter/types"
 
@@ -171,6 +176,11 @@ const QcPage = () => {
   const [plList, setPlList] = useState<QcPlanList | null>(null)
   const [plLoading, setPlLoading] = useState(false)
   const [plDetail, setPlDetail] = useState<QcPlanDetail | null>(null)
+  const [plRevPlanId, setPlRevPlanId] = useState("")
+  const [plRevisions, setPlRevisions] = useState<QcPlanRevisionList | null>(null)
+  const [plRevDetail, setPlRevDetail] = useState<QcPlanRevisionDetail | null>(null)
+  const [plRevRemarks, setPlRevRemarks] = useState("")
+  const [plRevLoading, setPlRevLoading] = useState(false)
   const [plForm, setPlForm] = useState({
     type: "IQC",
     name: "",
@@ -386,17 +396,67 @@ const QcPage = () => {
     }
   }, [plFilterType, plFilterStatus, plFilterName])
 
+  const loadRevisions = useCallback(async (planId: string | number) => {
+    setPlRevPlanId(String(planId))
+    setPlRevDetail(null)
+    setPlRevLoading(true)
+    setError(null)
+    try {
+      setPlRevisions(await listQcPlanRevisions(planId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPlRevLoading(false)
+    }
+  }, [])
+
+  const openRevision = useCallback(async (revisionId: string | number) => {
+    setPlRevLoading(true)
+    setError(null)
+    try {
+      setPlRevDetail(await getQcPlanRevision(revisionId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPlRevLoading(false)
+    }
+  }, [])
+
+  const publishRevision = useCallback(async () => {
+    if (!plRevPlanId.trim()) {
+      setError("请先选择方案再发布版本")
+      return
+    }
+    setPlRevLoading(true)
+    setError(null)
+    try {
+      await publishQcPlanRevision(plRevPlanId.trim(), plRevRemarks.trim() || undefined)
+      setPlRevRemarks("")
+      setPlRevisions(await listQcPlanRevisions(plRevPlanId.trim()))
+      if (plDetail && String(plDetail.plan.planId) === plRevPlanId.trim()) {
+        setPlDetail(await getQcPlan(plRevPlanId.trim()))
+      }
+      setPlList(null)
+      await loadPlans()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPlRevLoading(false)
+    }
+  }, [plRevPlanId, plRevRemarks, plDetail, loadPlans])
+
   const openPlan = useCallback(async (planId: string | number) => {
     setPlLoading(true)
     setError(null)
     try {
       setPlDetail(await getQcPlan(planId))
+      void loadRevisions(planId)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setPlLoading(false)
     }
-  }, [])
+  }, [loadRevisions])
 
   const submitPlan = useCallback(async () => {
     if (!plForm.name.trim()) {
@@ -1649,6 +1709,7 @@ const QcPage = () => {
                         <td className="px-3 py-2">
                           <div className="flex flex-wrap gap-1">
                             <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void openPlan(plan.planId)}>详情</button>
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void loadRevisions(plan.planId)}>版本</button>
                             <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void changePlanStatus(plan.planId, "activate")}>启用</button>
                             <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void changePlanStatus(plan.planId, "disable")}>停用</button>
                           </div>
@@ -1738,6 +1799,102 @@ const QcPage = () => {
             <div>
               <Button variant="secondary" size="small" onClick={() => void submitPlan()}>保存方案（新建 DRAFT）</Button>
             </div>
+
+            {plRevPlanId && (
+              <div className="space-y-2">
+                <Heading level="h3">方案版本历史 #{plRevPlanId}</Heading>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="flex flex-col gap-1 text-xs">
+                    变更说明 changeRemarks
+                    <input className={`${inputClass} w-64`} value={plRevRemarks} onChange={(e) => setPlRevRemarks(e.target.value)} />
+                  </label>
+                  <Button variant="secondary" size="small" onClick={() => void publishRevision()}>发布版本快照</Button>
+                  <Button variant="secondary" size="small" onClick={() => void loadRevisions(plRevPlanId)}>刷新版本</Button>
+                </div>
+                {plRevLoading && <Skeleton className="h-20 w-full" />}
+                {plRevisions && (
+                  <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                        <tr>
+                          <th className="px-3 py-2">版本号</th>
+                          <th className="px-3 py-2">方案版本</th>
+                          <th className="px-3 py-2">方案名称</th>
+                          <th className="px-3 py-2">类型</th>
+                          <th className="px-3 py-2">状态快照</th>
+                          <th className="px-3 py-2">检验项数</th>
+                          <th className="px-3 py-2">变更说明</th>
+                          <th className="px-3 py-2">发布人 / 时间</th>
+                          <th className="px-3 py-2">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {plRevisions.revisions.map((rev) => (
+                          <tr key={String(rev.revisionId)} className="border-t border-ui-border-base">
+                            <td className="px-3 py-2 font-mono text-xs">{rev.revisionNo}</td>
+                            <td className="px-3 py-2 text-xs">{rev.planVersion ?? "-"}</td>
+                            <td className="px-3 py-2 text-xs">{rev.planName ?? "-"}</td>
+                            <td className="px-3 py-2 text-xs">{rev.inspectionType ?? "-"}</td>
+                            <td className="px-3 py-2 text-xs">{rev.planStatusAtSnapshot ?? "-"}</td>
+                            <td className="px-3 py-2 text-xs">{rev.itemCount ?? "-"}</td>
+                            <td className="px-3 py-2 text-xs">{rev.changeRemarks ?? "-"}</td>
+                            <td className="px-3 py-2 text-xs">{rev.publishedBy ?? "-"}<br />{formatDateTime(rev.publishedTs)}</td>
+                            <td className="px-3 py-2">
+                              <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void openRevision(rev.revisionId)}>查看快照</button>
+                            </td>
+                          </tr>
+                        ))}
+                        {plRevisions.revisions.length === 0 && (
+                          <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={9}>暂无版本历史，可填写变更说明后发布版本快照</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {plRevDetail && (
+                  <div className="space-y-2">
+                    <Text size="small" className="text-ui-fg-subtle">
+                      版本快照 #{plRevDetail.revision.revisionNo}（方案版本 {plRevDetail.revision.planVersion ?? "-"}，共 {plRevDetail.revision.items.length} 项）
+                    </Text>
+                    <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                          <tr>
+                            <th className="px-3 py-2">序号</th>
+                            <th className="px-3 py-2">检验项</th>
+                            <th className="px-3 py-2">规格要求</th>
+                            <th className="px-3 py-2">下公差</th>
+                            <th className="px-3 py-2">上公差</th>
+                            <th className="px-3 py-2">单位</th>
+                            <th className="px-3 py-2">关键</th>
+                            <th className="px-3 py-2">强制</th>
+                            <th className="px-3 py-2">备注</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {plRevDetail.revision.items.map((item) => (
+                            <tr key={String(item.seqId)} className="border-t border-ui-border-base">
+                              <td className="px-3 py-2 font-mono text-xs">{item.seqId}</td>
+                              <td className="px-3 py-2">{item.itemName ?? "-"}</td>
+                              <td className="px-3 py-2 text-xs">{item.specRequirement ?? "-"}</td>
+                              <td className="px-3 py-2 text-xs">{item.lowerTolerance ?? "-"}</td>
+                              <td className="px-3 py-2 text-xs">{item.upperTolerance ?? "-"}</td>
+                              <td className="px-3 py-2 text-xs">{item.unit ?? "-"}</td>
+                              <td className="px-3 py-2 text-xs">{item.criticalFlag ?? "-"}</td>
+                              <td className="px-3 py-2 text-xs">{item.mandatoryFlag ?? "-"}</td>
+                              <td className="px-3 py-2 text-xs">{item.remarks ?? "-"}</td>
+                            </tr>
+                          ))}
+                          {plRevDetail.revision.items.length === 0 && (
+                            <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={9}>该版本快照无检验项</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {plDetail && (
               <div className="space-y-2">

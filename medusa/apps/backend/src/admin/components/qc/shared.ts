@@ -8,6 +8,9 @@ import { mesFetch } from "../mes/shared"
 import type {
   QcPlanDetail,
   QcPlanList,
+  QcPlanRevisionDetail,
+  QcPlanRevisionList,
+  QcPlanRevisionPublishResult,
   QcPlanSaveRequest,
   QcPlanSaveResult,
   QcOrderActionResult,
@@ -262,6 +265,25 @@ export function activateQcPlan(planId: string | number): Promise<{ plan: unknown
 
 export function disableQcPlan(planId: string | number): Promise<{ plan: unknown }> {
   return mesFetch(`/admin/qc/plans/${planId}/disable`, { method: "POST", body: "{}" })
+}
+
+export function listQcPlanRevisions(planId: string | number): Promise<QcPlanRevisionList> {
+  return mesFetch(`/admin/qc/plans/${planId}/revisions`)
+}
+
+export function publishQcPlanRevision(
+  planId: string | number,
+  changeRemarks?: string
+): Promise<QcPlanRevisionPublishResult> {
+  return mesFetch(`/admin/qc/plans/${planId}/revisions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ changeRemarks }),
+  })
+}
+
+export function getQcPlanRevision(revisionId: string | number): Promise<QcPlanRevisionDetail> {
+  return mesFetch(`/admin/qc/plan-revisions/${revisionId}`)
 }
 
 export function listQcOrders(query: Record<string, unknown> = {}): Promise<QcOrderList> {
