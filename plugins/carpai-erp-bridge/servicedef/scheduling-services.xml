@@ -122,11 +122,35 @@
     <service name="carpaiApsSolve" engine="groovy" auth="true" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
             invoke="carpaiApsSolve">
-        <description>APS 有限产能排程联调：抽取工位(CarpaiWorkstation)、在制工单(CarpaiMesWorkOrderSync)、标准工艺(CarpaiStdRoute)并组装工序级输入，调用独立 APS 求解服务(Timefold /aps/v1/solve)，返回排程结果与利用率。</description>
+        <description>APS 有限产能排程联调：抽取工位(CarpaiWorkstation)、在制工单(CarpaiMesWorkOrderSync)、标准工艺(CarpaiStdRoute)并组装工序级输入，调用独立 APS 求解服务(Timefold /aps/v1/solve)，返回排程结果与利用率；成功后自动落库 CarpaiSchedulePlan + CarpaiScheduleOpDetail。</description>
         <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
         <attribute name="dateTo" type="String" mode="IN" optional="true"/>
         <attribute name="facilityId" type="String" mode="IN" optional="true"/>
         <attribute name="timeLimitSeconds" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 排程方案版本查询 -->
+    <service name="carpaiSchedulePlanList" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiSchedulePlanList">
+        <description>查询 APS 排程方案版本列表（按工厂/状态过滤，按创建时间倒序，最多 100 条）。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSchedulePlanDetail" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiSchedulePlanDetail">
+        <description>查询单个排程方案详情（主表 + 工序明细 CarpaiScheduleOpDetail）。</description>
+        <attribute name="schedulePlanId" type="String" mode="IN" optional="false"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>

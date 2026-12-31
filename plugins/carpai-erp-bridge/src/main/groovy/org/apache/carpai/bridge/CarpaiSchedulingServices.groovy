@@ -722,6 +722,8 @@ Map carpaiApsSolve() {
                 if (eligible.isEmpty()) eligible.addAll(wsList*.id)
                 opList.add([id                     : opId,
                             workOrderId             : workEffortId,
+                            workOrderBizId          : s.getString('woId'),
+                            operationName           : r.getString('operationName'),
                             opSeq                   : opSeq.intValue(),
                             previousOperationId     : previousId,
                             eligibleWorkstationIds  : eligible,
@@ -745,8 +747,13 @@ Map carpaiApsSolve() {
         Map resp = postApsSolve(endpoint, bodyJson, timeoutMs)
         if (resp.error) return fail(502, 50206, "APS 求解服务调用失败: ${resp.error}")
 
+        // 4) 落库方案版本（主表 + 工序明细）
+        String schedulePlanId = persistSchedulePlan(resp.json, opList, dateFrom, dateTo, facilityId,
+                slotCount, wsList.size(), syncs.size())
+
         return ok([window           : [dateFrom: CarpaiMesSupport.formatMesTimestamp(dateFrom),
                                       dateTo  : CarpaiMesSupport.formatMesTimestamp(dateTo), facilityId: facilityId],
+                   schedulePlanId     : schedulePlanId,
                    workstationCount : wsList.size(),
                    workOrderCount    : syncs.size(),
                    operationCount    : opList.size(),
@@ -793,5 +800,151 @@ private Map postApsSolve(String endpoint, String bodyJson, int timeoutMs) {
         return [json: new JsonSlurper().parseText(response.body())]
     } catch (Exception e) {
         return [error: "${e.getClass().simpleName}: ${e.message}"]
+    }
+}
+
+/**
+ * 把 APS 求解结果落库为方案版本（主表 CarpaiSchedulePlan + 工序明细 CarpaiScheduleOpDetail）。
+ * opList：组装时的工序输入（含 workOrderBizId/operationName 快照）。
+ * 返回 schedulePlanId。
+ */
+private String persistSchedulePlan(Map aps, List<Map> opList, Timestamp windowFrom, Timestamp windowTo,
+                                   String facilityId, int slotCount, int wsCount, int woCount) {
+    String planId = delegator.getNextSeqId('CarpaiSchedulePlan')
+    String fac = facilityId ?: 'NA'
+    String datePart = windowFrom.toLocalDateTime().toLocalDate().toString().replace('-', '')
+    // 同日同工厂序号：查既有方案数 +1
+    Long sameCount = EntityQuery.use(delegator).from('CarpaiSchedulePlan')
+            .where(EntityCondition.makeCondition([
+                    EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, fac),
+                    EntityCondition.makeCondition('planCode', EntityOperator.LIKE, "APS-${datePart}-%".toString())
+            ], EntityOperator.AND)).queryCount()
+    String planCode = String.format('APS-%s-%02d', datePart, sameCount + 1)
+
+    Map plan = [schedulePlanId      : planId,
+                planCode           : planCode,
+                facilityId         : fac,
+                windowFrom         : windowFrom,
+                windowTo           : windowTo,
+                slotCount          : BigDecimal.valueOf(slotCount),
+                workstationCount   : BigDecimal.valueOf(wsCount),
+                workOrderCount     : BigDecimal.valueOf(woCount),
+                operationCount     : BigDecimal.valueOf((long) (aps.operationCount ?: opList.size())),
+                assignedOperationCount : BigDecimal.valueOf((long) (aps.assignedOperationCount ?: 0)),
+                lateOperationCount : BigDecimal.valueOf((long) (aps.lateOperationCount ?: 0)),
+                hardScore          : BigDecimal.valueOf((long) (aps.hardScore ?: 0)),
+                softScore          : BigDecimal.valueOf((long) (aps.softScore ?: 0)),
+                elapsedMs          : BigDecimal.valueOf((long) (aps.elapsedMs ?: 0)),
+                statusId           : 'PS_PLAN_DRAFT',
+                createdByUserLogin : 'system',
+                createdDate        : new Timestamp(System.currentTimeMillis())]
+    delegator.makeValue('CarpaiSchedulePlan', plan).create()
+
+    // 工序明细：按 APS 返回的 operations 逐行落库
+    List<Map> ops = (List<Map>) (aps.operations ?: [])
+    Map<String, Map> inputById = opList.collectEntries { [(it.id): it] }
+    for (Map o in ops) {
+        String opId = String.valueOf(o.id)
+        Map inp = inputById.get(opId) ?: [:]
+        String opDetailId = delegator.getNextSeqId('CarpaiScheduleOpDetail')
+        BigDecimal slotIdx = o.slotIndex != null ? BigDecimal.valueOf((long) o.slotIndex) : null
+        BigDecimal dueIdx = o.dueSlotIndex != null ? BigDecimal.valueOf((long) o.dueSlotIndex) : null
+        BigDecimal late = o.lateSlots != null ? BigDecimal.valueOf((long) o.lateSlots)
+                : (slotIdx != null && dueIdx != null ? (slotIdx - dueIdx).max(BigDecimal.ZERO) : BigDecimal.ZERO)
+        delegator.makeValue('CarpaiScheduleOpDetail', [
+                opDetailId          : opDetailId,
+                schedulePlanId      : planId,
+                workEffortId        : String.valueOf(o.workOrderId ?: inp.workOrderId),
+                workOrderId         : String.valueOf(inp.workOrderBizId ?: o.workOrderId),
+                opSeq               : o.opSeq != null ? BigDecimal.valueOf((long) o.opSeq) : null,
+                operationName       : inp.operationName != null ? String.valueOf(inp.operationName) : null,
+                workstationId       : o.workstationId != null ? String.valueOf(o.workstationId) : null,
+                workstationCode     : o.workstationCode != null ? String.valueOf(o.workstationCode) : null,
+                resourceType        : o.resourceType != null ? String.valueOf(o.resourceType) : null,
+                slotIndex           : slotIdx,
+                dueSlotIndex        : dueIdx,
+                lateSlots           : late,
+                laborHours          : o.laborHours != null ? BigDecimal.valueOf((double) o.laborHours) : null,
+                machineHours        : o.machineHours != null ? BigDecimal.valueOf((double) o.machineHours) : null]).create()
+    }
+    return planId
+}
+
+/** 查询排程方案列表（按工厂/状态过滤，按创建时间倒序）。 */
+Map carpaiSchedulePlanList() {
+    try {
+        String facilityId = text(parameters.facilityId)
+        String statusId = text(parameters.statusId)
+        List cond = []
+        if (facilityId) cond.add(EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, facilityId))
+        if (statusId) cond.add(EntityCondition.makeCondition('statusId', EntityOperator.EQUALS, statusId))
+        List<GenericValue> plans = EntityQuery.use(delegator).from('CarpaiSchedulePlan')
+                .where(cond.isEmpty() ? null : EntityCondition.makeCondition(cond, EntityOperator.AND))
+                .orderBy('-createdDate').maxRows(100).queryList()
+        return ok([total: plans.size(),
+                   plans: plans.collect { [schedulePlanId        : it.getString('schedulePlanId'),
+                                          planCode              : it.getString('planCode'),
+                                          facilityId            : it.getString('facilityId'),
+                                          windowFrom            : CarpaiMesSupport.formatMesTimestamp(it.getTimestamp('windowFrom')),
+                                          windowTo              : CarpaiMesSupport.formatMesTimestamp(it.getTimestamp('windowTo')),
+                                          slotCount             : it.getBigDecimal('slotCount'),
+                                          operationCount         : it.getBigDecimal('operationCount'),
+                                          assignedOperationCount: it.getBigDecimal('assignedOperationCount'),
+                                          lateOperationCount    : it.getBigDecimal('lateOperationCount'),
+                                          hardScore             : it.getBigDecimal('hardScore'),
+                                          softScore             : it.getBigDecimal('softScore'),
+                                          elapsedMs             : it.getBigDecimal('elapsedMs'),
+                                          statusId              : it.getString('statusId'),
+                                          createdDate           : CarpaiMesSupport.formatMesTimestamp(it.getTimestamp('createdDate'))] }])
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "查询排程方案失败: ${e.message}")
+    }
+}
+
+/** 查询单个方案详情（含工序明细）。 */
+Map carpaiSchedulePlanDetail() {
+    try {
+        String planId = text(parameters.schedulePlanId)
+        if (!planId) return fail(422, 42260, 'schedulePlanId 必填')
+        GenericValue plan = EntityQuery.use(delegator).from('CarpaiSchedulePlan')
+                .where('schedulePlanId', planId).queryOne()
+        if (!plan) return fail(404, 40434, "排程方案不存在: ${planId}")
+        List<GenericValue> details = EntityQuery.use(delegator).from('CarpaiScheduleOpDetail')
+                .where('schedulePlanId', planId).orderBy('workEffortId', 'opSeq').queryList()
+        return ok([plan: [schedulePlanId        : plan.getString('schedulePlanId'),
+                          planCode              : plan.getString('planCode'),
+                          facilityId            : plan.getString('facilityId'),
+                          windowFrom            : CarpaiMesSupport.formatMesTimestamp(plan.getTimestamp('windowFrom')),
+                          windowTo              : CarpaiMesSupport.formatMesTimestamp(plan.getTimestamp('windowTo')),
+                          slotCount             : plan.getBigDecimal('slotCount'),
+                          workstationCount      : plan.getBigDecimal('workstationCount'),
+                          workOrderCount        : plan.getBigDecimal('workOrderCount'),
+                          operationCount         : plan.getBigDecimal('operationCount'),
+                          assignedOperationCount : plan.getBigDecimal('assignedOperationCount'),
+                          lateOperationCount    : plan.getBigDecimal('lateOperationCount'),
+                          hardScore              : plan.getBigDecimal('hardScore'),
+                          softScore             : plan.getBigDecimal('softScore'),
+                          elapsedMs              : plan.getBigDecimal('elapsedMs'),
+                          statusId               : plan.getString('statusId'),
+                          createdDate            : CarpaiMesSupport.formatMesTimestamp(plan.getTimestamp('createdDate'))],
+                   details: details.collect { [opDetailId       : it.getString('opDetailId'),
+                                              workEffortId     : it.getString('workEffortId'),
+                                              workOrderId      : it.getString('workOrderId'),
+                                              opSeq            : it.getBigDecimal('opSeq'),
+                                              operationName    : it.getString('operationName'),
+                                              workstationId    : it.getString('workstationId'),
+                                              workstationCode  : it.getString('workstationCode'),
+                                              resourceType     : it.getString('resourceType'),
+                                              slotIndex        : it.getBigDecimal('slotIndex'),
+                                              dueSlotIndex     : it.getBigDecimal('dueSlotIndex'),
+                                              lateSlots        : it.getBigDecimal('lateSlots'),
+                                              laborHours        : it.getBigDecimal('laborHours'),
+                                              machineHours      : it.getBigDecimal('machineHours')] }])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "查询方案详情失败: ${e.message}")
     }
 }

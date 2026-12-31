@@ -87,4 +87,69 @@
             <index-field name="assignDate"/>
         </index>
     </entity>
+
+    <!-- ── APS 有限产能排程方案版本（WP12：/aps/v1/solve 结果落库） ──
+         CarpaiSchedulePlan      方案主表：一次求解的快照（窗口/得分/工序数/求解耗时）
+         CarpaiScheduleOpDetail  工序级明细：每道工序的指派工位/槽位/交期偏移/工时
+         状态常量（字符串，不建 Lookup）：
+           CarpaiSchedulePlan.statusId  PS_PLAN_DRAFT → PS_PLAN_PUBLISHED ⇄ PS_PLAN_ARCHIVED
+    -->
+    <entity entity-name="CarpaiSchedulePlan" package-name="carpai.erp"
+            title="APS 排程方案版本">
+        <field name="schedulePlanId" type="id"><description>方案主键</description></field>
+        <field name="planCode" type="id"><description>方案编码（工厂+日期+序号，如 APS-20261231-01）</description></field>
+        <field name="facilityId" type="id"><description>生产工厂/车间（软引用 Facility）</description></field>
+        <field name="windowFrom" type="date-time"><description>排程窗口起</description></field>
+        <field name="windowTo" type="date-time"><description>排程窗口止</description></field>
+        <field name="slotCount" type="numeric"><description>槽位数（= 窗口自然日数）</description></field>
+        <field name="workstationCount" type="numeric"><description>参与求解工位数</description></field>
+        <field name="workOrderCount" type="numeric"><description>参与求解工单数</description></field>
+        <field name="operationCount" type="numeric"><description>工序总数</description></field>
+        <field name="assignedOperationCount" type="numeric"><description>成功指分工序数</description></field>
+        <field name="lateOperationCount" type="numeric"><description>延期工序数（slotIndex>dueSlotIndex）</description></field>
+        <field name="hardScore" type="numeric"><description>Timefold 硬约束得分</description></field>
+        <field name="softScore" type="numeric"><description>Timefold 软约束得分</description></field>
+        <field name="elapsedMs" type="numeric"><description>求解耗时（毫秒）</description></field>
+        <field name="statusId" type="id"><description>PS_PLAN_DRAFT/PS_PLAN_PUBLISHED/PS_PLAN_ARCHIVED</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="schedulePlanId"/>
+        <index name="CARPAI_PS_PLAN_CODE_UQ" unique="true">
+            <index-field name="planCode"/>
+        </index>
+        <index name="CARPAI_PS_PLAN_FAC">
+            <index-field name="facilityId"/>
+            <index-field name="statusId"/>
+            <index-field name="createdDate"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiScheduleOpDetail" package-name="carpai.erp"
+            title="APS 排程工序明细">
+        <field name="opDetailId" type="id"><description>明细主键</description></field>
+        <field name="schedulePlanId" type="id"><description>所属方案（软引用 CarpaiSchedulePlan）</description></field>
+        <field name="workEffortId" type="id"><description>OFBiz 工单</description></field>
+        <field name="workOrderId" type="id-vlong"><description>工单业务标识（woId 快照）</description></field>
+        <field name="opSeq" type="numeric"><description>工序序号</description></field>
+        <field name="operationName" type="name"><description>工序名称（快照）</description></field>
+        <field name="workstationId" type="id"><description>指分工位（可空=未指派）</description></field>
+        <field name="workstationCode" type="id"><description>工位编码（快照）</description></field>
+        <field name="resourceType" type="id"><description>工位资源类型快照 MACHINE/MANUAL/HYBRID</description></field>
+        <field name="slotIndex" type="numeric"><description>指派槽位（0=窗口首日）</description></field>
+        <field name="dueSlotIndex" type="numeric"><description>交期槽位</description></field>
+        <field name="lateSlots" type="numeric"><description>延期槽位数（max(0, slotIndex-dueSlotIndex)）</description></field>
+        <field name="laborHours" type="fixed-point"><description>工序人工工时</description></field>
+        <field name="machineHours" type="fixed-point"><description>工序设备工时</description></field>
+        <prim-key field="opDetailId"/>
+        <index name="CARPAI_PS_OPD_PLAN">
+            <index-field name="schedulePlanId"/>
+            <index-field name="workEffortId"/>
+            <index-field name="opSeq"/>
+        </index>
+        <index name="CARPAI_PS_OPD_WS">
+            <index-field name="workstationId"/>
+            <index-field name="slotIndex"/>
+        </index>
+    </entity>
 </entitymodel>
