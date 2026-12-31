@@ -464,12 +464,21 @@ const QcPage = () => {
       return
     }
     const items: QcPlanItemInput[] = []
+    let rowNo = 0
     for (const row of plItems) {
+      rowNo += 1
       const itemName = (row.itemName ?? "").trim()
-      if (!itemName) continue
       const target = (row.targetValue ?? "").trim()
       const upper = (row.upperTolerance ?? "").trim()
       const lower = (row.lowerTolerance ?? "").trim()
+      if (!itemName) {
+        const hasAny = `${row.itemName ?? ""}${row.itemType ?? ""}${row.standardDesc ?? ""}${target}${upper}${lower}${row.unit ?? ""}`.trim().length > 0
+        if (hasAny) {
+          setError(`第 ${rowNo} 行检验项名称 itemName 必填`)
+          return
+        }
+        continue
+      }
       if (target && !Number.isFinite(Number(target))) {
         setError(`检验项「${itemName}」目标值必须为数字`)
         return
@@ -1776,22 +1785,40 @@ const QcPage = () => {
                 <Text size="base" className="font-medium">检验项（逐行编辑，名称必填；数字项校验）</Text>
                 <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void addPlItem()}>+ 添加检验项</button>
               </div>
-              {plItems.map((row, index) => (
-                <div key={index} className="flex flex-wrap items-end gap-1">
-                  <input className={`${inputClass} w-36`} placeholder="检验项名称*" value={row.itemName} onChange={(e) => void updatePlItem(index, "itemName", e.target.value)} />
-                  <input className={`${inputClass} w-20`} placeholder="类型" value={row.itemType} onChange={(e) => void updatePlItem(index, "itemType", e.target.value)} />
-                  <input className={`${inputClass} w-36`} placeholder="标准描述" value={row.standardDesc} onChange={(e) => void updatePlItem(index, "standardDesc", e.target.value)} />
-                  <input className={`${inputClass} w-16`} placeholder="目标值" value={row.targetValue} onChange={(e) => void updatePlItem(index, "targetValue", e.target.value)} />
-                  <input className={`${inputClass} w-16`} placeholder="上公差" value={row.upperTolerance} onChange={(e) => void updatePlItem(index, "upperTolerance", e.target.value)} />
-                  <input className={`${inputClass} w-16`} placeholder="下公差" value={row.lowerTolerance} onChange={(e) => void updatePlItem(index, "lowerTolerance", e.target.value)} />
-                  <input className={`${inputClass} w-14`} placeholder="单位" value={row.unit} onChange={(e) => void updatePlItem(index, "unit", e.target.value)} />
-                  <select className={`${inputClass} w-20`} value={row.criticalFlag} onChange={(e) => void updatePlItem(index, "criticalFlag", e.target.value)}>
-                    <option value="N">一般 N</option>
-                    <option value="Y">关键 Y</option>
-                  </select>
-                  <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void removePlItem(index)}>删除</button>
-                </div>
-              ))}
+              {plItems.map((row, index) => {
+                const hasAny = `${row.itemName ?? ""}${row.itemType ?? ""}${row.standardDesc ?? ""}${row.targetValue ?? ""}${row.upperTolerance ?? ""}${row.lowerTolerance ?? ""}${row.unit ?? ""}`.trim().length > 0
+                const missingName = !(row.itemName ?? "").trim()
+                const invalidRow = missingName && hasAny
+                const allBlank = missingName && !hasAny
+                return (
+                  <div
+                    key={index}
+                    className={`rounded-md border px-2 py-2 space-y-1 ${invalidRow ? "border-ui-border-error" : allBlank ? "border-ui-border-faint" : "border-ui-border-base"}`}
+                  >
+                    <div className="flex flex-wrap items-end gap-1">
+                      <span className="inline-block w-6 shrink-0 pb-1 text-xs font-mono text-ui-fg-subtle">#{index + 1}</span>
+                      <input className={`${inputClass} w-36`} placeholder="检验项名称*" value={row.itemName} onChange={(e) => void updatePlItem(index, "itemName", e.target.value)} />
+                      <input className={`${inputClass} w-20`} placeholder="类型" value={row.itemType} onChange={(e) => void updatePlItem(index, "itemType", e.target.value)} />
+                      <input className={`${inputClass} w-36`} placeholder="标准描述" value={row.standardDesc} onChange={(e) => void updatePlItem(index, "standardDesc", e.target.value)} />
+                      <input className={`${inputClass} w-16`} placeholder="目标值" inputMode="decimal" value={row.targetValue} onChange={(e) => void updatePlItem(index, "targetValue", e.target.value)} />
+                      <input className={`${inputClass} w-16`} placeholder="上公差" inputMode="decimal" value={row.upperTolerance} onChange={(e) => void updatePlItem(index, "upperTolerance", e.target.value)} />
+                      <input className={`${inputClass} w-16`} placeholder="下公差" inputMode="decimal" value={row.lowerTolerance} onChange={(e) => void updatePlItem(index, "lowerTolerance", e.target.value)} />
+                      <input className={`${inputClass} w-14`} placeholder="单位" value={row.unit} onChange={(e) => void updatePlItem(index, "unit", e.target.value)} />
+                      <select className={`${inputClass} w-20`} value={row.criticalFlag} onChange={(e) => void updatePlItem(index, "criticalFlag", e.target.value)}>
+                        <option value="N">一般 N</option>
+                        <option value="Y">关键 Y</option>
+                      </select>
+                      <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void removePlItem(index)}>删除</button>
+                    </div>
+                    {invalidRow && (
+                      <Text size="small" className="text-ui-fg-error">第 {index + 1} 行已填写内容，检验项名称必填</Text>
+                    )}
+                    {allBlank && (
+                      <Text size="small" className="text-ui-fg-subtle">空行（保存时自动忽略）</Text>
+                    )}
+                  </div>
+                )
+              })}
               {plItems.length === 0 && (
                 <Text size="small" className="text-ui-fg-subtle">暂无检验项，点击「+ 添加检验项」</Text>
               )}
@@ -2449,17 +2476,28 @@ const QcPage = () => {
                 </Text>
 
                 <div className="space-y-1">
-                  <Text size="base" className="font-medium">状态分布柱状图</Text>
+                  <Text size="base" className="font-medium">状态分布柱状图（含占比）</Text>
+                  {Object.entries(stCheck.statusCounts).length === 0 && (
+                    <Text size="small" className="text-ui-fg-subtle">暂无状态计数</Text>
+                  )}
                   {Object.entries(stCheck.statusCounts).map(([key, count]) => {
-                    const maxCount = Math.max(1, ...Object.entries(stCheck.statusCounts).map(([k, v]) => Number(v)))
+                    const counts = Object.entries(stCheck.statusCounts).map(([k, v]) => Number(v))
+                    const maxCount = Math.max(1, ...counts)
+                    const sumCount = Math.max(1, counts.reduce((acc, value) => acc + value, 0))
                     const pct = (Number(count) / maxCount) * 100
+                    const share = (Number(count) / sumCount) * 100
+                    const tone = key.includes("FAIL") || key.includes("REJECT")
+                      ? "bg-ui-bg-error"
+                      : key.includes("PASS") || key.includes("COMPLEAT") || key.includes("ACTIVE")
+                        ? "bg-ui-bg-success"
+                        : "bg-ui-bg-interactive"
                     return (
                       <div key={key} className="flex items-center gap-2 text-xs">
-                        <span className="w-36 shrink-0 font-mono">{key}</span>
-                        <div className="flex-1 rounded bg-ui-bg-subtle" style={{ height: "14px" }}>
-                          <div className="rounded bg-ui-bg-success" style={{ width: `${Math.round(pct)}%`, height: "14px" }} />
+                        <span className="w-36 shrink-0 font-mono" title={key}>{key}</span>
+                        <div className="flex-1 rounded bg-ui-bg-subtle" style={{ height: "16px" }}>
+                          <div className={`rounded ${tone}`} style={{ width: `${Math.max(1, Math.round(pct))}%`, height: "16px" }} />
                         </div>
-                        <span className="w-12 shrink-0 text-ui-fg-subtle">{count}</span>
+                        <span className="w-20 shrink-0 text-right font-mono text-ui-fg-subtle">{count}（{share.toFixed(1)}%）</span>
                       </div>
                     )
                   })}
@@ -2506,22 +2544,94 @@ const QcPage = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <Text size="base" className="font-medium">帕累托柱状图（计数降序，关键少数标红）</Text>
-                  <div className="overflow-x-auto">
-                    <div className="flex items-end gap-2" style={{ minHeight: "160px" }}>
-                      {stPareto.items.map((item) => {
-                        const maxCount = Math.max(1, ...stPareto.items.map((it) => Number(it.count)))
-                        const pct = (Number(item.count) / maxCount) * 100
-                        return (
-                          <div key={item.key} className="flex w-14 shrink-0 flex-col items-center justify-end" title={`${item.key} 计数=${item.count} 占比=${formatMetric(item.percent)}%`}>
-                            <div className={`w-8 rounded-t ${item.vitalFew ? "bg-ui-bg-error" : "bg-ui-bg-success"}`} style={{ height: `${Math.max(2, pct)}px` }} />
-                            <span className="mt-1 text-[10px] text-ui-fg-subtle">{item.key}</span>
-                            <span className="text-[10px] text-ui-fg-subtle">{item.count}</span>
-                          </div>
-                        )
-                      })}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Text size="base" className="font-medium">帕累托图（柱=不合格计数，线=累计占比%，红线=80%）</Text>
+                    <div className="flex items-center gap-3 text-xs text-ui-fg-subtle">
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#0284c7" }} />
+                        一般
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#e11d48" }} />
+                        关键少数
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#8b5cf6" }} />
+                        累计%
+                      </span>
                     </div>
                   </div>
+                  {stPareto.items.length === 0 ? (
+                    <Text size="small" className="text-ui-fg-subtle">暂无帕累托数据</Text>
+                  ) : (
+                    <div className="overflow-x-auto rounded-lg border border-ui-border-base p-2">
+                      <svg
+                        viewBox={`0 0 ${Math.max(620, 56 + stPareto.items.length * 56 + 48)} 226`}
+                        className="h-56 w-full"
+                      >
+                        {(() => {
+                          const chartW = Math.max(620, 56 + stPareto.items.length * 56 + 48)
+                          const plotLeft = 56
+                          const plotTop = 16
+                          const plotH = 170
+                          const baseline = plotTop + plotH
+                          const slot = (chartW - plotLeft - 48) / Math.max(1, stPareto.items.length)
+                          const maxCount = Math.max(1, ...stPareto.items.map((it) => Number(it.count)))
+                          const tickMax = Math.round(maxCount)
+                          const tickMid = Math.round(maxCount / 2)
+                          return (
+                            <>
+                              <line x1={plotLeft} y1={baseline} x2={chartW - 48} y2={baseline} stroke="#94a1b4" strokeWidth={1} />
+                              <line x1={plotLeft} y1={plotTop} x2={plotLeft} y2={baseline} stroke="#c8ced6" strokeWidth={1} />
+                              <text x={plotLeft - 6} y={baseline} textAnchor="end" fontSize={9} fill="#64748b">0</text>
+                              <text x={plotLeft - 6} y={plotTop + plotH / 2 + 3} textAnchor="end" fontSize={9} fill="#64748b">{tickMid}</text>
+                              <text x={plotLeft - 6} y={plotTop + 4} textAnchor="end" fontSize={9} fill="#64748b">{tickMax}</text>
+                              <line x1={plotLeft} y1={plotTop + plotH * 0.2} x2={chartW - 48} y2={plotTop + plotH * 0.2} stroke="#e11d48" strokeWidth={1} strokeOpacity={0.5} />
+                              <text x={chartW - 48} y={plotTop + plotH * 0.2 - 3} textAnchor="end" fontSize={9} fill="#e11d48">80%</text>
+                              {stPareto.items.map((item, index) => {
+                                const cx = plotLeft + slot * (index + 0.5)
+                                const barW = Math.max(8, Math.min(34, slot * 0.58))
+                                const yBar = baseline - (Number(item.count) / maxCount) * plotH
+                                const label = String(item.key).length > 8 ? `${String(item.key).slice(0, 8)}…` : String(item.key)
+                                return (
+                                  <g key={item.key}>
+                                    <rect
+                                      x={cx - barW / 2}
+                                      y={yBar}
+                                      width={barW}
+                                      height={Math.max(1, baseline - yBar)}
+                                      fill={item.vitalFew ? "#e11d48" : "#0284c7"}
+                                      opacity={0.82}
+                                    />
+                                    <text x={cx} y={Math.max(plotTop + 8, yBar - 4)} textAnchor="middle" fontSize={9} fill="#0f172a">{item.count}</text>
+                                    <text x={cx} y={baseline + 14} textAnchor="middle" fontSize={10} fill="#64748b">{label}</text>
+                                    <text x={cx} y={baseline + 26} textAnchor="middle" fontSize={9} fill="#94a1b4">{formatMetric(item.percent)}%</text>
+                                  </g>
+                                )
+                              })}
+                              {stPareto.items.map((item, index) => {
+                                const cx = plotLeft + slot * (index + 0.5)
+                                const cy = baseline - (Number(item.cumulativePercent) / 100) * plotH
+                                const prevCx = plotLeft + slot * (index - 0.5)
+                                const prevCy = index > 0
+                                  ? baseline - (Number(stPareto.items[index - 1].cumulativePercent) / 100) * plotH
+                                  : cy
+                                return (
+                                  <g key={`cum-${item.key}`}>
+                                    {index > 0 && (
+                                      <line x1={prevCx} y1={prevCy} x2={cx} y2={cy} stroke="#8b5cf6" strokeWidth={1.8} />
+                                    )}
+                                    <circle cx={cx} cy={cy} r={3} fill="#8b5cf6" />
+                                    <text x={cx} y={cy - 7} textAnchor="middle" fontSize={9} fill="#8b5cf6">{formatMetric(item.cumulativePercent)}%</text>
+                                  </g>
+                                )
+                              })}
+                            </>
+                          )
+                        })()}
+                      </svg>
+                    </div>
+                  )}
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-ui-border-base">
                   <table className="w-full text-left text-sm">
@@ -2555,18 +2665,50 @@ const QcPage = () => {
 
             {stView === "stratify" && stStratify && (
               <div className="space-y-3">
-                <div className="space-y-1">
-                  <Text size="base" className="font-medium">层别对比柱状图（按不合格数）</Text>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Text size="base" className="font-medium">层别对比图（红=不合格数，蓝=不良率）</Text>
+                    <div className="flex items-center gap-3 text-xs text-ui-fg-subtle">
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#e11d48" }} />
+                        不合格数
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#0284c7" }} />
+                        不良率
+                      </span>
+                    </div>
+                  </div>
+                  {stStratify.rows.length === 0 && (
+                    <Text size="small" className="text-ui-fg-subtle">暂无层别数据</Text>
+                  )}
                   {stStratify.rows.map((row) => {
                     const maxQty = Math.max(1, ...stStratify.rows.map((r) => Number(r.failQty)))
-                    const pct = (Number(row.failQty) / maxQty) * 100
+                    const maxRate = Math.max(0.000001, ...stStratify.rows.map((r) => Number(r.defectRate)))
+                    const qtyPct = (Number(row.failQty) / maxQty) * 100
+                    const ratePct = (Number(row.defectRate) / maxRate) * 100
                     return (
-                      <div key={row.stratum} className="flex items-center gap-2 text-xs">
-                        <span className="w-36 shrink-0 font-mono" title={row.stratum}>{row.stratum}</span>
-                        <div className="flex-1 rounded bg-ui-bg-subtle" style={{ height: "14px" }}>
-                          <div className="rounded bg-ui-bg-error" style={{ width: `${Math.round(pct)}%`, height: "14px" }} />
+                      <div key={row.stratum} className="rounded border border-ui-border-base px-3 py-2 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-mono" title={row.stratum}>{row.stratum}</span>
+                          <span className="text-ui-fg-subtle">
+                            不合格 {formatQty(row.failQty)} / 已检 {formatQty(row.inspectedQty)} / 不良率 {formatMetric(row.defectRate)}%
+                          </span>
                         </div>
-                        <span className="w-32 shrink-0 text-ui-fg-subtle">{formatQty(row.failQty)} / {formatMetric(row.defectRate)}</span>
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="w-16 shrink-0 text-ui-fg-subtle">不合格数</span>
+                          <div className="flex-1 rounded bg-ui-bg-subtle" style={{ height: "12px" }}>
+                            <div className="rounded bg-ui-bg-error" style={{ width: `${Math.max(1, Math.round(qtyPct))}%`, height: "12px" }} />
+                          </div>
+                          <span className="w-16 shrink-0 text-right font-mono">{formatQty(row.failQty)}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="w-16 shrink-0 text-ui-fg-subtle">不良率</span>
+                          <div className="flex-1 rounded bg-ui-bg-subtle" style={{ height: "12px" }}>
+                            <div className="rounded bg-ui-bg-interactive" style={{ width: `${Math.max(1, Math.round(ratePct))}%`, height: "12px" }} />
+                          </div>
+                          <span className="w-16 shrink-0 text-right font-mono">{formatMetric(row.defectRate)}%</span>
+                        </div>
                       </div>
                     )
                   })}
@@ -2613,22 +2755,101 @@ const QcPage = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <Text size="base" className="font-medium">直方图（频数柱状图）</Text>
-                  <div className="overflow-x-auto">
-                    <div className="flex items-end gap-1" style={{ minHeight: "150px" }}>
-                      {stHistogram.bins.map((bin) => {
-                        const maxCount = Math.max(1, ...stHistogram.bins.map((b) => Number(b.count)))
-                        const pct = (Number(bin.count) / maxCount) * 100
-                        return (
-                          <div key={String(bin.binIndex)} className="flex w-12 shrink-0 flex-col items-center justify-end" title={`区间 [${formatMetric(bin.from)}, ${formatMetric(bin.to)}] 频数=${bin.count}`}>
-                            <div className="w-6 rounded-t bg-ui-bg-success" style={{ height: `${Math.max(2, pct)}px` }} />
-                            <span className="mt-1 text-[10px] text-ui-fg-subtle">{formatMetric(bin.from)}</span>
-                            <span className="text-[10px] text-ui-fg-subtle">{bin.count}</span>
-                          </div>
-                        )
-                      })}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Text size="base" className="font-medium">直方图（柱=频数，紫线=正态拟合曲线，红线=均值）</Text>
+                    <div className="flex items-center gap-3 text-xs text-ui-fg-subtle">
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#0284c7" }} />
+                        频数
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#8b5cf6" }} />
+                        正态拟合
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="inline-block rounded" style={{ width: "10px", height: "10px", background: "#e11d48" }} />
+                        均值
+                      </span>
                     </div>
                   </div>
+                  {stHistogram.bins.length === 0 ? (
+                    <Text size="small" className="text-ui-fg-subtle">暂无直方图分箱数据</Text>
+                  ) : (
+                    <div className="overflow-x-auto rounded-lg border border-ui-border-base p-2">
+                      <svg
+                        viewBox={`0 0 ${Math.max(600, 48 + stHistogram.bins.length * 44 + 16)} 224`}
+                        className="h-56 w-full"
+                      >
+                        {(() => {
+                          const chartW = Math.max(600, 48 + stHistogram.bins.length * 44 + 16)
+                          const plotLeft = 48
+                          const plotRight = 16
+                          const plotTop = 14
+                          const plotH = 170
+                          const baseline = plotTop + plotH
+                          const plotW = chartW - plotLeft - plotRight
+                          const slot = plotW / Math.max(1, stHistogram.bins.length)
+                          const maxCount = Math.max(1, ...stHistogram.bins.map((b) => Number(b.count)))
+                          const tickMid = Math.round(maxCount / 2)
+                          const rangeMin = Number(stHistogram.min ?? stHistogram.bins[0]?.from ?? 0)
+                          const rangeMax = Number(stHistogram.max ?? stHistogram.bins[stHistogram.bins.length - 1]?.to ?? rangeMin)
+                          const mean = Number(stHistogram.mean ?? rangeMin)
+                          const std = Number(stHistogram.stdDev ?? 0)
+                          const curvePath = std > 0 && rangeMax > rangeMin
+                            ? Array.from({ length: 41 })
+                                .map((_, index) => {
+                                  const value = rangeMin + ((rangeMax - rangeMin) * index) / 40
+                                  const z = (value - mean) / std
+                                  const density = Math.exp(-0.5 * z * z)
+                                  const x = plotLeft + ((value - rangeMin) / (rangeMax - rangeMin)) * plotW
+                                  const y = baseline - density * maxCount * 0.9 * (plotH / maxCount)
+                                  return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`
+                                })
+                                .join(" ")
+                            : ""
+                          const meanX = rangeMax > rangeMin && mean >= rangeMin && mean <= rangeMax
+                            ? plotLeft + ((mean - rangeMin) / (rangeMax - rangeMin)) * plotW
+                            : -1
+                          return (
+                            <>
+                              <line x1={plotLeft} y1={baseline} x2={chartW - plotRight} y2={baseline} stroke="#94a1b4" strokeWidth={1} />
+                              <line x1={plotLeft} y1={plotTop} x2={plotLeft} y2={baseline} stroke="#c8ced6" strokeWidth={1} />
+                              <text x={plotLeft - 6} y={baseline} textAnchor="end" fontSize={9} fill="#64748b">0</text>
+                              <text x={plotLeft - 6} y={plotTop + plotH / 2 + 3} textAnchor="end" fontSize={9} fill="#64748b">{tickMid}</text>
+                              <text x={plotLeft - 6} y={plotTop + 4} textAnchor="end" fontSize={9} fill="#64748b">{Math.round(maxCount)}</text>
+                              {stHistogram.bins.map((bin, index) => {
+                                const cx = plotLeft + slot * (index + 0.5)
+                                const barW = Math.max(6, slot * 0.78)
+                                const barH = (Number(bin.count) / maxCount) * plotH
+                                return (
+                                  <g key={String(bin.binIndex)}>
+                                    <rect
+                                      x={cx - barW / 2}
+                                      y={baseline - barH}
+                                      width={barW}
+                                      height={Math.max(1, barH)}
+                                      fill="#0284c7"
+                                      opacity={0.78}
+                                    />
+                                    <text x={cx} y={Math.max(plotTop + 8, baseline - barH - 4)} textAnchor="middle" fontSize={9} fill="#0f172a">{bin.count}</text>
+                                    <text x={cx} y={baseline + 14} textAnchor="middle" fontSize={9} fill="#64748b">{formatMetric(bin.from)}</text>
+                                    <text x={cx} y={baseline + 25} textAnchor="middle" fontSize={9} fill="#94a1b4">{formatMetric(bin.to)}</text>
+                                  </g>
+                                )
+                              })}
+                              {curvePath && <path d={curvePath} fill="none" stroke="#8b5cf6" strokeWidth={1.8} />}
+                              {meanX >= 0 && (
+                                <g>
+                                  <line x1={meanX} y1={plotTop} x2={meanX} y2={baseline} stroke="#e11d48" strokeWidth={1.2} opacity={0.8} />
+                                  <text x={meanX} y={plotTop + 10} textAnchor="middle" fontSize={9} fill="#e11d48">μ {formatMetric(mean)}</text>
+                                </g>
+                              )}
+                            </>
+                          )
+                        })()}
+                      </svg>
+                    </div>
+                  )}
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-ui-border-base">
                   <table className="w-full text-left text-sm">
