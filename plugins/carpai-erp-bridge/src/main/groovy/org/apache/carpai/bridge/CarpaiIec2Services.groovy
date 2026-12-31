@@ -383,8 +383,10 @@ Map carpaiIec2GetOee() {
         if (!windowThru.after(windowFrom)) {
             return fail(422, 42270, 'OEE 窗口非法：windowThru 必须晚于 windowFrom')
         }
-        // ① 时间开动率：1 − 停机并集/窗口自然分钟（口径同 carpaiIecGetFacilityUtilization）
-        BigDecimal availableMinutes = CarpaiIecSupport.minutesBetween(windowFrom, windowThru)
+        // ① 时间开动率：1 − 停机并集/可用分钟（IE-COST-3 起日历化：TechDataCalendar 周容量逐日折算，
+        // 无日历配置回退窗口自然分钟且 calendarConfigured=false）
+        Map cal = CarpaiIecSupport.calendarAvailableMinutes(delegator, facilityId, windowFrom, windowThru)
+        BigDecimal availableMinutes = cal.minutes
         if (availableMinutes <= BigDecimal.ZERO) {
             return fail(422, 42270, 'OEE 窗口可用分钟 ≤ 0，无法计算')
         }
@@ -493,7 +495,7 @@ Map carpaiIec2GetOee() {
                    performanceComputed: performanceComputed,
                    qualityPct         : qualityPct,
                    oeePct             : oeePct,
-                   calendarConfigured : false])
+                   calendarConfigured : cal.configured])
     } catch (IllegalArgumentException e) {
         return fail(422, 42267, e.getMessage())
     } catch (Exception e) {

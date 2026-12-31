@@ -340,6 +340,20 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 | 422 | `42269` | 人效不可计算：产品无 ACTIVE 标准工时，或窗口内实际人工小时 ≤ 0（无 MES TIME 回传） | OFBiz | 不重试；先建标准工时并等待工时回传 |
 | 422 | `42270` | OEE 不可计算：窗口倒置/可用分钟 ≤ 0，或窗口内产量（good+scrap+rework）为 0 | OFBiz | 不重试；调整窗口或等待产量回传 |
 
+### 2.20 IE 工位抽样/OEE 线级/差异自动对账/动作时间库（IE-COST-3）错误码（2026-12-31 新增）
+
+接口前缀为 OFBiz `/rest/carpai/ie/v1/*`（工位抽样 workstation-samples、线级 OEE lines/{lineId}/oee、差异自动对账 cost-variances/reconcile、动作标准 action-stds[/{actionStdId}]），管理端 REST 会话鉴权 + 服务层写权限校验：`FULLADMIN` / `CARPAI_FAC_ADMIN` 可写，其余登录会话只读。实体 `CarpaiWorkstationSample`/`CarpaiActionStd`（新增），`CarpaiCostVariance`（复用 §2.19，UPSERT 唯一键 (workEffortId,productId,varianceType)）。OEE 线级与 §2.19 facility OEE 共用 `TechDataCalendar` 日历化可用分钟口径（`calendarConfigured` 标志，无日历回退自然分钟）。spec：`.trae/specs/ie-cost-mapping/spec-ie-cost-3.md`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 404 | `40451` | 工位抽样记录（CarpaiWorkstationSample）按 sampleId 更新不存在 | OFBiz | 不重试；先登记或核对 ID |
+| 404 | `40452` | 动作标准（CarpaiActionStd）按 actionStdId 更新/单查不存在 | OFBiz | 不重试；先创建或核对 ID |
+| 409 | `40925` | 唯一键冲突：动作标准 actionCode 已存在 | OFBiz | 不重试；改用已有记录 ID 更新或换动作码 |
+| 422 | `42271` | IE3 参数非法：缺参、抽样状态/抽样方式/动作标准状态枚举非法、引用实体不存在（facility/line/actionStd）、standardTime 非正 | OFBiz | 不重试；按 message 修正参数后重试 |
+| 422 | `42272` | 差异对账不可计算：实际侧无数据（无已 POSTED 物料消耗/无工时回传/无对应分录）或标准侧不可推导（缺标准价/标准费率） | OFBiz | 不重试；先补权威源数据或显式传 stdAmount |
+
+> 复用既有：`40315`（非写权限）、`40446`（产线不存在）、`42267`（IE 段通用参数非法，抽样/对账缺参/枚举/product 不存在沿用）、`42270`（OEE 族数据非法，线级 OEE 窗口/产量沿用）。`40445/40446..40450` 已占用，404xx 段从 40451 续接。
+
 
 ## 3. 传输层错误（默认不进入业务信封）
 

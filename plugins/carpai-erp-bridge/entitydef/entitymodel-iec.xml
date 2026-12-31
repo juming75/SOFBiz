@@ -48,6 +48,7 @@ under the License.
         <field name="laborCount" type="numeric"><description>该工序并行人数（默认 1）</description></field>
         <field name="allowancePct" type="fixed-point"><description>宽放百分比（预定动作时间法合成宽放）</description></field>
         <field name="actionMinutes" type="fixed-point"><description>纯动作时间（分钟/件，不含宽放）</description></field>
+        <field name="actionStdId" type="id"><description>软引用 CarpaiActionStd（动作时间库，可选，IE-COST-3 追加）</description></field>
         <field name="facilityId" type="id"><description>标准适用工厂/车间；空=全局</description></field>
         <field name="ratePerHour" type="fixed-point"><description>时薪快照（元/小时）</description></field>
         <field name="effectiveFrom" type="date-time"><description>版本生效时间</description></field>

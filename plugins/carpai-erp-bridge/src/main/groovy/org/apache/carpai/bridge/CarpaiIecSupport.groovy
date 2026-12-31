@@ -283,8 +283,13 @@ class CarpaiIecSupport {
             return [minutes: natural, configured: false]
         }
         GenericValue calLink = calLinks.first()
+        GenericValue calendar = EntityQuery.use(delegator).from('TechDataCalendar')
+                .where('calendarId', calLink.get('calendarId')).queryOne()
+        if (calendar == null) {
+            return [minutes: natural, configured: false]
+        }
         GenericValue week = EntityQuery.use(delegator).from('TechDataCalendarWeek')
-                .where('calendarWeekId', calLink.get('calendarWeekId')).queryOne()
+                .where('calendarWeekId', calendar.get('calendarWeekId')).queryOne()
         if (week == null) {
             return [minutes: natural, configured: false]
         }

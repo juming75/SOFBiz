@@ -13,9 +13,10 @@ const { Client } = require('pg');
   const ydEnd = fmt(new Date(Date.now()));
   // 冒烟窗口内的时间戳 = 昨日 09:00 东八区（显式 +08:00 与机器时区无关）
   const local9Ts = new Date(`${yd}T09:00:00+08:00`);
+  // 固定 DOWNTIME_ID 必须按 ID 删（跨天重跑时间窗口清理会漏删旧记录导致主键冲突）
   await c.query(
-    `DELETE FROM CARPAI_DOWNTIME WHERE FACILITY_ID = 'CARPAI_FAC_STL_01'
-     AND FROM_DATE >= $1 AND FROM_DATE < $2`,
+    `DELETE FROM CARPAI_DOWNTIME WHERE DOWNTIME_ID IN ('SMK-IE2-DT-1', 'SMK-IE2-DT-2')
+     OR (FACILITY_ID = 'CARPAI_FAC_STL_01' AND FROM_DATE >= $1 AND FROM_DATE < $2)`,
     [yd, ydEnd]
   );
 

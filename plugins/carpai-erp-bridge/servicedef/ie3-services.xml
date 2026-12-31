@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  IE 第三组服务（CarpaiIec3Services.groovy，IE-COST-3，spec：.trae/specs/ie-cost-mapping/spec-ie-cost-3.md）。
+  与 api/carpai.rest.xml 中 /ie/v1/* 追加资源对应；管理端 auth="true"（JWT/Basic 会话），
+  服务层角色校验（FULLADMIN / CARPAI_FAC_ADMIN 可写，其余登录会话只读）。
+  实体：CarpaiWorkstationSample / CarpaiActionStd / CarpaiCostVariance（复用 IE-COST-2）。
+  错误码（error-codes.md §2.20）：40315 非写权限、40446 产线不存在、40451 工位抽样不存在、
+  40452 动作标准不存在、40925 actionCode 唯一键冲突、42267 参数非法、42270 OEE 窗口/数据非法、
+  42271 抽样/动作标准参数非法、42272 对账实际侧无数据或标准侧不可推导。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CarpAI IE Services (3): workstation sampling, line OEE (calendar), cost variance auto-reconcile, action std library</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <!-- ============ 工位状态抽样 ============ -->
+
+    <service name="carpaiIec3RecordWorkstationSample" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec3Services.groovy"
+            invoke="carpaiIec3RecordWorkstationSample">
+        <description>登记工位抽样事件（sampleId 空创建：facilityId/sampleStatus/sampleTime 必填；facility 不存在 42267；lineId 传则不存在 40446；sampleStatus/sampleType 枚举非法 42271；sampleType 缺省 WS_SAMPLE_MANUAL）。写权限 40315。</description>
+        <attribute name="sampleId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="workerUserLogin" type="String" mode="IN" optional="true"/>
+        <attribute name="sampleStatus" type="String" mode="IN" optional="true"/>
+        <attribute name="sampleType" type="String" mode="IN" optional="true"/>
+        <attribute name="sampleTime" type="String" mode="IN" optional="true"/>
+        <attribute name="operatorUserLogin" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec3ListWorkstationSamples" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec3Services.groovy"
+            invoke="carpaiIec3ListWorkstationSamples">
+        <description>工位抽样列表 + 状态聚合（facilityId/lineId/workEffortId/sampleStatus/sampleType 过滤 + sampleTime 窗口 + 分页）；statusSummary 对全量过滤集按状态计数占比（2 位小数）；workPct=WS_SAMPLE_WORKING 占比。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="sampleStatus" type="String" mode="IN" optional="true"/>
+        <attribute name="sampleType" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ OEE 线级（日历化） ============ -->
+
+    <service name="carpaiIec3GetLineOee" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec3Services.groovy"
+            invoke="carpaiIec3GetLineOee">
+        <description>线级 OEE 三因子（日历化）：availableMinutes 取 FacilityCalendar→TechDataCalendar→TechDataCalendarWeek 周容量逐日折算（calendarConfigured=true，无配置回退自然分钟 false）；availability=1−停机并集/可用分钟（facilityId=line.facilityId）；performance=min(1,合格/理论应产)（理论应产=run÷Σ本线 CT，无 CT→100 performanceComputed=false）；quality=good/(good+scrap+rework)（CarpaiMesWorkOrderSync by facilityId 窗口，分母 0→42270）。</description>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 标准成本差异自动对账 ============ -->
+
+    <service name="carpaiIec3ReconcileCostVariance" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec3Services.groovy"
+            invoke="carpaiIec3ReconcileCostVariance">
+        <description>差异自动对账（实际侧自动取数）：MATERIAL_PRICE/QTY←CarpaiMesBatchIssue(POSTED qty)×单价（实际=CarpaiCostSnapshot 最新 PURCHASE/LANDED 加权均价，标准=CostComponent material 型）；LABOR_RATE/EFF←CarpaiMesReport(TIME 窗口 ΣlaborHours)×费率（标准费率=CarpaiStdRoute ACTIVE 首条 ratePerHour，标准小时=IEC-2 推导）；OVERHEAD←AcctgTransEntry(workEffort+窗口+借方) Σamount（std=stdAmount?:CostComponent overhead 型）。缺实际侧数据/标准不可推导 42272；UPSERT 唯一键 (workEffortId,productId,varianceType) 覆盖重算 recalculated=true；sources 透明取数来源。写权限 40315。</description>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="varianceType" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="stdAmount" type="String" mode="IN" optional="true"/>
+        <attribute name="stdQty" type="String" mode="IN" optional="true"/>
+        <attribute name="rateActual" type="String" mode="IN" optional="true"/>
+        <attribute name="asOfDate" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 动作时间库 ============ -->
+
+    <service name="carpaiIec3SaveActionStd" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec3Services.groovy"
+            invoke="carpaiIec3SaveActionStd">
+        <description>保存动作标准（actionStdId 空创建：actionCode/standardTime 必填且正数；actionCode 冲突 40925；statusId 缺省 ACTION_STD_ACTIVE 非法 42271；unitCount 缺省 1）。更新不改 actionCode（防唯一键漂移）；不存在 40452。写权限 40315。</description>
+        <attribute name="actionStdId" type="String" mode="IN" optional="true"/>
+        <attribute name="actionCode" type="String" mode="IN" optional="true"/>
+        <attribute name="actionName" type="String" mode="IN" optional="true"/>
+        <attribute name="standardTime" type="String" mode="IN" optional="true"/>
+        <attribute name="unitCount" type="String" mode="IN" optional="true"/>
+        <attribute name="actionGroup" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec3ListActionStds" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec3Services.groovy"
+            invoke="carpaiIec3ListActionStds">
+        <description>动作标准列表（actionCode/actionGroup/statusId 过滤 + 分页）；actionStdId 或 actionCode 传入返回单对象（items+count=1），不存在 40452。REST /ie/v1/action-stds/{actionStdId} 复用本服务。</description>
+        <attribute name="actionStdId" type="String" mode="IN" optional="true"/>
+        <attribute name="actionCode" type="String" mode="IN" optional="true"/>
+        <attribute name="actionGroup" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>
