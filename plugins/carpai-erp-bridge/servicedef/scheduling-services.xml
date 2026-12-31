@@ -84,15 +84,15 @@
              location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
              invoke="carpaiSchedulingWorkstationSave" auth="true" validate-login="true" validate-token="false" require-openapi="false"
              description="工位保存：按 workstationCode 幂等 upsert（维护页）">
-        <attribute name="workstationId" mode="IN" type="String"/>
-        <attribute name="workstationCode" mode="IN" type="String"/>
-        <attribute name="workstationName" mode="IN" type="String"/>
-        <attribute name="facilityId" mode="IN" type="String"/>
-        <attribute name="resourceType" mode="IN" type="String"/>
-        <attribute name="laborCountStd" mode="IN" type="BigDecimal"/>
-        <attribute name="machineCapacityHours" mode="IN" type="BigDecimal"/>
-        <attribute name="statusId" mode="IN" type="String"/>
-        <attribute name="remarks" mode="IN" type="String"/>
+        <attribute name="workstationId" mode="IN" type="String" optional="true"/>
+        <attribute name="workstationCode" mode="IN" type="String" optional="true"/>
+        <attribute name="workstationName" mode="IN" type="String" optional="true"/>
+        <attribute name="facilityId" mode="IN" type="String" optional="true"/>
+        <attribute name="resourceType" mode="IN" type="String" optional="true"/>
+        <attribute name="laborCountStd" mode="IN" type="BigDecimal" optional="true"/>
+        <attribute name="machineCapacityHours" mode="IN" type="BigDecimal" optional="true"/>
+        <attribute name="statusId" mode="IN" type="String" optional="true"/>
+        <attribute name="remarks" mode="IN" type="String" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -104,14 +104,14 @@
              location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
              invoke="carpaiSchedulingShiftSave" auth="true" validate-login="true" validate-token="false" require-openapi="false"
              description="班次模板保存：按 shiftCode 幂等 upsert（维护页）">
-        <attribute name="shiftTemplateId" mode="IN" type="String"/>
-        <attribute name="shiftCode" mode="IN" type="String"/>
-        <attribute name="shiftName" mode="IN" type="String"/>
-        <attribute name="startHhmm" mode="IN" type="String"/>
-        <attribute name="endHhmm" mode="IN" type="String"/>
-        <attribute name="hoursPerShift" mode="IN" type="BigDecimal"/>
-        <attribute name="statusId" mode="IN" type="String"/>
-        <attribute name="remarks" mode="IN" type="String"/>
+        <attribute name="shiftTemplateId" mode="IN" type="String" optional="true"/>
+        <attribute name="shiftCode" mode="IN" type="String" optional="true"/>
+        <attribute name="shiftName" mode="IN" type="String" optional="true"/>
+        <attribute name="startHhmm" mode="IN" type="String" optional="true"/>
+        <attribute name="endHhmm" mode="IN" type="String" optional="true"/>
+        <attribute name="hoursPerShift" mode="IN" type="BigDecimal" optional="true"/>
+        <attribute name="statusId" mode="IN" type="String" optional="true"/>
+        <attribute name="remarks" mode="IN" type="String" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
