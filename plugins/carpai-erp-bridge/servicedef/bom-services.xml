@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    BOM 可视化切片（追赶1）：多层 BOM 展开 + Where-used 反查 + 工艺路线步骤。
+    数据模型：OFBiz ProductAssoc 自关联（productAssocTypeId=MANUF_COMPONENT，
+    父项 productId → 子项 productIdTo），不依赖 manufacturing 组件的 getBOMTree
+    （其 BOMTree/BOMNode 为重对象且含大量无关字段），本切片返回扁平 JSON 树由前端渲染。
+    纪律：只读查询、auth=true 走 OFBiz JWT、use-transaction=false、环路保护（已访问集合）。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="http://ofbiz.apache.org/dtds/service-def.xsd">
+
+    <service name="carpaiBomExplode" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiBomServices.groovy"
+            invoke="carpaiBomExplode">
+        <description>BOM 多层展开：从父项产品向下递归 ProductAssoc(MANUF_COMPONENT)，返回节点树（含用量/损耗率/工艺路线引用/环路标记）。</description>
+        <attribute name="productId" type="String" mode="IN" optional="false"/>
+        <attribute name="maxDepth" type="Integer" mode="IN" optional="true"/>
+        <attribute name="productAssocTypeId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiBomWhereUsed" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiBomServices.groovy"
+            invoke="carpaiBomWhereUsed">
+        <description>BOM Where-used 反查：从子项产品向上递归，返回哪些父项（含直接用量）使用了它。</description>
+        <attribute name="productId" type="String" mode="IN" optional="false"/>
+        <attribute name="maxDepth" type="Integer" mode="IN" optional="true"/>
+        <attribute name="productAssocTypeId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiBomRouting" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiBomServices.groovy"
+            invoke="carpaiBomRouting">
+        <description>工艺路线步骤：按 routingWorkEffortId（或产品关联的工艺路线）读 WorkEffort + WorkEffortAssoc 工序序列。</description>
+        <attribute name="routingWorkEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

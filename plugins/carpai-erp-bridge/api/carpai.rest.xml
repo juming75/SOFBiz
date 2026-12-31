@@ -1038,6 +1038,26 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ============ BOM 可视化（追赶1）：多层展开 / Where-used / 工艺路线 ============ -->
+
+    <resource name="bom-explode" path="/mes/v1/bom/explode">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiBomExplode"/>
+        </operation>
+    </resource>
+
+    <resource name="bom-where-used" path="/mes/v1/bom/where-used">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiBomWhereUsed"/>
+        </operation>
+    </resource>
+
+    <resource name="bom-routing" path="/mes/v1/bom/routing">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiBomRouting"/>
+        </operation>
+    </resource>
+
     <!-- ============ QC 统计分析（切片 1：检查表/帕累托/层别/直方图；AQL 查表） ============ -->
 
     <resource name="qc-check-sheet" path="/qc/v1/analysis/check-sheet">

@@ -12,4 +12,7 @@
     <test-case case-name="qcServices">
         <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiQcServicesTests"/>
     </test-case>
+    <test-case case-name="bomServices">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiBomServicesTests"/>
+    </test-case>
 </test-suite>
