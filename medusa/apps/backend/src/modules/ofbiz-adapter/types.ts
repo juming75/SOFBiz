@@ -1169,6 +1169,61 @@ export interface SchedulingShiftSaveResult {
   updated: boolean
 }
 
+// ── APS 排程方案（OFBiz /carpai/mes/v1/scheduling/plans） ──
+
+export interface SchedulePlanRow {
+  schedulePlanId: string
+  planCode: string
+  facilityId?: string | null
+  windowFrom?: string | null
+  windowThru?: string | null
+  slotCount: number
+  workstationCount: number
+  workOrderCount: number
+  operationCount: number
+  assignedOperationCount: number
+  lateOperationCount: number
+  hardScore: number
+  softScore: number
+  elapsedMs: number
+  statusId: string
+}
+
+export interface SchedulePlanList {
+  total: number
+  plans: SchedulePlanRow[]
+}
+
+export interface SchedulePlanOpDetail {
+  opDetailId: string
+  workEffortId: string
+  workOrderId: string
+  opSeq: number
+  operationName?: string | null
+  workstationId?: string | null
+  workstationCode?: string | null
+  resourceType?: string | null
+  slotIndex?: number | null
+  dueSlotIndex?: number | null
+  lateSlots?: number | null
+  laborHours?: number | null
+  machineHours?: number | null
+  plannedStartAt?: string | null
+  plannedEndAt?: string | null
+}
+
+export interface SchedulePlanDetail {
+  plan: SchedulePlanRow
+  details: SchedulePlanOpDetail[]
+}
+
+export interface SchedulePlanTransitionResult {
+  schedulePlanId: string
+  planCode?: string | null
+  statusId: string
+  message: string
+}
+
 // ── 高级报表 v1（OFBiz /carpai/mes/v1/reports/{efficiency,quality,cost} 三张固定模板） ──
 
 export interface ReportEfficiencyRow {

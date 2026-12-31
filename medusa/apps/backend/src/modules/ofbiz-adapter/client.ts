@@ -70,6 +70,9 @@ import type {
   SchedulingWorkstationSaveResult,
   SchedulingShiftSaveRequest,
   SchedulingShiftSaveResult,
+  SchedulePlanList,
+  SchedulePlanDetail,
+  SchedulePlanTransitionResult,
   QcAqlLookupResult,
   QcCapabilityData,
   QcCapabilityQuery,
@@ -1524,6 +1527,27 @@ export class OfbizClient {
         statusId: payload.statusId ?? undefined,
         remarks: payload.remarks ?? undefined,
       },
+    })
+  }
+
+  // ── APS 排程方案（列表/详情/状态流转） ──
+
+  listSchedulePlans(query: { facilityId?: string; statusId?: string } = {}): Promise<SchedulePlanList> {
+    return this.request<SchedulePlanList>({
+      path: `/carpai/mes/v1/scheduling/plans${buildQuery(query as Record<string, string | undefined>)}`,
+    })
+  }
+
+  getSchedulePlanDetail(schedulePlanId: string): Promise<SchedulePlanDetail> {
+    return this.request<SchedulePlanDetail>({
+      path: `/carpai/mes/v1/scheduling/plans/${encodeURIComponent(schedulePlanId)}`,
+    })
+  }
+
+  transitionSchedulePlan(schedulePlanId: string, targetStatus: string): Promise<SchedulePlanTransitionResult> {
+    return this.request<SchedulePlanTransitionResult>({
+      method: 'POST',
+      path: `/carpai/mes/v1/scheduling/plans/${encodeURIComponent(schedulePlanId)}/transition?targetStatus=${encodeURIComponent(targetStatus)}`,
     })
   }
 

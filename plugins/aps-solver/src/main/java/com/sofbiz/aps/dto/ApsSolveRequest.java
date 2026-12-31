@@ -13,6 +13,20 @@ public class ApsSolveRequest {
     private int slotCount = 12;
     private int timeLimitSeconds = 2;
 
+    /**
+     * 启发式模式：
+     * - FORWARD：前向排程，工序尽量早开始（默认，适合交期优先）；
+     * - BACKWARD：后向排程，工序尽量晚开始（适合 JIT/库存优先）；
+     * - BALANCED：平衡模式，兼顾交期与工位均衡。
+     */
+    private String heuristicMode = "FORWARD";
+
+    /**
+     * 工序间最小间隔槽位数（连续时间约束）：0 表示无间隔要求。
+     * 例如设为 1 表示前道工序结束后至少隔 1 个槽位才能开始后道工序。
+     */
+    private int minSlotGap = 0;
+
     public List<ApsWorkstation> getWorkstations() {
         return workstations;
     }
@@ -43,6 +57,22 @@ public class ApsSolveRequest {
 
     public void setTimeLimitSeconds(int timeLimitSeconds) {
         this.timeLimitSeconds = timeLimitSeconds;
+    }
+
+    public String getHeuristicMode() {
+        return heuristicMode;
+    }
+
+    public void setHeuristicMode(String heuristicMode) {
+        this.heuristicMode = heuristicMode;
+    }
+
+    public int getMinSlotGap() {
+        return minSlotGap;
+    }
+
+    public void setMinSlotGap(int minSlotGap) {
+        this.minSlotGap = minSlotGap;
     }
 
     public static class OperationInput {

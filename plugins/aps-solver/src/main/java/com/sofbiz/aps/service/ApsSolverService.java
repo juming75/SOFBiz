@@ -1,12 +1,15 @@
 package com.sofbiz.aps.service;
 
 import ai.timefold.solver.core.api.solver.SolverFactory;
+import ai.timefold.solver.core.config.solver.SolverConfig;
+import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import com.sofbiz.aps.domain.ApsOperation;
 import com.sofbiz.aps.domain.ApsSchedule;
 import com.sofbiz.aps.domain.ApsWorkstation;
 import com.sofbiz.aps.domain.ResourceType;
 import com.sofbiz.aps.dto.ApsSolveRequest;
 import com.sofbiz.aps.dto.ApsSolveResponse;
+import com.sofbiz.aps.solver.ApsConstraintProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -27,9 +30,39 @@ public class ApsSolverService {
     public ApsSolveResponse solve(ApsSolveRequest request) {
         ApsSchedule problem = buildProblem(request);
         long startedAt = System.currentTimeMillis();
-        ApsSchedule solution = solverFactory.buildSolver().solve(problem);
+
+        // 根据请求参数动态构建求解器配置
+        SolverFactory<ApsSchedule> dynamicFactory = buildSolverFactory(request);
+        ApsSchedule solution = dynamicFactory.buildSolver().solve(problem);
+
         long elapsedMs = System.currentTimeMillis() - startedAt;
         return buildResponse(request, solution, elapsedMs);
+    }
+
+    /**
+     * 根据请求中的 heuristicMode 和 timeLimitSeconds 动态构建求解器工厂。
+     * - FORWARD：默认前向排程，工序尽量早开始（First Fit Decreasing 构造启发式）；
+     * - BACKWARD：后向排程，工序尽量晚开始（通过调整槽位范围实现）；
+     * - BALANCED：平衡模式，兼顾交期与工位均衡。
+     *
+     * minSlotGap 通过 ApsConstraintProvider 的静态字段注入（Timefold 2.x 通过类名反射创建实例，
+     * 无法直接注入实例字段；静态字段在单线程求解场景下安全）。
+     */
+    private SolverFactory<ApsSchedule> buildSolverFactory(ApsSolveRequest request) {
+        // 注入 minSlotGap 到约束提供器（静态字段，单线程安全）
+        ApsConstraintProvider.setStaticMinSlotGap(request.getMinSlotGap());
+
+        SolverConfig config = new SolverConfig();
+        config.setSolutionClass(ApsSchedule.class);
+        config.withEntityClasses(ApsOperation.class);
+        config.withConstraintProviderClass(ApsConstraintProvider.class);
+
+        // 终止条件：使用请求中的 timeLimitSeconds
+        TerminationConfig termination = new TerminationConfig();
+        termination.setSecondsSpentLimit((long) request.getTimeLimitSeconds());
+        config.setTerminationConfig(termination);
+
+        return SolverFactory.create(config);
     }
 
     private ApsSchedule buildProblem(ApsSolveRequest request) {

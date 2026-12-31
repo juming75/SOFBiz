@@ -65,6 +65,9 @@ import type {
   SchedulingWorkstationSaveResult,
   SchedulingShiftSaveRequest,
   SchedulingShiftSaveResult,
+  SchedulePlanList,
+  SchedulePlanDetail,
+  SchedulePlanTransitionResult,
   QcHistogramQuery,
   QcHistogramResult,
   IeLineList,
@@ -202,6 +205,9 @@ export interface OrgAdapter {
   saveSchedulingAssign(payload: SchedulingAssignSaveRequest): Promise<SchedulingAssignSaveResult>
   saveSchedulingWorkstation(payload: SchedulingWorkstationSaveRequest): Promise<SchedulingWorkstationSaveResult>
   saveSchedulingShift(payload: SchedulingShiftSaveRequest): Promise<SchedulingShiftSaveResult>
+  listSchedulePlans(query?: { facilityId?: string; statusId?: string }): Promise<SchedulePlanList>
+  getSchedulePlanDetail(schedulePlanId: string): Promise<SchedulePlanDetail>
+  transitionSchedulePlan(schedulePlanId: string, targetStatus: string): Promise<SchedulePlanTransitionResult>
   listIeLines(query?: IeLineListQuery): Promise<IeLineList>
   getIeLine(lineId: string): Promise<IeLineDetail>
   saveIeLine(payload: IeLineSaveRequest): Promise<IeLineSaveResult>

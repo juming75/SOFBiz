@@ -742,6 +742,90 @@ export async function saveSchedulingShift(payload: {
   return json.data
 }
 
+// ── APS 排程方案（甘特图） ──
+
+export interface SchedulePlanRow {
+  schedulePlanId: string
+  planCode: string
+  facilityId?: string | null
+  windowFrom?: string | null
+  windowThru?: string | null
+  slotCount: number
+  workstationCount: number
+  workOrderCount: number
+  operationCount: number
+  assignedOperationCount: number
+  lateOperationCount: number
+  hardScore: number
+  softScore: number
+  elapsedMs: number
+  statusId: string
+}
+
+export interface SchedulePlanOpDetail {
+  opDetailId: string
+  workEffortId: string
+  workOrderId: string
+  opSeq: number
+  operationName?: string | null
+  workstationId?: string | null
+  workstationCode?: string | null
+  resourceType?: string | null
+  slotIndex?: number | null
+  dueSlotIndex?: number | null
+  lateSlots?: number | null
+  laborHours?: number | null
+  machineHours?: number | null
+  plannedStartAt?: string | null
+  plannedEndAt?: string | null
+}
+
+export interface SchedulePlanList {
+  total: number
+  plans: SchedulePlanRow[]
+}
+
+export interface SchedulePlanDetail {
+  plan: SchedulePlanRow
+  details: SchedulePlanOpDetail[]
+}
+
+export interface SchedulePlanTransitionResult {
+  schedulePlanId: string
+  planCode?: string | null
+  statusId: string
+  message: string
+}
+
+export function getSchedulePlans(query: { facilityId?: string; statusId?: string } = {}): Promise<SchedulePlanList> {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(key, String(value))
+    }
+  }
+  const qs = search.toString()
+  return mesFetch(`/admin/mes/scheduling/plans${qs ? `?${qs}` : ""}`)
+}
+
+export function getSchedulePlanDetail(schedulePlanId: string): Promise<SchedulePlanDetail> {
+  return mesFetch(`/admin/mes/scheduling/plans/${encodeURIComponent(schedulePlanId)}`)
+}
+
+export async function transitionSchedulePlan(
+  schedulePlanId: string,
+  targetStatus: string
+): Promise<SchedulePlanTransitionResult> {
+  const res = await fetch(`/admin/mes/scheduling/plans/${encodeURIComponent(schedulePlanId)}/transition`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ targetStatus }),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json?.message || `状态流转失败（${res.status}）`)
+  return json.data
+}
+
 export function formatDateTime(value?: string | null): string {
   if (!value) {
     return "-"
