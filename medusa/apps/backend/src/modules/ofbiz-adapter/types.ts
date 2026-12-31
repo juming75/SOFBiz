@@ -1187,6 +1187,8 @@ export interface SchedulePlanRow {
   softScore: number
   elapsedMs: number
   statusId: string
+  promisedDate?: string | null
+  promisedWrittenCount?: number | null
 }
 
 export interface SchedulePlanList {
@@ -1221,6 +1223,8 @@ export interface SchedulePlanTransitionResult {
   schedulePlanId: string
   planCode?: string | null
   statusId: string
+  promisedWrittenCount?: number
+  promisedSkipped?: string[]
   message: string
 }
 

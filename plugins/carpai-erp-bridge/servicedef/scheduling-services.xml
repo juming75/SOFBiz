@@ -157,11 +157,11 @@
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
-    <!-- 排程方案状态流转 DRAFT→PUBLISHED⇄ARCHIVED -->
+    <!-- 排程方案状态流转 DRAFT→PUBLISHED⇄ARCHIVED；发布联动回写工单承诺交期 -->
     <service name="carpaiSchedulePlanTransition" engine="groovy" auth="true" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
             invoke="carpaiSchedulePlanTransition">
-        <description>排程方案状态流转：DRAFT→PUBLISHED→ARCHIVED，已发布可回退 DRAFT、已归档可重发布。非法流转返回 42263。</description>
+        <description>排程方案状态流转：DRAFT→PUBLISHED→ARCHIVED，已发布可回退 DRAFT、已归档可重发布。非法流转返回 42263。流转到 PS_PLAN_PUBLISHED 时按工序计划完工时点回写 WorkEffort.estimatedCompletionDate（承诺交期），返回回写工单数与跳过原因。</description>
         <attribute name="schedulePlanId" type="String" mode="IN" optional="false"/>
         <attribute name="targetStatus" type="String" mode="IN" optional="false"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>

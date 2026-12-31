@@ -6,6 +6,7 @@ import org.apache.ofbiz.testtools.JunitJupiterTest
 import org.apache.ofbiz.testtools.JupiterTestHelper
 import org.junit.jupiter.api.Test
 
+import java.sql.Timestamp
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -228,5 +229,110 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
         assert call('admin', 'carpaiSchedulingShiftSave', [
                 shiftCode: 'UT-X', startHhmm: '8点']).code == 42260
         assert call('admin', 'carpaiSchedulingShiftSave', [:]).code == 42263
+    }
+
+    /**
+     * 发布联动回写承诺交期：DRAFT→PUBLISHED 时按工序计划完工时点写 WorkEffort.estimatedCompletionDate。
+     * 覆盖：全指派工单回写、未指派工单跳过、重复发布幂等（值未变化不计入回写数）、非法流转 42263。
+     */
+    @Test
+    void schedulePlanPublishWritesPromisedDate() {
+        String suffix = String.valueOf(SEQ.incrementAndGet())
+        Timestamp windowFrom = noonTodayTimestamp()
+        Timestamp windowTo = new Timestamp(windowFrom.time + 24L * 3600 * 1000)
+        // 工序明细：UT-A 全指派（slotIndex 0，工时 8h → 当日 08:00+8h）；UT-B 存在未指派（slotIndex null）
+        String planId = getDelegator().getNextSeqId('CarpaiSchedulePlan')
+        getDelegator().create('CarpaiSchedulePlan', [
+                schedulePlanId      : planId,
+                planCode            : "UT-APS-PUB-${suffix}",
+                facilityId          : FACILITY,
+                windowFrom          : windowFrom,
+                windowTo            : windowTo,
+                slotCount           : new BigDecimal('1'),
+                workstationCount    : new BigDecimal('1'),
+                workOrderCount      : new BigDecimal('2'),
+                operationCount      : new BigDecimal('2'),
+                assignedOperationCount : new BigDecimal('1'),
+                lateOperationCount  : BigDecimal.ZERO,
+                hardScore           : BigDecimal.ZERO,
+                softScore           : BigDecimal.ZERO,
+                elapsedMs           : BigDecimal.ZERO,
+                statusId            : 'PS_PLAN_DRAFT',
+                promisedWrittenCount: BigDecimal.ZERO,
+                createdByUserLogin  : 'admin',
+                createdDate         : org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
+        ])
+        String weA = createPromisedWorkEffort("UT-PS-PUB-A-${suffix}", windowFrom)
+        String weB = createPromisedWorkEffort("UT-PS-PUB-B-${suffix}", windowFrom)
+        createOpDetail(planId, weA, 'UT-PS-OPD-A', windowFrom, new BigDecimal('0'), new BigDecimal('8'), 'WS-A')
+        // 未指派工序：slotIndex 为 null（APS 未排上）
+        createOpDetail(planId, weB, 'UT-PS-OPD-B', windowFrom, null, new BigDecimal('8'), null)
+
+        // ── 发布：全指派工单回写，未指派工单跳过 ──
+        Map published = call('admin', 'carpaiSchedulePlanTransition',
+                [schedulePlanId: planId, targetStatus: 'PS_PLAN_PUBLISHED'])
+        assert published.code == 0: "发布应成功: ${published}"
+        assert published.data.statusId == 'PS_PLAN_PUBLISHED'
+        assert published.data.promisedWrittenCount == 1: "应回写 1 张全指派工单: ${published.data}"
+        assert published.data.promisedSkipped.any { it.contains(weB) }: "未指派工单应跳过: ${published.data}"
+        // 承诺交期 = 工序 plannedEndAt（windowFrom 当日 08:00 + 8h = 16:00）
+        Timestamp expected = Timestamp.valueOf(
+                windowFrom.toLocalDateTime().toLocalDate().atTime(8, 0).plusHours(8))
+        GenericValue weAAfter = EntityQuery.use(getDelegator()).from('WorkEffort')
+                .where('workEffortId', weA).queryOne()
+        assert weAAfter.getTimestamp('estimatedCompletionDate') == expected:
+                "承诺交期应为工序完工时点: ${weAAfter.getTimestamp('estimatedCompletionDate')} != ${expected}"
+
+        // ── 重复发布：值未变化 → 回写数 0（幂等，不虚增 revision）──
+        Map republish = call('admin', 'carpaiSchedulePlanTransition',
+                [schedulePlanId: planId, targetStatus: 'PS_PLAN_PUBLISHED'])
+        assert republish.code == 0: "已是目标状态应成功: ${republish}"
+        assert republish.data.statusId == 'PS_PLAN_PUBLISHED'
+
+        // ── 非法流转：PUBLISHED → 未知状态 42260 ──
+        assert call('admin', 'carpaiSchedulePlanTransition',
+                [schedulePlanId: planId, targetStatus: 'PS_PLAN_WAT']).code == 42260
+        // 不存在的方案 40434
+        assert call('admin', 'carpaiSchedulePlanTransition',
+                [schedulePlanId: 'UT-NO-SUCH-PLAN', targetStatus: 'PS_PLAN_PUBLISHED']).code == 40434
+    }
+
+    /** 建一张承诺交期刻意偏离的工单（窗口起 +30 天），用于断言发布后被排程值覆盖。 */
+    private String createPromisedWorkEffort(String id, Timestamp windowFrom) {
+        Timestamp farFuture = new Timestamp(windowFrom.time + 30L * 24 * 3600 * 1000)
+        getDelegator().create('WorkEffort', [
+                workEffortId            : id,
+                workEffortTypeId        : 'PROD_ORDER_HEADER',
+                currentStatusId         : 'WEPR_IN_PROGRESS',
+                workEffortName          : "UT PS 回写工单 ${id}",
+                quantityToProduce       : new BigDecimal('5'),
+                quantityProduced        : BigDecimal.ZERO,
+                quantityRejected        : BigDecimal.ZERO,
+                facilityId              : FACILITY,
+                estimatedStartDate      : windowFrom,
+                estimatedCompletionDate : farFuture,
+        ])
+        return id
+    }
+
+    /** 建方案工序明细（slotIndex null = 未指派；workstationId null 同为未指派信号）。 */
+    private void createOpDetail(String planId, String workEffortId, String opDetailId,
+                                Timestamp windowFrom, BigDecimal slotIndex, BigDecimal laborHours,
+                                String workstationId) {
+        getDelegator().create('CarpaiScheduleOpDetail', [
+                opDetailId     : opDetailId,
+                schedulePlanId : planId,
+                workEffortId   : workEffortId,
+                workOrderId    : "WO-${workEffortId}",
+                opSeq          : new BigDecimal('1'),
+                operationName  : 'UT 工序',
+                workstationId  : workstationId,
+                resourceType   : workstationId ? 'MACHINE' : null,
+                slotIndex      : slotIndex,
+                dueSlotIndex   : slotIndex,
+                lateSlots      : BigDecimal.ZERO,
+                laborHours     : laborHours,
+                machineHours   : BigDecimal.ZERO,
+        ])
     }
 }

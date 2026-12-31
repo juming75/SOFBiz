@@ -111,6 +111,9 @@
         <field name="softScore" type="numeric"><description>Timefold 软约束得分</description></field>
         <field name="elapsedMs" type="numeric"><description>求解耗时（毫秒）</description></field>
         <field name="statusId" type="id"><description>PS_PLAN_DRAFT/PS_PLAN_PUBLISHED/PS_PLAN_ARCHIVED</description></field>
+        <field name="promotedDate" type="date-time"><description>最近一次流转到 PS_PLAN_PUBLISHED 的时间（回写承诺交期时点）</description></field>
+        <field name="promotedByUserLogin" type="id-vlong"><description>最近一次发布操作人</description></field>
+        <field name="promisedWrittenCount" type="numeric"><description>已回写承诺交期的工单数（WorkEffort.estimatedCompletionDate 被本方案覆盖）</description></field>
         <field name="remarks" type="very-long"><description>备注</description></field>
         <field name="createdByUserLogin" type="id"><description>创建人</description></field>
         <field name="createdDate" type="date-time"><description>创建时间</description></field>

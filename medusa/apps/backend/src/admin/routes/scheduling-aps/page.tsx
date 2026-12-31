@@ -20,6 +20,7 @@ import {
   type SchedulePlanOpDetail,
   type SchedulePlanList,
   type SchedulePlanDetail,
+  formatDateTime,
 } from "../../components/mes/shared"
 
 /**
@@ -133,7 +134,13 @@ const SchedulingApsPage = () => {
       setTransitionMsg(null)
       try {
         const res = await transitionSchedulePlan(selectedPlanId, targetStatus)
-        setTransitionMsg(res.message)
+        // 发布联动：汇报承诺交期回写结果（回写工单数 + 跳过原因）
+        const parts = [res.message]
+        if (targetStatus === "PS_PLAN_PUBLISHED") {
+          parts.push(`承诺交期回写 ${res.promisedWrittenCount ?? 0} 张工单`)
+          if (res.promisedSkipped?.length) parts.push(`跳过：${res.promisedSkipped.join("；")}`)
+        }
+        setTransitionMsg(parts.join("；"))
         void loadPlans()
         void loadDetail(selectedPlanId)
       } catch (e) {
@@ -234,6 +241,12 @@ const SchedulingApsPage = () => {
               {selectedPlan.planCode} · 槽位 {selectedPlan.slotCount} · 工序 {selectedPlan.operationCount} · 延期{" "}
               {selectedPlan.lateOperationCount} · 得分 {selectedPlan.hardScore}h/{selectedPlan.softScore}s
             </Text>
+            {selectedPlan.statusId === "PS_PLAN_PUBLISHED" && (
+              <Text size="small" className="text-gray-500">
+                发布回写：承诺交期 {selectedPlan.promisedWrittenCount ?? 0} 张工单
+                {selectedPlan.promisedDate ? ` · ${formatDateTime(selectedPlan.promisedDate)}` : ""}
+              </Text>
+            )}
           </div>
           <div className="flex items-center gap-1">
             {currentStatus !== "PS_PLAN_PUBLISHED" && (

@@ -1013,7 +1013,7 @@ Map carpaiSchedulePlanTransition() {
         // 发布联动：把方案排定的完工时点回写为工单承诺交期
         Map writeBack = [writtenCount: 0, skipped: []]
         if (targetStatus == 'PS_PLAN_PUBLISHED') {
-            writeBack = writePromisedDates(plan, delegator.userLogin?.userLoginId)
+            writeBack = writePromisedDates(plan, parameters.userLogin?.getString('userLoginId'))
         }
         return ok([schedulePlanId      : planId,
                    planCode            : plan.getString('planCode'),
