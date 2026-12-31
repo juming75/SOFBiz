@@ -67,7 +67,7 @@
     </service>
     <!-- 交期风险维度：订单交期 vs 负荷窗口提示（只读，不做优化求解） -->
     <service name="carpaiSchedulingRisk" engine="groovy"
-             location="component://carpai-erp-bridge/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
              invoke="carpaiSchedulingRisk" auth="true" validate-login="true" validate-token="false" require-openapi="false"
              description="交期风险：在制工单交期对齐负荷窗口，标注 HIGH/MEDIUM/LOW/UNKNOWN">
         <attribute name="facilityId" mode="IN" type="String"/>
@@ -77,7 +77,7 @@
 
     <!-- 工位主数据维护（workstationCode 幂等 upsert；状态 ACTIVE/DISABLED） -->
     <service name="carpaiSchedulingWorkstationSave" engine="groovy"
-             location="component://carpai-erp-bridge/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
              invoke="carpaiSchedulingWorkstationSave" auth="true" validate-login="true" validate-token="false" require-openapi="false"
              description="工位保存：按 workstationCode 幂等 upsert（维护页）">
         <attribute name="workstationId" mode="IN" type="String"/>
@@ -95,7 +95,7 @@
 
     <!-- 班次模板维护（shiftCode 幂等 upsert；状态 ACTIVE/DISABLED） -->
     <service name="carpaiSchedulingShiftSave" engine="groovy"
-             location="component://carpai-erp-bridge/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
              invoke="carpaiSchedulingShiftSave" auth="true" validate-login="true" validate-token="false" require-openapi="false"
              description="班次模板保存：按 shiftCode 幂等 upsert（维护页）">
         <attribute name="shiftTemplateId" mode="IN" type="String"/>
