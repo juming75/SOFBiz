@@ -321,6 +321,24 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 | 422 | `42265` | IE 参数非法：缺参、`stdMinutes`/`opSeqId` 非正数、`statusId` 枚举非法、产品/工厂/工单/停机原因码不存在、停机区间 `thruDate ≤ fromDate` | OFBiz | 不重试；按 `message` 修正参数后重试 |
 | 422 | `42266` | 利用率窗口非法：`windowThru ≤ windowFrom`，或窗口可用分钟 ≤ 0 | OFBiz | 不重试；修正窗口参数后重试 |
 
+### 2.19 IE 产线拓扑/成本差异/防错点检（IE-COST-2）错误码（2026-12-31 新增）
+
+接口前缀为 OFBiz `/rest/carpai/ie/v1/*`（产线 lines、线工序 lines/{lineId}/operations、线平衡 lines/{lineId}/balance、OEE facilities/{facilityId}/oee、人效 products/{productId}/labor-efficiency、成本差异 cost-variances、防错 poka-yokes、点检 inspections），管理端 REST 会话鉴权 + 服务层写权限校验：`FULLADMIN` / `CARPAI_FAC_ADMIN` 可写，其余登录会话只读。实体 `CarpaiManufacturingLine`/`CarpaiLineOperation`/`CarpaiCostVariance`/`CarpaiPokaYokeCheck`/`CarpaiAssetInspection`。spec：`.trae/specs/ie-cost-mapping/spec-ie-cost-2.md`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40315` | 非写权限（非 `FULLADMIN`/`CARPAI_FAC_ADMIN`）调用 IE2 写服务（保存产线/线工序/防错检查点/点检登记/成本差异计算） | OFBiz | 不重试；切换有权限账号或申请 CARPAI_FAC_ADMIN 安全组 |
+| 404 | `40446` | 产线（CarpaiManufacturingLine）按 lineId 查询/更新/挂接不存在 | OFBiz | 不重试；先创建产线或核对 ID |
+| 404 | `40447` | 线工序（CarpaiLineOperation）按 lineOpId 更新不存在 | OFBiz | 不重试；先创建或核对 ID |
+| 404 | `40448` | 防错检查点（CarpaiPokaYokeCheck）按 checkpointId 更新不存在 | OFBiz | 不重试；先创建或核对 ID |
+| 404 | `40449` | TPM 点检记录（CarpaiAssetInspection）按 inspectionId 执行不存在 | OFBiz | 不重试；先登记或核对 ID |
+| 404 | `40450` | 成本差异行（CarpaiCostVariance）按 varianceId 操作不存在（预留：本期无按 ID 变更接口，供后续补偿/撤销服务使用） | OFBiz | 不重试；核对 ID |
+| 409 | `40924` | 唯一键冲突：线工序 (lineId,opSeqId) 或 防错检查点 (lineId,opSeqId,checkType) 已存在 | OFBiz | 不重试；改用已有记录的 ID 做更新，或换工序序号/检查类型 |
+| 422 | `42267` | IE2 参数非法：缺参、枚举非法（statusId/checkType/failureAction/periodType/result/varianceType）、引用实体不存在（facility/line/product/workEffort/fixedAsset）、CT/金额非正、窗口倒置 | OFBiz | 不重试；按 `message` 修正参数后重试 |
+| 422 | `42268` | 线平衡不可计算：线无工序或 CT（cycleTimeStd）数据全空 | OFBiz | 不重试；先补线工序 CT 主数据 |
+| 422 | `42269` | 人效不可计算：产品无 ACTIVE 标准工时，或窗口内实际人工小时 ≤ 0（无 MES TIME 回传） | OFBiz | 不重试；先建标准工时并等待工时回传 |
+| 422 | `42270` | OEE 不可计算：窗口倒置/可用分钟 ≤ 0，或窗口内产量（good+scrap+rework）为 0 | OFBiz | 不重试；调整窗口或等待产量回传 |
+
 
 ## 3. 传输层错误（默认不进入业务信封）
 

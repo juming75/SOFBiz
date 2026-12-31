@@ -28,6 +28,7 @@ under the License.
     <entity-resource type="model" reader-name="main" loader="main" location="entitydef/entitymodel-mes.xml"/>
     <entity-resource type="model" reader-name="main" loader="main" location="entitydef/entitymodel-qc.xml"/>
     <entity-resource type="model" reader-name="main" loader="main" location="entitydef/entitymodel-iec.xml"/>
+    <entity-resource type="model" reader-name="main" loader="main" location="entitydef/entitymodel-iec2.xml"/>
     <entity-resource type="model" reader-name="main" loader="main" location="entitydef/entitymodel-ps.xml"/>
     <entity-resource type="data" reader-name="seed" loader="main" location="data/WarehouseFoundationSeedData.xml"/>
     <!-- 停机原因字典用 ext（现有库幂等 upsert）；seed 只在首次装库加载，运行库不会补 -->
@@ -53,6 +54,7 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/efficiency-reports-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/scheduling-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/ie-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/ie2-services.xml"/>
     <service-resource type="eca" loader="main" location="servicedef/bizac.xml"/>
     <test-suite loader="main" location="testdef/push-e2e-tests.xml"/>
     <test-suite loader="main" location="testdef/live-services-tests.xml"/>

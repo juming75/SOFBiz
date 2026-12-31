@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  IE 第二组服务（CarpaiIec2Services.groovy，IE-COST-2，spec：.trae/specs/ie-cost-mapping/spec-ie-cost-2.md）。
+  与 api/carpai.rest.xml 中 /ie/v1/* 追加资源对应；管理端 auth="true"（JWT/Basic 会话），
+  服务层角色校验（FULLADMIN / CARPAI_FAC_ADMIN 可写，其余登录会话只读）。
+  实体：CarpaiManufacturingLine / CarpaiLineOperation / CarpaiCostVariance /
+        CarpaiPokaYokeCheck / CarpaiAssetInspection。
+  错误码（error-codes.md §2.19）：40315 非写权限、40446 产线不存在、40447 线工序不存在、
+  40448 防错检查点不存在、40449 点检记录不存在、40450 成本差异行不存在、40924 唯一键冲突、
+  42267 参数非法、42268 线平衡不可计算、42269 人效不可计算、42270 OEE/差异数据非法。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CarpAI IE Services (2): line topology/takt, line balance, OEE, labor efficiency, cost variance, poka-yoke, TPM inspection</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <!-- ============ 产线拓扑 / 节拍 ============ -->
+
+    <service name="carpaiIec2SaveLine" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2SaveLine">
+        <description>创建/更新产线（lineId 为空创建：lineName/facilityId 必填；availableMinutesPerDay 与 dailyDemand 均传时节拍=可用÷需求 6 位小数 taktComputed=Y）。</description>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineName" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="taktMinutesPerPiece" type="String" mode="IN" optional="true"/>
+        <attribute name="availableMinutesPerDay" type="String" mode="IN" optional="true"/>
+        <attribute name="dailyDemand" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2SaveLineOperation" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2SaveLineOperation">
+        <description>创建/更新线工序（lineOpId 为空创建：lineId/opSeqId 必填；line 不存在 40446；(lineId,opSeqId) 冲突 40924；cycleTimeStd 传则必须正数）。</description>
+        <attribute name="lineOpId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="opSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="operationName" type="String" mode="IN" optional="true"/>
+        <attribute name="cycleTimeStd" type="String" mode="IN" optional="true"/>
+        <attribute name="laborCount" type="String" mode="IN" optional="true"/>
+        <attribute name="workstationFacilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2ListLines" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2ListLines">
+        <description>产线列表（facilityId/statusId 过滤 + 分页，items 内嵌 operations 工序展开）；lineId 传入返回单对象（不存在 40446）。</description>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2GetLineBalance" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2GetLineBalance">
+        <description>线平衡率 = ΣcycleTimeStd/(N×maxCT)×100；回瓶颈工序与瓶颈超节拍标志；线无 CT 数据 42268。</description>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ OEE / 人效 ============ -->
+
+    <service name="carpaiIec2GetOee" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2GetOee">
+        <description>OEE 三因子（facility 级）：时间开动率=1−停机并集/窗口自然分钟；性能率=min(1,实际合格/理论应产)（lineId 提供 CT，缺 CT 时 100 且 performanceComputed=false）；良率=good/(good+scrap+rework)（分母 0 报 42270）；oee=三因子乘积。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2GetLaborEfficiency" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2GetLaborEfficiency">
+        <description>产品级人效：效率=标准小时/实际人工小时×100（实际=窗口内 MES TIME 回传 ΣlaborHours；标准=ACTIVE 路线标准件时×窗口内产量）；回人工成本；无标准工时或实际小时≤0 报 42269。</description>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 标准成本差异 ============ -->
+
+    <service name="carpaiIec2CalculateCostVariance" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2CalculateCostVariance">
+        <description>计算/登记标准成本差异（5 类型；amount=actual−std 正=超支；(workEffortId,productId,varianceType) 已存在则覆盖重算）。LABOR_EFF 可省 stdAmount 由标准路线推导。</description>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="varianceType" type="String" mode="IN" optional="true"/>
+        <attribute name="stdAmount" type="String" mode="IN" optional="true"/>
+        <attribute name="actualAmount" type="String" mode="IN" optional="true"/>
+        <attribute name="stdHours" type="String" mode="IN" optional="true"/>
+        <attribute name="actualHours" type="String" mode="IN" optional="true"/>
+        <attribute name="rateStd" type="String" mode="IN" optional="true"/>
+        <attribute name="rateActual" type="String" mode="IN" optional="true"/>
+        <attribute name="asOfDate" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2ListCostVariances" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2ListCostVariances">
+        <description>成本差异列表（productId/workEffortId/varianceType/窗口过滤 + 分页），data.totalAmount 为窗口内 amount 求和（正=净超支）。</description>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="varianceType" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ============ 防错 / TPM 点检 ============ -->
+
+    <service name="carpaiIec2SavePokaYoke" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2SavePokaYoke">
+        <description>创建/更新/执行防错检查点（创建：lineId/opSeqId/checkType 必填，(lineId,opSeqId,checkType) 冲突 40924；传 lastCheckResult=PASS/FAIL 时留痕执行：FAIL 时 failCount+1 并回 failureAction）。</description>
+        <attribute name="checkpointId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="opSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="checkType" type="String" mode="IN" optional="true"/>
+        <attribute name="checkItemName" type="String" mode="IN" optional="true"/>
+        <attribute name="failureAction" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="lastCheckResult" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2ListPokaYokes" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2ListPokaYokes">
+        <description>防错检查点列表（lineId/statusId/checkType 过滤 + 分页）。</description>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="checkType" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2RecordInspection" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2RecordInspection">
+        <description>TPM 点检登记/执行（登记：facilityId/periodType 必填，nextInspectionDate 按周期推导；执行：inspectionId 有且 result 传则更新并重新推导 next；记录不存在 40449）。</description>
+        <attribute name="inspectionId" type="String" mode="IN" optional="true"/>
+        <attribute name="assetId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="periodType" type="String" mode="IN" optional="true"/>
+        <attribute name="checkItemName" type="String" mode="IN" optional="true"/>
+        <attribute name="result" type="String" mode="IN" optional="true"/>
+        <attribute name="operatorUserLogin" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec2ListInspections" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec2Services.groovy"
+            invoke="carpaiIec2ListInspections">
+        <description>TPM 点检列表（facilityId/assetId/periodType 过滤；dueWithinDays 过滤 nextInspectionDate≤now+N 天支持缺检预警；分页）。</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="assetId" type="String" mode="IN" optional="true"/>
+        <attribute name="periodType" type="String" mode="IN" optional="true"/>
+        <attribute name="dueWithinDays" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

@@ -1276,4 +1276,72 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ============ IE 第二组：产线拓扑/节拍 · 线平衡 · OEE · 人效 · 成本差异 · 防错 · TPM（IE-COST-2） ============ -->
+
+    <resource name="iec2-lines" path="/ie/v1/lines">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2ListLines"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIec2SaveLine"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-line" path="/ie/v1/lines/{lineId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2ListLines"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-line-operations" path="/ie/v1/lines/{lineId}/operations">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIec2SaveLineOperation"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-line-balance" path="/ie/v1/lines/{lineId}/balance">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2GetLineBalance"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-facility-oee" path="/ie/v1/facilities/{facilityId}/oee">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2GetOee"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-product-labor-efficiency" path="/ie/v1/products/{productId}/labor-efficiency">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2GetLaborEfficiency"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-cost-variances" path="/ie/v1/cost-variances">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2ListCostVariances"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIec2CalculateCostVariance"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-poka-yokes" path="/ie/v1/poka-yokes">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2ListPokaYokes"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIec2SavePokaYoke"/>
+        </operation>
+    </resource>
+
+    <resource name="iec2-inspections" path="/ie/v1/inspections">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec2ListInspections"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIec2RecordInspection"/>
+        </operation>
+    </resource>
+
 </api>
