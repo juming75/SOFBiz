@@ -172,8 +172,12 @@ Map carpaiIec2SaveLineOperation() {
             if (opSeqId == null || opSeqId < 0) {
                 return fail(422, 42267, "opSeqId 必填（≥0 整数，建议 010/020 步进 10）: ${parameters.opSeqId}")
             }
+            // 多条件合并为单个 EntityCondition（EntityQuery.where 每次调用覆盖上一次条件）
             if (EntityQuery.use(delegator).from('CarpaiLineOperation')
-                    .where('lineId', lineId).where('opSeqId', opSeqId).queryCount() > 0) {
+                    .where(EntityCondition.makeCondition([
+                            EntityCondition.makeCondition('lineId', lineId),
+                            EntityCondition.makeCondition('opSeqId', opSeqId)],
+                            EntityOperator.AND)).queryCount() > 0) {
                 return fail(409, 40924, "线工序冲突：lineId=${lineId} opSeqId=${opSeqId} 已存在")
             }
             BigDecimal ct = CarpaiIecSupport.toBigDecimal(parameters.cycleTimeStd, 'cycleTimeStd')
@@ -508,7 +512,10 @@ Map carpaiIec2GetLaborEfficiency() {
             return fail(422, 42267, 'productId 必填')
         }
         List<GenericValue> stdOps = EntityQuery.use(delegator).from('CarpaiStdRoute')
-                .where('productId', productId).where('statusId', 'IEC_STD_ACTIVE')
+                .where(EntityCondition.makeCondition([
+                        EntityCondition.makeCondition('productId', productId),
+                        EntityCondition.makeCondition('statusId', 'IEC_STD_ACTIVE')],
+                        EntityOperator.AND))
                 .orderBy('opSeqId').queryList()
         if (stdOps.isEmpty()) {
             return fail(422, 42269, "人效不可计算：产品 ${productId} 无 ACTIVE 标准工时（CarpaiStdRoute）")
@@ -631,7 +638,10 @@ Map carpaiIec2CalculateCostVariance() {
                 BigDecimal rate = CarpaiIecSupport.toBigDecimal(parameters.rateStd, 'rateStd')
                 if (rate == null) {
                     List<GenericValue> stdOps = EntityQuery.use(delegator).from('CarpaiStdRoute')
-                            .where('productId', productId).where('statusId', 'IEC_STD_ACTIVE')
+                            .where(EntityCondition.makeCondition([
+                                    EntityCondition.makeCondition('productId', productId),
+                                    EntityCondition.makeCondition('statusId', 'IEC_STD_ACTIVE')],
+                                    EntityOperator.AND))
                             .orderBy('opSeqId').queryList()
                     rate = stdOps ? stdOps.first().getBigDecimal('ratePerHour') : null
                 }
@@ -650,8 +660,12 @@ Map carpaiIec2CalculateCostVariance() {
         Timestamp asOfDate = CarpaiIecSupport.parseDateTime(parameters.asOfDate, 'asOfDate') ?: UtilDateTime.nowTimestamp()
 
         // 唯一键 (workEffortId, productId, varianceType)：存在则覆盖重算（UPSERT）
+        // 多条件合并为单个 EntityCondition（EntityQuery.where 每次调用覆盖上一次条件）
         List<GenericValue> existingList = EntityQuery.use(delegator).from('CarpaiCostVariance')
-                .where('productId', productId).where('varianceType', varianceType)
+                .where(EntityCondition.makeCondition([
+                        EntityCondition.makeCondition('productId', productId),
+                        EntityCondition.makeCondition('varianceType', varianceType)],
+                        EntityOperator.AND))
                 .queryList()
         GenericValue existing = null
         for (GenericValue row in existingList) {
@@ -823,9 +837,13 @@ Map carpaiIec2SavePokaYoke() {
             if (!checkType || !(checkType in CarpaiIecSupport.CHECK_TYPES)) {
                 return fail(422, 42267, "checkType 非法（应为 ${CarpaiIecSupport.CHECK_TYPES.join('/')}）: ${parameters.checkType}")
             }
+            // 多条件合并为单个 EntityCondition（EntityQuery.where 每次调用覆盖上一次条件）
             if (EntityQuery.use(delegator).from('CarpaiPokaYokeCheck')
-                    .where('lineId', lineId).where('opSeqId', opSeqId).where('checkType', checkType)
-                    .queryCount() > 0) {
+                    .where(EntityCondition.makeCondition([
+                            EntityCondition.makeCondition('lineId', lineId),
+                            EntityCondition.makeCondition('opSeqId', opSeqId),
+                            EntityCondition.makeCondition('checkType', checkType)],
+                            EntityOperator.AND)).queryCount() > 0) {
                 return fail(409, 40924, "防错检查点冲突：lineId=${lineId} opSeqId=${opSeqId} checkType=${checkType} 已存在")
             }
             String failureAction = CarpaiIecSupport.normalizeUpper(parameters.failureAction) ?: 'ALARM'
@@ -1134,8 +1152,12 @@ private Map fail(int httpStatus, int code, String message) {
  * 带 workEffortId 时取该工单 quantityProduced；无工单时按单件标准小时返回（产量=1）。
  */
 private BigDecimal deriveStdHours(String productId, String workEffortId) {
+    // 多条件合并为单个 EntityCondition（EntityQuery.where 每次调用覆盖上一次条件）
     List<GenericValue> stdOps = EntityQuery.use(delegator).from('CarpaiStdRoute')
-            .where('productId', productId).where('statusId', 'IEC_STD_ACTIVE').queryList()
+            .where(EntityCondition.makeCondition([
+                    EntityCondition.makeCondition('productId', productId),
+                    EntityCondition.makeCondition('statusId', 'IEC_STD_ACTIVE')],
+                    EntityOperator.AND)).queryList()
     if (stdOps.isEmpty()) {
         return null
     }
