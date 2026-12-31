@@ -23,6 +23,16 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
     private static final String FACILITY = 'CARPAI_FAC_STL_01'
     private static final AtomicInteger SEQ = new AtomicInteger()
 
+    /** 当天 12:00 时间戳（风险用例交期用，避免 now+Nh 深夜执行跨日跨月出窗口）。 */
+    private static java.sql.Timestamp noonTodayTimestamp() {
+        java.util.Calendar cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 12)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return new java.sql.Timestamp(cal.getTime().time)
+    }
+
     private Map call(String userLoginId, String serviceName, Map fields) {
         Map params = new HashMap(fields ?: [:])
         params.userLogin = getUserLogin(userLoginId)
@@ -169,9 +179,8 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
                 quantityRejected        : BigDecimal.ZERO,
                 facilityId              : FACILITY,
                 estimatedStartDate      : org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
-                // 交期落在「今天」内：若取 now+24h 会跨到明天，跨月时被 dateTo（明天 0 点）排除判 LOW
-                estimatedCompletionDate : new java.sql.Timestamp(
-                        System.currentTimeMillis() + 12L * 3600 * 1000),
+                // 交期显式取当天 12:00：服务内 dateTo 为明天 0 点，now+12h/24h 深夜执行会跨日出窗口
+                estimatedCompletionDate : noonTodayTimestamp(),
         ])
         getDelegator().create('CarpaiMesWorkOrderSync', [
                 syncId            : syncId,
