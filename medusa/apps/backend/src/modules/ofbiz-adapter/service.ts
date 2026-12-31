@@ -38,6 +38,26 @@ import type {
   ErpSalesDeductionReversalDocument,
   ErpSalesDeductionReversalList,
   ErpSalesDeductionReversalListQuery,
+  OrgCreatePartyRequest,
+  OrgCreateUserLoginRequest,
+  OrgPartyDetail,
+  OrgPartyList,
+  OrgPartyListQuery,
+  OrgRoleTypeList,
+  OrgUpdatePartyRequest,
+  OrgUserLoginView,
+  MesDashboardData,
+  MesDashboardQuery,
+  MesReportQuery,
+  MesReportsData,
+  MesSpcData,
+  MesSpcQuery,
+  QcAqlLookupResult,
+  QcDashboardData,
+  QcDashboardQuery,
+  QcPlanRevisionDetail,
+  QcPlanRevisionList,
+  QcPlanRevisionPublishResult,
 } from "./types"
 import type {
   CostRateListResult,
@@ -161,6 +181,93 @@ class OfbizAdapterModuleService extends MedusaService({
     payload: ErpFacilityMappingResolveRequest
   ): Promise<ErpFacilityMappingResolveResult> {
     return this.client.resolveFacilityMapping(payload)
+  }
+
+  // ── 组织/人员管理（Party 模型代理） ──
+
+  listOrgParties(query?: OrgPartyListQuery): Promise<OrgPartyList> {
+    return this.client.listOrgParties(query)
+  }
+
+  getOrgParty(partyId: string): Promise<OrgPartyDetail> {
+    return this.client.getOrgParty(partyId)
+  }
+
+  createOrgParty(payload: OrgCreatePartyRequest): Promise<OrgPartyDetail> {
+    return this.client.createOrgParty(payload)
+  }
+
+  updateOrgParty(partyId: string, payload: OrgUpdatePartyRequest): Promise<OrgPartyDetail> {
+    return this.client.updateOrgParty(partyId, payload)
+  }
+
+  setOrgPartyStatus(partyId: string, statusId: string): Promise<OrgPartyDetail> {
+    return this.client.setOrgPartyStatus(partyId, statusId)
+  }
+
+  assignOrgRole(partyId: string, roleTypeId: string): Promise<Record<string, unknown>> {
+    return this.client.assignOrgRole(partyId, roleTypeId)
+  }
+
+  revokeOrgRole(partyId: string, roleTypeId: string): Promise<OrgPartyDetail> {
+    return this.client.revokeOrgRole(partyId, roleTypeId)
+  }
+
+  createOrgUserLogin(partyId: string, payload: OrgCreateUserLoginRequest): Promise<OrgUserLoginView> {
+    return this.client.createOrgUserLogin(partyId, payload)
+  }
+
+  enableOrgUserLogin(userLoginId: string): Promise<OrgUserLoginView> {
+    return this.client.enableOrgUserLogin(userLoginId)
+  }
+
+  disableOrgUserLogin(userLoginId: string): Promise<OrgUserLoginView> {
+    return this.client.disableOrgUserLogin(userLoginId)
+  }
+
+  listOrgRoles(query?: { keyword?: string; limit?: string | number }): Promise<OrgRoleTypeList> {
+    return this.client.listOrgRoles(query)
+  }
+
+  // ── MES/QC 车间看板（管理端只读代理） ──
+
+  getMesDashboard(query?: MesDashboardQuery): Promise<MesDashboardData> {
+    return this.client.getMesDashboard(query ?? {})
+  }
+
+  getQcDashboard(query?: QcDashboardQuery): Promise<QcDashboardData> {
+    return this.client.getQcDashboard(query ?? {})
+  }
+
+  getMesReports(query?: MesReportQuery): Promise<MesReportsData> {
+    return this.client.getMesReports(query ?? {})
+  }
+
+  getMesSpc(query?: MesSpcQuery): Promise<MesSpcData> {
+    return this.client.getMesSpc(query ?? {})
+  }
+
+  getQcPlanRevisions(planId: string): Promise<QcPlanRevisionList> {
+    return this.client.getQcPlanRevisions(planId)
+  }
+
+  publishQcPlanRevision(
+    planId: string,
+    payload: { changeRemarks?: string } = {}
+  ): Promise<QcPlanRevisionPublishResult> {
+    return this.client.publishQcPlanRevision(planId, payload)
+  }
+
+  getQcPlanRevision(revisionId: string): Promise<QcPlanRevisionDetail> {
+    return this.client.getQcPlanRevision(revisionId)
+  }
+
+  lookupQcAql(query: {
+    lotSize: number | string
+    aql: string
+    severity?: string
+  }): Promise<QcAqlLookupResult> {
+    return this.client.lookupQcAql(query)
   }
 
   setFacilityMappingStatus(

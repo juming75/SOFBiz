@@ -37,6 +37,26 @@ import type {
   ErpSalesDeductionReversalDocument,
   ErpSalesDeductionReversalList,
   ErpSalesDeductionReversalListQuery,
+  OrgCreatePartyRequest,
+  OrgCreateUserLoginRequest,
+  OrgPartyDetail,
+  OrgPartyList,
+  OrgPartyListQuery,
+  OrgRoleTypeList,
+  OrgUpdatePartyRequest,
+  OrgUserLoginView,
+  MesDashboardData,
+  MesDashboardQuery,
+  MesReportQuery,
+  MesReportsData,
+  MesSpcData,
+  MesSpcQuery,
+  QcAqlLookupResult,
+  QcDashboardData,
+  QcDashboardQuery,
+  QcPlanRevisionDetail,
+  QcPlanRevisionList,
+  QcPlanRevisionPublishResult,
 } from './types'
 import type {
   CostRateListResult,
@@ -1128,6 +1148,157 @@ export class OfbizClient {
   listComplianceGateChecks(params: Record<string, string | number | undefined> = {}): Promise<ComplianceGateCheckListResult> {
     return this.request<ComplianceGateCheckListResult>({
       path: `/carpai/compliance/gate/checks${buildQuery(params)}`,
+    })
+  }
+
+  // ── 组织/人员管理（Party 模型，/carpai/org/v1/*，Medusa 仅代理） ──
+
+  listOrgParties(query: OrgPartyListQuery = {}): Promise<OrgPartyList> {
+    return this.request<OrgPartyList>({
+      path: `/carpai/org/v1/parties${buildQuery(query)}`,
+    })
+  }
+
+  getOrgParty(partyId: string): Promise<OrgPartyDetail> {
+    return this.request<OrgPartyDetail>({
+      path: `/carpai/org/v1/parties/${encodeURIComponent(partyId)}`,
+    })
+  }
+
+  createOrgParty(payload: OrgCreatePartyRequest): Promise<OrgPartyDetail> {
+    return this.request<OrgPartyDetail>({
+      method: 'POST',
+      path: '/carpai/org/v1/parties',
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  updateOrgParty(partyId: string, payload: OrgUpdatePartyRequest): Promise<OrgPartyDetail> {
+    return this.request<OrgPartyDetail>({
+      method: 'POST',
+      path: `/carpai/org/v1/parties/${encodeURIComponent(partyId)}`,
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  setOrgPartyStatus(partyId: string, statusId: string): Promise<OrgPartyDetail> {
+    return this.request<OrgPartyDetail>({
+      method: 'POST',
+      path: `/carpai/org/v1/parties/${encodeURIComponent(partyId)}/status`,
+      body: { statusId },
+      timeoutMs: 15_000,
+    })
+  }
+
+  assignOrgRole(partyId: string, roleTypeId: string): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/carpai/org/v1/parties/${encodeURIComponent(partyId)}/roles`,
+      body: { roleTypeId },
+      timeoutMs: 15_000,
+    })
+  }
+
+  revokeOrgRole(partyId: string, roleTypeId: string): Promise<OrgPartyDetail> {
+    return this.request<OrgPartyDetail>({
+      method: 'POST',
+      path: `/carpai/org/v1/parties/${encodeURIComponent(partyId)}/roles/${encodeURIComponent(roleTypeId)}/revoke`,
+      timeoutMs: 15_000,
+    })
+  }
+
+  createOrgUserLogin(partyId: string, payload: OrgCreateUserLoginRequest): Promise<OrgUserLoginView> {
+    return this.request<OrgUserLoginView>({
+      method: 'POST',
+      path: `/carpai/org/v1/parties/${encodeURIComponent(partyId)}/user-logins`,
+      body: payload,
+      timeoutMs: 15_000,
+    })
+  }
+
+  enableOrgUserLogin(userLoginId: string): Promise<OrgUserLoginView> {
+    return this.request<OrgUserLoginView>({
+      method: 'POST',
+      path: `/carpai/org/v1/user-logins/${encodeURIComponent(userLoginId)}/enable`,
+      timeoutMs: 15_000,
+    })
+  }
+
+  disableOrgUserLogin(userLoginId: string): Promise<OrgUserLoginView> {
+    return this.request<OrgUserLoginView>({
+      method: 'POST',
+      path: `/carpai/org/v1/user-logins/${encodeURIComponent(userLoginId)}/disable`,
+      timeoutMs: 15_000,
+    })
+  }
+
+  listOrgRoles(query: { keyword?: string; limit?: string | number } = {}): Promise<OrgRoleTypeList> {
+    return this.request<OrgRoleTypeList>({
+      path: `/carpai/org/v1/roles${buildQuery(query)}`,
+    })
+  }
+
+  // ── MES/QC 车间看板（管理端只读代理） ──
+
+  getMesDashboard(query: MesDashboardQuery = {}): Promise<MesDashboardData> {
+    return this.request<MesDashboardData>({
+      path: `/carpai/mes/v1/dashboard${buildQuery(query)}`,
+    })
+  }
+
+  getQcDashboard(query: QcDashboardQuery = {}): Promise<QcDashboardData> {
+    return this.request<QcDashboardData>({
+      path: `/carpai/qc/v1/dashboard${buildQuery(query)}`,
+    })
+  }
+
+  getMesReports(query: MesReportQuery = {}): Promise<MesReportsData> {
+    return this.request<MesReportsData>({
+      path: `/carpai/mes/v1/reports${buildQuery(query)}`,
+    })
+  }
+
+  getMesSpc(query: MesSpcQuery = {}): Promise<MesSpcData> {
+    return this.request<MesSpcData>({
+      path: `/carpai/mes/v1/spc${buildQuery(query)}`,
+    })
+  }
+
+  // ── QC 检验模板库版本化 + AQL 查表（管理端） ──
+
+  getQcPlanRevisions(planId: string): Promise<QcPlanRevisionList> {
+    return this.request<QcPlanRevisionList>({
+      path: `/carpai/qc/v1/plans/${encodeURIComponent(planId)}/revisions`,
+    })
+  }
+
+  publishQcPlanRevision(
+    planId: string,
+    payload: { changeRemarks?: string } = {}
+  ): Promise<QcPlanRevisionPublishResult> {
+    return this.request<QcPlanRevisionPublishResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/plans/${encodeURIComponent(planId)}/revisions`,
+      body: payload,
+    })
+  }
+
+  getQcPlanRevision(revisionId: string): Promise<QcPlanRevisionDetail> {
+    return this.request<QcPlanRevisionDetail>({
+      path: `/carpai/qc/v1/plan-revisions/${encodeURIComponent(revisionId)}`,
+    })
+  }
+
+  lookupQcAql(
+    query: { lotSize: number | string; aql: string; severity?: string } = {
+      lotSize: 0,
+      aql: "1.0",
+    }
+  ): Promise<QcAqlLookupResult> {
+    return this.request<QcAqlLookupResult>({
+      path: `/carpai/qc/v1/analysis/aql-lookup${buildQuery(query)}`,
     })
   }
 }

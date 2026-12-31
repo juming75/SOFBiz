@@ -529,3 +529,370 @@ export interface ErpPriceException {
   validTo: string
   note?: string | null
 }
+
+// ── 组织/人员管理（OFBiz Party 模型 /carpai/org/v1/*，Medusa 仅代理） ──
+
+export interface OrgRoleView {
+  roleTypeId: string
+  description?: string | null
+}
+
+export interface OrgPartyView {
+  partyId: string
+  partyTypeId: "PERSON" | "PARTY_GROUP" | string
+  statusId?: string | null
+  description?: string | null
+  externalId?: string | null
+  createdDate?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  comments?: string | null
+  groupName?: string | null
+  displayName: string
+  roles: OrgRoleView[]
+}
+
+export interface OrgUserLoginView {
+  userLoginId?: string | null
+  partyId?: string | null
+  enabled?: string | null
+  requirePasswordChange?: string | null
+  lastUpdatedStamp?: string | null
+}
+
+export interface OrgPartyDetail extends OrgPartyView {
+  emails?: Array<{ contactMechId: string; infoString?: string | null }>
+  phones?: Array<{
+    contactMechId: string
+    countryCode?: string | null
+    areaCode?: string | null
+    contactNumber?: string | null
+  }>
+  userLogins: OrgUserLoginView[]
+}
+
+export interface OrgPartyListQuery {
+  keyword?: string
+  partyTypeId?: string
+  roleTypeId?: string
+  statusId?: string
+  limit?: string | number
+  offset?: string | number
+  [key: string]: string | number | undefined
+}
+
+export interface OrgPartyList {
+  items: OrgPartyView[]
+  count: number
+  limit?: number
+  offset?: number
+}
+
+export interface OrgCreatePartyRequest {
+  partyId?: string
+  partyTypeId: string
+  firstName?: string
+  lastName?: string
+  groupName?: string
+  statusId?: string
+  description?: string
+  externalId?: string
+  comments?: string
+  roleTypeId?: string
+}
+
+export interface OrgUpdatePartyRequest {
+  firstName?: string
+  lastName?: string
+  groupName?: string
+  description?: string
+  externalId?: string
+  comments?: string
+}
+
+export interface OrgCreateUserLoginRequest {
+  userLoginId: string
+  currentPassword: string
+  currentPasswordVerify?: string
+}
+
+export interface OrgRoleType {
+  roleTypeId: string
+  description?: string | null
+  parentTypeId?: string | null
+}
+
+export interface OrgRoleTypeList {
+  items: OrgRoleType[]
+  count: number
+  limit?: number
+}
+
+// ── MES 车间看板（OFBiz /carpai/mes/v1/dashboard，Medusa 仅代理） ──
+
+export interface MesDashboardQuery {
+  facilityId?: string
+  reportType?: string
+  [key: string]: string | undefined
+}
+
+export interface MesDashboardWorkOrderView {
+  workEffortId: string
+  woId?: string | null
+  productId?: string | null
+  facilityId?: string | null
+  quantityToProduce?: number | null
+  goodQtyTotal?: number | null
+  scrapQtyTotal?: number | null
+  reworkQtyTotal?: number | null
+  progressPct?: number | null
+  lastReportTs?: string | null
+}
+
+export interface MesDashboardReportView {
+  reportLogId: string
+  reportType?: string | null
+  workEffortId?: string | null
+  woId?: string | null
+  externalRefId?: string | null
+  reportTs?: string | null
+  processedStatus?: string | null
+  conservationStatus?: string | null
+}
+
+export interface MesDashboardData {
+  totals: {
+    workOrders: number
+    inProgress: number
+    completed: number
+    quantityToProduce: number
+    goodQtyTotal: number
+    scrapQtyTotal: number
+    reworkQtyTotal: number
+  }
+  byMesStatus: Record<string, number>
+  byDownloadStatus: Record<string, number>
+  inProgressList: MesDashboardWorkOrderView[]
+  recentReports: MesDashboardReportView[]
+  facilityId?: string | null
+}
+
+// ── MES 报表台账下钻（OFBiz /carpai/mes/v1/reports，看板 recentReports 分页展开） ──
+
+export interface MesReportQuery {
+  reportType?: string
+  workEffortId?: string
+  woId?: string
+  facilityId?: string
+  processedStatus?: string
+  conservationStatus?: string
+  dateFrom?: string
+  dateTo?: string
+  pageIndex?: number
+  pageSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface MesReportItemView {
+  reportLogId: string
+  reportType?: string | null
+  workEffortId?: string | null
+  woId?: string | null
+  externalRefId?: string | null
+  facilityId?: string | null
+  reportTs?: string | null
+  processedStatus?: string | null
+  conservationStatus?: string | null
+  conservationMessage?: string | null
+  processingMessage?: string | null
+  responseCode?: number | null
+  replayCount?: number | null
+  finishedGoodQty?: number | null
+  scrapQty?: number | null
+  reworkQty?: number | null
+  laborHours?: number | null
+  qualityResult?: string | null
+  defectCode?: string | null
+}
+
+export interface MesReportsData {
+  items: MesReportItemView[]
+  total: number
+  pageIndex: number
+  pageSize: number
+  filters?: Record<string, string | null>
+}
+
+// ── MES SPC 控制图（OFBiz /carpai/mes/v1/spc，X-bar/R + 判异规则） ──
+
+export interface MesSpcQuery {
+  metric?: string
+  itemName?: string
+  inspectionType?: string
+  facilityId?: string
+  dateFrom?: string
+  dateTo?: string
+  subgroupSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface MesSpcSubgroupView {
+  index: number
+  groupKey: string
+  n: number
+  xbar: number
+  range: number
+  subgroupTs?: string | null
+  values: number[]
+}
+
+export interface MesSpcAlarm {
+  rule: string
+  index: number
+  groupKey: string
+  message: string
+}
+
+export interface MesSpcData {
+  metric: string
+  itemName?: string | null
+  facilityId?: string | null
+  subgroupSize: number
+  stats: {
+    subgroups: number
+    samples: number
+    grandMean: number
+    rBar: number
+    sigma?: number | null
+  }
+  controlLimits: {
+    uclX: number
+    lclX: number
+    centerLine: number
+    uclR: number
+    lclR: number
+    centerR: number
+  }
+  subgroups: MesSpcSubgroupView[]
+  alarms: MesSpcAlarm[]
+}
+
+// ── QC 检验看板（OFBiz /carpai/qc/v1/dashboard，Medusa 仅代理） ──
+
+export interface QcDashboardQuery {
+  facilityId?: string
+  inspectionType?: string
+  dateFrom?: string
+  dateTo?: string
+  [key: string]: string | undefined
+}
+
+export interface QcDashboardTypeStats {
+  total: number
+  passed: number
+  failed: number
+  inProgress: number
+  passRate?: number | null
+}
+
+export interface QcDashboardOrderView {
+  inspectionId: string
+  inspectionNo?: string | null
+  inspectionType?: string | null
+  sourceType?: string | null
+  sourceRefId?: string | null
+  workEffortId?: string | null
+  productId?: string | null
+  lotId?: string | null
+  snId?: string | null
+  sourceQty?: number | null
+  sampleQty?: number | null
+  inspectedQty?: number | null
+  passQty?: number | null
+  failQty?: number | null
+  statusId?: string | null
+  facilityId?: string | null
+}
+
+export interface QcDashboardData {
+  window: {
+    dateFrom?: string | null
+    dateTo?: string | null
+    facilityId?: string | null
+    inspectionType?: string | null
+  }
+  totals: {
+    orders: number
+    inspectedQty: number
+    failQty: number
+  }
+  statusCounts: Record<string, number>
+  typeStats: Record<string, QcDashboardTypeStats>
+  defectTop: Array<{ defectCode: string; count: number }>
+  pendingList: QcDashboardOrderView[]
+}
+
+// ── QC 检验模板库版本化（OFBiz /carpai/qc/v1/plans/{planId}/revisions） ──
+
+export interface QcPlanRevisionView {
+  revisionId: string
+  planId: string
+  revisionNo: number
+  planVersion?: number | null
+  planName?: string | null
+  inspectionType?: string | null
+  productId?: string | null
+  facilityId?: string | null
+  samplingType?: string | null
+  sampleQty?: number | null
+  aqlCode?: string | null
+  planStatusAtSnapshot?: string | null
+  itemCount?: number | null
+  changeRemarks?: string | null
+  publishedBy?: string | null
+  publishedTs?: string | null
+}
+
+export interface QcPlanRevisionItemView {
+  seqId: number
+  itemName?: string | null
+  specRequirement?: string | null
+  lowerTolerance?: number | null
+  upperTolerance?: number | null
+  unit?: string | null
+  criticalFlag?: string | null
+  mandatoryFlag?: string | null
+  remarks?: string | null
+}
+
+export interface QcPlanRevisionList {
+  planId: string
+  total: number
+  revisions: QcPlanRevisionView[]
+}
+
+export interface QcPlanRevisionDetail {
+  revision: QcPlanRevisionView & { items: QcPlanRevisionItemView[] }
+}
+
+export interface QcPlanRevisionPublishResult {
+  revision: QcPlanRevisionView
+  plan?: Record<string, unknown>
+}
+
+// ── QC AQL 查表（OFBiz /carpai/qc/v1/analysis/aql-lookup，含转移严格度） ──
+
+export interface QcAqlLookupResult {
+  lotSize: number
+  aql: number
+  severity?: string
+  standard?: string
+  plan: {
+    sampleSizeCode: string
+    sampleQty: number
+    ac: number
+    re: number
+    lotMax: number
+    severity?: string
+  }
+}
