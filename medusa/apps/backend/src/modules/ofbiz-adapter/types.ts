@@ -1597,3 +1597,295 @@ export interface QcHistogramResult {
   max?: number | null
   bins: QcHistogramBin[]
 }
+
+// ──────────────────────────────────────────────────────────────────────
+// IE 生产工程看板（OFBiz /carpai/ie/v1/*，IE-COST-1/2；字段对齐 CarpaiIec2Services.*View）
+// ──────────────────────────────────────────────────────────────────────
+
+// 产线拓扑 / 节拍（/ie/v1/lines）
+
+export interface IeLineOperationView {
+  lineOpId?: string | null
+  lineId?: string | null
+  opSeqId?: number | null
+  operationName?: string | null
+  cycleTimeStd?: number | null
+  laborCount?: number | null
+  workstationFacilityId?: string | null
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface IeLineView {
+  lineId: string
+  lineName?: string | null
+  facilityId?: string | null
+  taktMinutesPerPiece?: number | null
+  availableMinutesPerDay?: number | null
+  dailyDemand?: number | null
+  taktComputed?: boolean
+  statusId?: string | null
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+  operations?: IeLineOperationView[]
+}
+
+export interface IeLineListQuery {
+  lineId?: string
+  facilityId?: string
+  statusId?: string
+  pageIndex?: number
+  pageSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface IeLineList {
+  items: IeLineView[]
+  count: number
+  pageSize: number
+  pageIndex: number
+}
+
+export interface IeLineDetail {
+  line: IeLineView
+}
+
+export interface IeLineSaveRequest {
+  lineId?: string
+  lineName?: string
+  facilityId?: string
+  taktMinutesPerPiece?: number | string
+  availableMinutesPerDay?: number | string
+  dailyDemand?: number | string
+  statusId?: string
+  remarks?: string
+}
+
+export interface IeLineSaveResult {
+  line: IeLineView
+  taktComputed?: boolean
+}
+
+// 线平衡（/ie/v1/lines/{lineId}/balance）
+
+export interface IeLineBalanceOp {
+  opSeqId?: number | null
+  operationName?: string | null
+  cycleTimeStd?: number | null
+  ratioPct?: number | null
+}
+
+export interface IeLineBalanceData {
+  lineId: string
+  opCount: number
+  ctComplete: boolean
+  sumCycleTime: number
+  maxCycleTime: number
+  balancePct: number
+  bottleneckOpSeqId?: number | null
+  taktMinutesPerPiece?: number | null
+  bottleneckExceedsTakt: boolean
+  operations: IeLineBalanceOp[]
+}
+
+// OEE 三因子（/ie/v1/facilities/{facilityId}/oee）
+
+export interface IeOeeQuery {
+  windowFrom?: string
+  windowThru?: string
+  lineId?: string
+  [key: string]: string | number | undefined
+}
+
+export interface IeOeeData {
+  facilityId: string
+  windowFrom?: string | null
+  windowThru?: string | null
+  availableMinutes: number
+  downtimeMinutes: number
+  runMinutes: number
+  goodQty: number
+  scrapQty: number
+  reworkQty: number
+  availabilityPct: number
+  performancePct: number
+  performanceComputed: boolean
+  qualityPct: number
+  oeePct: number
+  calendarConfigured?: boolean
+}
+
+// 产品级人效（/ie/v1/products/{productId}/labor-efficiency）
+
+export interface IeLaborEfficiencyQuery {
+  windowFrom?: string
+  windowThru?: string
+  [key: string]: string | number | undefined
+}
+
+export interface IeLaborEfficiencyData {
+  productId: string
+  windowFrom?: string | null
+  windowThru?: string | null
+  producedQty?: number | null
+  actualHours: number
+  stdHours: number
+  standardMinutesPerPiece?: number | null
+  efficiencyPct: number
+  ratePerHour?: number | null
+  laborCost?: number | null
+}
+
+// 标准成本差异（/ie/v1/cost-variances）
+
+export interface IeCostVarianceQuery {
+  productId?: string
+  workEffortId?: string
+  varianceType?: string
+  windowFrom?: string
+  windowThru?: string
+  pageIndex?: number
+  pageSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface IeCostVarianceItemView {
+  varianceId: string
+  productId?: string | null
+  workEffortId?: string | null
+  varianceType?: string | null
+  stdAmount?: number | null
+  actualAmount?: number | null
+  stdHours?: number | null
+  actualHours?: number | null
+  rateStd?: number | null
+  rateActual?: number | null
+  amount?: number | null
+  asOfDate?: string | null
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface IeCostVarianceList {
+  items: IeCostVarianceItemView[]
+  count: number
+  pageSize: number
+  pageIndex: number
+  totalAmount: number
+}
+
+// 防错检查点（/ie/v1/poka-yokes）
+
+export interface IePokaYokeQuery {
+  lineId?: string
+  statusId?: string
+  checkType?: string
+  pageIndex?: number
+  pageSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface IePokaYokeView {
+  checkpointId: string
+  lineId?: string | null
+  opSeqId?: number | null
+  checkType?: string | null
+  checkItemName?: string | null
+  failureAction?: string | null
+  statusId?: string | null
+  lastCheckResult?: string | null
+  lastCheckedDate?: string | null
+  failCount?: number | null
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface IePokaYokeList {
+  items: IePokaYokeView[]
+  count: number
+  pageSize: number
+  pageIndex: number
+}
+
+// TPM 点检（/ie/v1/inspections）
+
+export interface IeInspectionQuery {
+  facilityId?: string
+  assetId?: string
+  periodType?: string
+  dueWithinDays?: number
+  pageIndex?: number
+  pageSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface IeInspectionView {
+  inspectionId: string
+  assetId?: string | null
+  facilityId?: string | null
+  periodType?: string | null
+  checkItemName?: string | null
+  lastInspectionDate?: string | null
+  nextInspectionDate?: string | null
+  result?: string | null
+  operatorUserLogin?: string | null
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface IeInspectionList {
+  items: IeInspectionView[]
+  count: number
+  pageSize: number
+  pageIndex: number
+}
+
+// 停机台账 / 利用率（IE-COST-1：/ie/v1/downtime、/ie/v1/facilities/{facilityId}/utilization）
+
+export interface IeDowntimeQuery {
+  facilityId?: string
+  downtimeReasonTypeId?: string
+  windowFrom?: string
+  windowThru?: string
+  pageIndex?: number
+  pageSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface IeDowntimeItemView {
+  downtimeId: string
+  facilityId?: string | null
+  downtimeReasonTypeId?: string | null
+  workEffortId?: string | null
+  fromDate?: string | null
+  thruDate?: string | null
+  quantity?: number | null
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface IeDowntimeList {
+  items: IeDowntimeItemView[]
+  count: number
+  total: number
+  pageIndex: number
+  pageSize: number
+  totalMinutes?: number | null
+}
+
+export interface IeUtilizationData {
+  facilityId: string
+  windowFrom?: string | null
+  windowThru?: string | null
+  availableMinutes: number
+  downtimeMinutes: number
+  utilizationPct: number
+  downtimeCount: number
+  calendarConfigured?: boolean
+}

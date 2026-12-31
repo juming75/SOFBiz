@@ -90,6 +90,25 @@ import type {
   QcOrderSubmitResult,
   QcCheckSheetResult,
   QcHistogramQuery,
+  IeLineList,
+  IeLineListQuery,
+  IeLineSaveRequest,
+  IeLineSaveResult,
+  IeLineBalanceData,
+  IeLineDetail,
+  IeOeeData,
+  IeOeeQuery,
+  IeLaborEfficiencyData,
+  IeLaborEfficiencyQuery,
+  IeCostVarianceList,
+  IeCostVarianceQuery,
+  IePokaYokeList,
+  IePokaYokeQuery,
+  IeInspectionList,
+  IeInspectionQuery,
+  IeDowntimeList,
+  IeDowntimeQuery,
+  IeUtilizationData,
   QcHistogramResult,
   QcParetoQuery,
   QcParetoResult,
@@ -1602,6 +1621,107 @@ export class OfbizClient {
   getQcHistogram(query: QcHistogramQuery = {}): Promise<QcHistogramResult> {
     return this.request<QcHistogramResult>({
       path: `/carpai/qc/v1/analysis/histogram${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+  // ── IE 生产工程看板（OFBiz /carpai/ie/v1/*，IE-COST-1/2；Medusa 仅会话代理） ──
+
+  listIeLines(query: IeLineListQuery = {}): Promise<IeLineList> {
+    return this.request<IeLineList>({
+      path: `/carpai/ie/v1/lines${buildQuery(query)}`,
+    })
+  }
+
+  getIeLine(lineId: string): Promise<IeLineDetail> {
+    return this.request<IeLineDetail>({
+      path: `/carpai/ie/v1/lines/${encodeURIComponent(lineId)}`,
+    })
+  }
+
+  saveIeLine(payload: IeLineSaveRequest): Promise<IeLineSaveResult> {
+    return this.request<IeLineSaveResult>({
+      method: 'POST',
+      path: '/carpai/ie/v1/lines',
+      body: payload,
+    })
+  }
+
+  saveIeLineOperation(lineId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/carpai/ie/v1/lines/${encodeURIComponent(lineId)}/operations`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  getIeLineBalance(lineId: string): Promise<IeLineBalanceData> {
+    return this.request<IeLineBalanceData>({
+      path: `/carpai/ie/v1/lines/${encodeURIComponent(lineId)}/balance`,
+    })
+  }
+
+  getIeOee(facilityId: string, query: IeOeeQuery = {}): Promise<IeOeeData> {
+    return this.request<IeOeeData>({
+      path: `/carpai/ie/v1/facilities/${encodeURIComponent(facilityId)}/oee${buildQuery(query)}`,
+    })
+  }
+
+  getIeLaborEfficiency(productId: string, query: IeLaborEfficiencyQuery = {}): Promise<IeLaborEfficiencyData> {
+    return this.request<IeLaborEfficiencyData>({
+      path: `/carpai/ie/v1/products/${encodeURIComponent(productId)}/labor-efficiency${buildQuery(query)}`,
+    })
+  }
+
+  listIeCostVariances(query: IeCostVarianceQuery = {}): Promise<IeCostVarianceList> {
+    return this.request<IeCostVarianceList>({
+      path: `/carpai/ie/v1/cost-variances${buildQuery(query)}`,
+    })
+  }
+
+  saveIeCostVariance(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/carpai/ie/v1/cost-variances',
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  listIePokaYokes(query: IePokaYokeQuery = {}): Promise<IePokaYokeList> {
+    return this.request<IePokaYokeList>({
+      path: `/carpai/ie/v1/poka-yokes${buildQuery(query)}`,
+    })
+  }
+
+  saveIePokaYoke(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/carpai/ie/v1/poka-yokes',
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  listIeInspections(query: IeInspectionQuery = {}): Promise<IeInspectionList> {
+    return this.request<IeInspectionList>({
+      path: `/carpai/ie/v1/inspections${buildQuery(query)}`,
+    })
+  }
+
+  saveIeInspection(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/carpai/ie/v1/inspections',
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  listIeDowntime(query: IeDowntimeQuery = {}): Promise<IeDowntimeList> {
+    return this.request<IeDowntimeList>({
+      path: `/carpai/ie/v1/downtime${buildQuery(query)}`,
+    })
+  }
+
+  getIeUtilization(facilityId: string, query: { windowFrom?: string; windowThru?: string } = {}): Promise<IeUtilizationData> {
+    return this.request<IeUtilizationData>({
+      path: `/carpai/ie/v1/facilities/${encodeURIComponent(facilityId)}/utilization${buildQuery(query)}`,
     })
   }
 }

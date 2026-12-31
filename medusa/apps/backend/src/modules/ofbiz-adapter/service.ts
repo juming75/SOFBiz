@@ -100,6 +100,25 @@ import type {
   QcPlanRevisionDetail,
   QcPlanRevisionList,
   QcPlanRevisionPublishResult,
+  IeLineList,
+  IeLineListQuery,
+  IeLineSaveRequest,
+  IeLineSaveResult,
+  IeLineDetail,
+  IeLineBalanceData,
+  IeOeeData,
+  IeOeeQuery,
+  IeLaborEfficiencyData,
+  IeLaborEfficiencyQuery,
+  IeCostVarianceList,
+  IeCostVarianceQuery,
+  IePokaYokeList,
+  IePokaYokeQuery,
+  IeInspectionList,
+  IeInspectionQuery,
+  IeDowntimeList,
+  IeDowntimeQuery,
+  IeUtilizationData,
 } from "./types"
 import type {
   CostRateListResult,
@@ -899,6 +918,71 @@ class OfbizAdapterModuleService extends MedusaService({
 
   listComplianceGateChecks(params: Record<string, string | number | undefined> = {}): Promise<ComplianceGateCheckListResult> {
     return this.client.listComplianceGateChecks(params)
+  }
+
+  // ── IE 生产工程看板（OFBiz /carpai/ie/v1/*，管理端会话代理） ──
+
+  listIeLines(query?: IeLineListQuery): Promise<IeLineList> {
+    return this.client.listIeLines(query ?? {})
+  }
+
+  getIeLine(lineId: string): Promise<IeLineDetail> {
+    return this.client.getIeLine(lineId)
+  }
+
+  saveIeLine(payload: IeLineSaveRequest): Promise<IeLineSaveResult> {
+    return this.client.saveIeLine(payload)
+  }
+
+  saveIeLineOperation(lineId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.client.saveIeLineOperation(lineId, payload)
+  }
+
+  getIeLineBalance(lineId: string): Promise<IeLineBalanceData> {
+    return this.client.getIeLineBalance(lineId)
+  }
+
+  getIeOee(facilityId: string, query?: IeOeeQuery): Promise<IeOeeData> {
+    return this.client.getIeOee(facilityId, query ?? {})
+  }
+
+  getIeLaborEfficiency(productId: string, query?: IeLaborEfficiencyQuery): Promise<IeLaborEfficiencyData> {
+    return this.client.getIeLaborEfficiency(productId, query ?? {})
+  }
+
+  listIeCostVariances(query?: IeCostVarianceQuery): Promise<IeCostVarianceList> {
+    return this.client.listIeCostVariances(query ?? {})
+  }
+
+  saveIeCostVariance(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.client.saveIeCostVariance(payload)
+  }
+
+  listIePokaYokes(query?: IePokaYokeQuery): Promise<IePokaYokeList> {
+    return this.client.listIePokaYokes(query ?? {})
+  }
+
+  saveIePokaYoke(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.client.saveIePokaYoke(payload)
+  }
+
+  listIeInspections(query?: IeInspectionQuery): Promise<IeInspectionList> {
+    return this.client.listIeInspections(query ?? {})
+  }
+
+  saveIeInspection(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.client.saveIeInspection(payload)
+  }
+
+  listIeDowntime(query?: IeDowntimeQuery): Promise<IeDowntimeList> {
+    return this.client.listIeDowntime(query ?? {})
+  }
+
+  getIeUtilization(
+    facilityId: string,
+    query?: { windowFrom?: string; windowThru?: string }
+  ): Promise<IeUtilizationData> {
+    return this.client.getIeUtilization(facilityId, query ?? {})
   }
 }
 

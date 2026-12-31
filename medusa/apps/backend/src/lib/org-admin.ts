@@ -56,6 +56,25 @@ import type {
   ReportCostResult,
   QcHistogramQuery,
   QcHistogramResult,
+  IeLineList,
+  IeLineListQuery,
+  IeLineSaveRequest,
+  IeLineSaveResult,
+  IeLineBalanceData,
+  IeLineDetail,
+  IeOeeData,
+  IeOeeQuery,
+  IeLaborEfficiencyData,
+  IeLaborEfficiencyQuery,
+  IeCostVarianceList,
+  IeCostVarianceQuery,
+  IePokaYokeList,
+  IePokaYokeQuery,
+  IeInspectionList,
+  IeInspectionQuery,
+  IeDowntimeList,
+  IeDowntimeQuery,
+  IeUtilizationData,
   QcParetoQuery,
   QcParetoResult,
   QcStatsQuery,
@@ -165,6 +184,24 @@ export interface OrgAdapter {
   getReportCost(
     query: { dateFrom?: string; dateTo?: string; facilityId?: string }
   ): Promise<ReportCostResult>
+  listIeLines(query?: IeLineListQuery): Promise<IeLineList>
+  getIeLine(lineId: string): Promise<IeLineDetail>
+  saveIeLine(payload: IeLineSaveRequest): Promise<IeLineSaveResult>
+  saveIeLineOperation(lineId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>>
+  getIeLineBalance(lineId: string): Promise<IeLineBalanceData>
+  getIeOee(facilityId: string, query?: IeOeeQuery): Promise<IeOeeData>
+  getIeLaborEfficiency(productId: string, query?: IeLaborEfficiencyQuery): Promise<IeLaborEfficiencyData>
+  listIeCostVariances(query?: IeCostVarianceQuery): Promise<IeCostVarianceList>
+  saveIeCostVariance(payload: Record<string, unknown>): Promise<Record<string, unknown>>
+  listIePokaYokes(query?: IePokaYokeQuery): Promise<IePokaYokeList>
+  saveIePokaYoke(payload: Record<string, unknown>): Promise<Record<string, unknown>>
+  listIeInspections(query?: IeInspectionQuery): Promise<IeInspectionList>
+  saveIeInspection(payload: Record<string, unknown>): Promise<Record<string, unknown>>
+  listIeDowntime(query?: IeDowntimeQuery): Promise<IeDowntimeList>
+  getIeUtilization(
+    facilityId: string,
+    query?: { windowFrom?: string; windowThru?: string }
+  ): Promise<IeUtilizationData>
 }
 
 export function resolveOrgAdapter(req: MedusaRequest): OrgAdapter {
