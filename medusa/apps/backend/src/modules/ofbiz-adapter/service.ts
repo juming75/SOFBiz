@@ -53,8 +53,16 @@ import type {
   MesSpcData,
   MesSpcQuery,
   QcAqlLookupResult,
+  QcCapabilityData,
+  QcCapabilityQuery,
+  QcControlChartData,
+  QcControlChartQuery,
   QcDashboardData,
   QcDashboardQuery,
+  QcLotJudgeRequest,
+  QcLotJudgeResult,
+  QcLotJudgesQuery,
+  QcLotJudgesResult,
   QcPlanRevisionDetail,
   QcPlanRevisionList,
   QcPlanRevisionPublishResult,
@@ -268,6 +276,22 @@ class OfbizAdapterModuleService extends MedusaService({
     severity?: string
   }): Promise<QcAqlLookupResult> {
     return this.client.lookupQcAql(query)
+  }
+
+  getQcControlChart(query?: QcControlChartQuery): Promise<QcControlChartData> {
+    return this.client.getQcControlChart(query ?? {})
+  }
+
+  getQcCapability(query?: QcCapabilityQuery): Promise<QcCapabilityData> {
+    return this.client.getQcCapability(query ?? {})
+  }
+
+  jugeQcLot(payload: QcLotJudgeRequest): Promise<QcLotJudgeResult> {
+    return this.client.jugeQcLot(payload)
+  }
+
+  listQcLotJudgements(query: QcLotJudgesQuery): Promise<QcLotJudgesResult> {
+    return this.client.listQcLotJudgements(query)
   }
 
   setFacilityMappingStatus(

@@ -17,8 +17,16 @@ import type {
   OrgUpdatePartyRequest,
   OrgUserLoginView,
   QcAqlLookupResult,
+  QcCapabilityData,
+  QcCapabilityQuery,
+  QcControlChartData,
+  QcControlChartQuery,
   QcDashboardData,
   QcDashboardQuery,
+  QcLotJudgeRequest,
+  QcLotJudgeResult,
+  QcLotJudgesQuery,
+  QcLotJudgesResult,
   QcPlanRevisionDetail,
   QcPlanRevisionList,
   QcPlanRevisionPublishResult,
@@ -56,6 +64,10 @@ export interface OrgAdapter {
     aql: string
     severity?: string
   }): Promise<QcAqlLookupResult>
+  getQcControlChart(query?: QcControlChartQuery): Promise<QcControlChartData>
+  getQcCapability(query?: QcCapabilityQuery): Promise<QcCapabilityData>
+  jugeQcLot(payload: QcLotJudgeRequest): Promise<QcLotJudgeResult>
+  listQcLotJudgements(query: QcLotJudgesQuery): Promise<QcLotJudgesResult>
 }
 
 export function resolveOrgAdapter(req: MedusaRequest): OrgAdapter {

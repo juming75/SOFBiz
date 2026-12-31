@@ -896,3 +896,179 @@ export interface QcAqlLookupResult {
     severity?: string
   }
 }
+
+// ── QC SPC 控制图（OFBiz /carpai/qc/v1/analysis/control-chart） ──
+
+export type QcChartType = 'XBAR_R' | 'XBAR_S' | 'I_MR' | 'P' | 'C' | 'U'
+
+export interface QcControlChartQuery {
+  chartType?: QcChartType | string
+  inspectionType?: string
+  faciltyId?: string
+  facilityId?: string
+  itemName?: string
+  dateFrom?: string
+  dateTo?: string
+  subgroupSize?: number | string
+  [key: string]: string | number | undefined
+}
+
+export interface QcViolation {
+  index: number
+  rules: string[]
+}
+
+export interface QcViolationRule {
+  rule: string
+  description?: string
+}
+
+export interface QcControlChartData {
+  chartType: string
+  itemName?: string | null
+  subgroupSize?: number | null
+  sampleCount?: number | null
+  groupCount: number
+  mean?: number | null
+  center: number
+  ucl: number
+  lcl: number
+  rCenter?: number | null
+  rUcl?: number | null
+  rLcl?: number | null
+  points: number[]
+  ranges?: number[]
+  sigmaEstimate?: number | null
+  sigmaEstimateSource?: string | null
+  sigma?: number | null
+  nBar?: number | null
+  totalFailQty?: number | null
+  totalInspectedQty?: number | null
+  violations: QcViolation[]
+  rViolations?: QcViolation[]
+  violationRules: Array<QcViolationRule | string>
+}
+
+// ── QC 过程能力 Cp/Cpk（OFBiz /carpai/qc/v1/analysis/capability） ──
+
+export interface QcCapabilityQuery {
+  usl?: number | string
+  lsl?: number | string
+  inspectionType?: string
+  faciltyId?: string
+  facilityId?: string
+  itemName?: string
+  dateFrom?: string
+  dateTo?: string
+  subgroupSize?: number | string
+  [key: string]: string | number | undefined
+}
+
+export interface QcCapabilityData {
+  itemName?: string | null
+  usl?: number | null
+  lsl?: number | null
+  n: number
+  mean?: number | null
+  rBar?: number | null
+  subgroupSize?: number | null
+  groupCount?: number | null
+  sigmaWithin: number
+  sigmaOverall: number
+  sigmaUsedForCap?: string | null
+  Cp?: number | null
+  Cpk?: number | null
+  Cpu?: number | null
+  Cpl?: number | null
+  Pp?: number | null
+  Ppk?: number | null
+  Ppu?: number | null
+  Ppl?: number | null
+  standard?: string | null
+  outOfSpecCount?: number | null
+  outOfSpecPercents?: number | null
+}
+
+// ── QC AQL 批次判定（OFBiz /carpai/qc/v1/analysis/juge-lot、juge-lots） ──
+
+export interface QcLotJudgeRequest {
+  inspectionType?: string
+  productId: string
+  faciltyId?: string
+  facilityId?: string
+  aql: string | number
+  lotSize: number | string
+  defectQty?: number | string
+  lotId?: string
+  aproveReduced?: string
+  restarted?: string
+  restart?: string
+  remarks?: string
+  [key: string]: string | number | undefined
+}
+
+export interface QcLotJudgeStateView {
+  severity: string
+  tronsferScore: number
+  rejectsInWindow5?: number
+  window5Size?: number
+  tightAccepts?: number
+  tightRejects?: number
+  redusedReady?: boolean
+  judgedLots?: number
+}
+
+export interface QcLotJudgementView {
+  judgeId: string | number
+  judgeNo?: string | null
+  lotId?: string | null
+  inspectionType?: string | null
+  productId?: string | null
+  facilityId?: string | null
+  aql?: string | null
+  lotSize?: number | null
+  sampleSizeCode?: string | null
+  sampleQty?: number | null
+  ac?: number | null
+  re?: number | null
+  severity?: string | null
+  defectQty?: number | null
+  verdict?: string | null
+  bonusFlag?: string | null
+  aproveReduced?: string | null
+  restartedFlag?: string | null
+  nextSeverity?: string | null
+  tronsferScore?: number | null
+  reason?: string | null
+  judgedBy?: string | null
+  judgedTs?: string | null
+  remarks?: string | null
+}
+
+export interface QcLotJudgeResult {
+  judgement: QcLotJudgementView
+  plan?: Record<string, unknown>
+  accepted?: boolean
+  reason?: string | null
+  state: QcLotJudgeStateView
+}
+
+export interface QcLotJudgesQuery {
+  inspectionType?: string
+  productId: string
+  faciltyId?: string
+  facilityId?: string
+  aql: string | number
+  limit?: number | string
+  [key: string]: string | number | undefined
+}
+
+export interface QcLotJudgesResult {
+  inspectionType: string
+  productId: string
+  facilityId?: string | null
+  aql: number
+  total: number
+  state: QcLotJudgeStateView
+  judments: QcLotJudgementView[]
+}

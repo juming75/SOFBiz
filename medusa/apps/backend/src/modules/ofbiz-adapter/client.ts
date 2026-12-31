@@ -52,8 +52,16 @@ import type {
   MesSpcData,
   MesSpcQuery,
   QcAqlLookupResult,
+  QcCapabilityData,
+  QcCapabilityQuery,
+  QcControlChartData,
+  QcControlChartQuery,
   QcDashboardData,
   QcDashboardQuery,
+  QcLotJudgeRequest,
+  QcLotJudgeResult,
+  QcLotJudgesQuery,
+  QcLotJudgesResult,
   QcPlanRevisionDetail,
   QcPlanRevisionList,
   QcPlanRevisionPublishResult,
@@ -1301,6 +1309,47 @@ export class OfbizClient {
       path: `/carpai/qc/v1/analysis/aql-lookup${buildQuery(query)}`,
     })
   }
+
+  // ── QC 切片 4：SPC 控制图（XBAR_R/XBAR_S/I_MR/P/C/U）/ 过程能力 Cp Cpk / AQL 批次判定 ──
+
+  getQcControlChart(query: QcControlChartQuery = {}): Promise<QcControlChartData> {
+    return this.request<QcControlChartData>({
+      path: `/carpai/qc/v1/analysis/control-chart${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+
+  getQcCapability(query: QcCapabilityQuery = {}): Promise<QcCapabilityData> {
+    return this.request<QcCapabilityData>({
+      path: `/carpai/qc/v1/analysis/capability${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+
+  jugeQcLot(payload: QcLotJudgeRequest): Promise<QcLotJudgeResult> {
+    return this.request<QcLotJudgeResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/analysis/judge-lot`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  listQcLotJudgements(query: QcLotJudgesQuery): Promise<QcLotJudgesResult> {
+    return this.request<QcLotJudgesResult>({
+      path: `/carpai/qc/v1/analysis/judge-lots${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+}
+
+/** 管理端字段名（facilityId）→ OFBiz servicedef 字段名（faciltyId）；空值剔除。 */
+function toBakendQcParams(params: Record<string, unknown>): Record<string, string | number | undefined> {
+  const out: Record<string, string | number | undefined> = {}
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') {
+      continue
+    }
+    const mapped = key === 'facilityId' ? 'faciltyId' : key
+    out[mapped] = value as string | number
+  }
+  return out
 }
 
 function buildQuery(params: Record<string, string | number | undefined>): string {
