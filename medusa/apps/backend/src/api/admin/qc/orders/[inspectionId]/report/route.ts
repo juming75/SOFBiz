@@ -208,6 +208,31 @@ function buildReportCsv(detail: QcOrderDetail): string {
   return "\ufeff" + lines.join("\r\n")
 }
 
+function buildReportJson(detail: QcOrderDetail) {
+  const order = detail.order
+  const passRecordCount = detail.records.filter((record) => verdictToneClass(record.verdict) === "ok").length
+  const failRecordCount = detail.records.filter((record) => verdictToneClass(record.verdict) === "ng").length
+  const naRecordCount = detail.records.length - passRecordCount - failRecordCount
+  const defectTotal = detail.records.reduce((acc, record) => acc + (Number(record.defectQty ?? 0) || 0), 0)
+  const inspectedQty = Number(order.inspectedQty ?? 0)
+  const passQty = Number(order.passQty ?? 0)
+  const passRate = inspectedQty > 0 ? (passQty / inspectedQty) * 100 : detail.records.length > 0 ? (passRecordCount / detail.records.length) * 100 : 0
+  return {
+    reportType: "QC_INSPECTION_REPORT",
+    order,
+    summary: {
+      recordCount: detail.records.length,
+      passRecordCount,
+      failRecordCount,
+      naRecordCount,
+      defectTotal,
+      passRate: Number(passRate.toFixed(2)),
+    },
+    records: detail.records,
+    dispositions: detail.dispositions,
+  }
+}
+
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const inspectionId = queryScalar(req.params?.inspectionId)
   if (!inspectionId) {
@@ -215,20 +240,25 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return
   }
   const format = (queryScalar(req.query?.format) ?? "html").toLowerCase()
-  if (format !== "html" && format !== "csv") {
-    res.status(422).json({ code: 42263, message: "format 仅支持 html 或 csv" })
+  if (format !== "html" && format !== "csv" && format !== "json") {
+    res.status(422).json({ code: 42263, message: "format 仅支持 html、csv 或 json" })
     return
   }
   const download = queryScalar(req.query?.download) === "1"
   try {
     const detail = await resolveOrgAdapter(req).getQcOrder(inspectionId)
-    const filename = `qc-report-${detail.order.inspectionNo || inspectionId}.${format === "csv" ? "csv" : "html"}`
+    const filename = `qc-report-${detail.order.inspectionNo || inspectionId}.${format}`
     if (download) {
       res.setHeader("Content-Disposition", `attachment; filename="${filename}"`)
     }
     if (format === "csv") {
       res.setHeader("Content-Type", "text/csv; charset=utf-8")
       res.status(200).send(buildReportCsv(detail))
+      return
+    }
+    if (format === "json") {
+      res.setHeader("Content-Type", "application/json; charset=utf-8")
+      res.status(200).send(JSON.stringify(buildReportJson(detail)))
       return
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8")

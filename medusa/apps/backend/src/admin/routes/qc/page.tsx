@@ -56,6 +56,7 @@ import {
 } from "../../components/qc/shared"
 import type {
   QcCheckSheetResult,
+  QcDispositionView,
   QcHistogramResult,
   QcDispositionList,
   QcOrderDetail,
@@ -255,7 +256,11 @@ const QcPage = () => {
   const [dpFilterStatus, setDpFilterStatus] = useState("")
   const [dpFilterType, setDpFilterType] = useState("")
   const [dpFilterInspection, setDpFilterInspection] = useState("")
+  const [dpFilterDateFrom, setDpFilterDateFrom] = useState("")
+  const [dpFilterDateTo, setDpFilterDateTo] = useState("")
+  const [dpFilterLimit, setDpFilterLimit] = useState("50")
   const [dpList, setDpList] = useState<QcDispositionList | null>(null)
+  const [dpSelected, setDpSelected] = useState<QcDispositionView | null>(null)
   const [dpInspectionId, setDpInspectionId] = useState("")
   const [dpDetail, setDpDetail] = useState<QcOrderDetail | null>(null)
   const [dpLoading, setDpLoading] = useState(false)
@@ -719,10 +724,20 @@ const QcPage = () => {
     }
   }, [orResultText, orCompleted, orResultRemarks, loadOrders])
 
-  const loadDpList = useCallback(async (overrides?: { statusId?: string; dispositionType?: string; inspectionId?: string }) => {
+  const loadDpList = useCallback(async (overrides?: {
+    statusId?: string
+    dispositionType?: string
+    inspectionId?: string
+    dateFrom?: string
+    dateTo?: string
+    limit?: string
+  }) => {
     const statusId = overrides?.statusId ?? dpFilterStatus
     const dispositionType = overrides?.dispositionType ?? dpFilterType
     const inspectionId = overrides?.inspectionId ?? dpFilterInspection
+    const dateFrom = overrides?.dateFrom ?? dpFilterDateFrom
+    const dateTo = overrides?.dateTo ?? dpFilterDateTo
+    const limit = overrides?.limit ?? dpFilterLimit
     setDpLoading(true)
     setError(null)
     try {
@@ -731,6 +746,9 @@ const QcPage = () => {
           statusId: statusId || undefined,
           dispositionType: dispositionType || undefined,
           inspectionId: inspectionId.trim() || undefined,
+          dateFrom: dateFrom.trim() || undefined,
+          dateTo: dateTo.trim() || undefined,
+          limit: Number.parseInt(limit, 10) || undefined,
         })
       )
     } catch (e) {
@@ -738,7 +756,7 @@ const QcPage = () => {
     } finally {
       setDpLoading(false)
     }
-  }, [dpFilterStatus, dpFilterType, dpFilterInspection])
+  }, [dpFilterStatus, dpFilterType, dpFilterInspection, dpFilterDateFrom, dpFilterDateTo, dpFilterLimit])
 
   const loadDpDetail = useCallback(async (inspectionId: string | number) => {
     setDpLoading(true)
@@ -2183,6 +2201,14 @@ const QcPage = () => {
                   >
                     下载 HTML 报告
                   </a>
+                  <a
+                    className="rounded border border-ui-border-base px-3 py-1.5 text-xs text-ui-fg-interactive"
+                    href={`/admin/qc/orders/${orDetail.order.inspectionId}/report?format=json&download=1`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    导出 JSON 报告
+                  </a>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <StatCell label="类型" value={orDetail.order.inspectionType} />
@@ -2315,12 +2341,29 @@ const QcPage = () => {
                 检验单 ID inspectionId
                 <input className={`${inputClass} w-32`} value={dpFilterInspection} onChange={(e) => setDpFilterInspection(e.target.value)} />
               </label>
+              <label className="flex flex-col gap-1 text-xs">
+                提出起始日期 dateFrom
+                <input className={`${inputClass} w-32`} value={dpFilterDateFrom} placeholder="2026-01-01" onChange={(e) => setDpFilterDateFrom(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                提出截止日期 dateTo
+                <input className={`${inputClass} w-32`} value={dpFilterDateTo} placeholder="2026-12-31" onChange={(e) => setDpFilterDateTo(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                返回条数 limit
+                <select className={`${inputClass} w-20`} value={dpFilterLimit} onChange={(e) => { const value = e.target.value; setDpFilterLimit(value); void loadDpList({ statusId: dpFilterStatus, dispositionType: dpFilterType, inspectionId: dpFilterInspection, dateFrom: dpFilterDateFrom, dateTo: dpFilterDateTo, limit: value }) }}>
+                  <option value="20">20</option>
+                  <option value="50">50</option>
+                  <option value="100">100</option>
+                  <option value="200">200</option>
+                </select>
+              </label>
               <Button variant="secondary" size="small" onClick={() => void loadDpList()}>刷新列表</Button>
             </div>
 
             {dpList && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <StatCell label="当前列表处置单" value={String(dpList.items.length)} />
+                <StatCell label="当前列表处置单" value={String(dpList.count ?? dpList.items.length)} />
                 <StatCell label="待决策" value={String(dpList.items.filter((d) => d.statusId === "QC_DISP_PROPOSED").length)} />
                 <StatCell label="已批准" value={String(dpList.items.filter((d) => d.statusId === "QC_DISP_APPROVED").length)} />
                 <StatCell label="已执行" value={String(dpList.items.filter((d) => d.statusId === "QC_DISP_EXECUTED").length)} />
@@ -2355,6 +2398,7 @@ const QcPage = () => {
                         <td className="px-3 py-2 text-xs">{disp.proposedBy ?? "-"}<br />{formatDateTime(disp.proposedTs)}</td>
                         <td className="px-3 py-2">
                           <div className="flex flex-wrap gap-1">
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => setDpSelected(disp)}>详情</button>
                             <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => { setDpInspectionId(String(disp.inspectionId)); void loadDpDetail(disp.inspectionId) }}>载入检验单</button>
                             {disp.statusId === "QC_DISP_PROPOSED" && (
                               <>
@@ -2374,6 +2418,32 @@ const QcPage = () => {
                     )}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {dpSelected && (
+              <div className="rounded-lg border border-ui-border-interactive bg-ui-bg-subtle/10 p-4">
+                <div className="flex items-center gap-2">
+                  <Heading level="h3">处置单详情 {dpSelected.dispositionNo}</Heading>
+                  <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => setDpSelected(null)}>关闭详情</button>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <StatCell label="处置类型" value={QC_DISP_TYPE_LABEL[dpSelected.dispositionType] ?? dpSelected.dispositionType} />
+                  <StatCell label="状态" value={QC_DISP_STATUS_LABEL[dpSelected.statusId] ?? dpSelected.statusId} />
+                  <StatCell label="检验单 ID" value={String(dpSelected.inspectionId)} />
+                  <StatCell label="不合格数" value={formatQty(dpSelected.failQty)} />
+                  <StatCell label="让步接收" value={formatQty(dpSelected.qtyConceded)} />
+                  <StatCell label="返工" value={formatQty(dpSelected.qtyToRework)} />
+                  <StatCell label="退货" value={formatQty(dpSelected.qtyToReturn)} />
+                  <StatCell label="报废" value={formatQty(dpSelected.qtyScrapped)} />
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+                  <div><Text size="small" className="text-ui-fg-subtle">原因 reason</Text><br />{dpSelected.reason || "-"}</div>
+                  <div><Text size="small" className="text-ui-fg-subtle">备注 remarks</Text><br />{dpSelected.remarks || "-"}</div>
+                  <div><Text size="small" className="text-ui-fg-subtle">返工工单 reworkWorkEffortId</Text><br />{dpSelected.reworkWorkEffortId || "-"}</div>
+                  <div><Text size="small" className="text-ui-fg-subtle">提出</Text><br />{dpSelected.proposedBy || "-"} / {formatDateTime(dpSelected.proposedTs)}</div>
+                  <div><Text size="small" className="text-ui-fg-subtle">决策</Text><br />{dpSelected.decidedBy || "-"} / {formatDateTime(dpSelected.decidedTs)}</div>
+                  <div><Text size="small" className="text-ui-fg-subtle">执行</Text><br />{formatDateTime(dpSelected.executedTs)}</div>
+                </div>
               </div>
             )}
             {!dpList && dpLoading && <Skeleton className="h-24 w-full" />}
