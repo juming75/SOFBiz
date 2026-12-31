@@ -760,6 +760,8 @@ export interface SchedulePlanRow {
   softScore: number
   elapsedMs: number
   statusId: string
+  promisedDate?: string | null
+  promisedWrittenCount?: number | null
 }
 
 export interface SchedulePlanOpDetail {
@@ -794,6 +796,8 @@ export interface SchedulePlanTransitionResult {
   schedulePlanId: string
   planCode?: string | null
   statusId: string
+  promisedWrittenCount?: number
+  promisedSkipped?: string[]
   message: string
 }
 
@@ -805,11 +809,16 @@ export function getSchedulePlans(query: { facilityId?: string; statusId?: string
     }
   }
   const qs = search.toString()
-  return mesFetch(`/admin/mes/scheduling/plans${qs ? `?${qs}` : ""}`)
+  // 代理路由返回 { data } 包装（与 scheduling/board 一致），mesFetch 不剥壳，此处手动解包。
+  return mesFetch<{ data: SchedulePlanList }>(`/admin/mes/scheduling/plans${qs ? `?${qs}` : ""}`).then(
+    (body) => (body?.data ?? { total: 0, plans: [] }) as SchedulePlanList
+  )
 }
 
 export function getSchedulePlanDetail(schedulePlanId: string): Promise<SchedulePlanDetail> {
-  return mesFetch(`/admin/mes/scheduling/plans/${encodeURIComponent(schedulePlanId)}`)
+  return mesFetch<{ data: SchedulePlanDetail }>(
+    `/admin/mes/scheduling/plans/${encodeURIComponent(schedulePlanId)}`
+  ).then((body) => body?.data as SchedulePlanDetail)
 }
 
 export async function transitionSchedulePlan(
