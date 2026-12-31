@@ -289,8 +289,9 @@ Map carpaiSchedulingRisk() {
         }
 
         // 只读复用负荷总览（同窗口同设施），取其工位状态做风险标注
-        Map savedFrom = parameters.dateFrom
-        Map savedTo = parameters.dateTo
+        // 注意：parameters.dateFrom/dateTo 是 String，暂存变量必须声明为 String
+        String savedFrom = parameters.dateFrom
+        String savedTo = parameters.dateTo
         parameters.dateFrom = CarpaiMesSupport.formatMesTimestamp(dateFrom)
         parameters.dateTo = CarpaiMesSupport.formatMesTimestamp(dateTo)
         Map overview = carpaiSchedulingLoadOverview()
