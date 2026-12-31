@@ -722,9 +722,11 @@ class CarpaiQcServicesTests implements JupiterTestHelper {
     @Test
     void ecaAutoCreateOrder() {
         GenericValue admin = getUserLogin('admin')
-        String productId = "UT-QC-ECA-${SEQ.incrementAndGet()}"
+        // productId 带 RUN_TAG：防上轮事务外已提交数据撞 (inspectionType,productId,planVersion) 唯一键；列宽 20
+        String productId = "UTQCECA-${RUN_TAG}1"
         ensureProduct(productId)
-        String receiptId = "UT-ECA-RCPT-${SEQ.incrementAndGet()}"
+        // receiptId 列宽 20：ECA-R 前缀 + 6 位时间戳 + 1 位序号
+        String receiptId = "ECA-R${RUN_TAG}1"
         // 造 ShipmentReceipt（quantityAccepted=100）
         getDelegator().create('ShipmentReceipt', [
                 receiptId        : receiptId,
@@ -733,14 +735,12 @@ class CarpaiQcServicesTests implements JupiterTestHelper {
                 datetimeReceived : UtilDateTime.nowTimestamp(),
         ])
 
-        // 无 ACTIVE 方案 → 静默跳过（autoCreated=false）
-        Map noPlan = callQc(admin, 'carpaiQcAutoCreateOnReceipt', [receiptId: receiptId])
-        assert noPlan.data.autoCreated == false: "无方案应跳过: ${noPlan}"
-
-        // 建 FIXED 抽样方案（sampleQty=10）并启用 → 自动建单成功
+        // 先建产品级 FIXED 抽样方案（sampleQty=10）并启用，再触发自动建单：
+        // 产品级方案优先于库中可能存在的通用兜底方案，断言稳定
         String planId = activeFixedPlan(productId, new BigDecimal('10'))
         Map created = callQc(admin, 'carpaiQcAutoCreateOnReceipt', [receiptId: receiptId])
-        assert created.data.autoCreated == true: "有方案应建单: ${created}"
+        assert created.data.autoCreated == true: "有产品级方案应建单: ${created}"
+        assert created.data.planId == planId: "应命中产品级方案: ${created.data}"
         assert created.data.sampleQty == 10: "抽样按方案 FIXED 10: ${created.data}"
         String inspectionId = created.data.inspectionId
 
@@ -750,16 +750,16 @@ class CarpaiQcServicesTests implements JupiterTestHelper {
         assert replay.data.reason?.contains('幂等') || replay.data.reason?.contains('已存在'): "跳过原因: ${replay.data.reason}"
 
         // 全检方案跳过：换 FULL 方案（sampleQty=100=sourceQty）
-        String productId2 = "UT-QC-ECA2-${SEQ.incrementAndGet()}"
+        String productId2 = "UTQCECA2-${RUN_TAG}1"
         ensureProduct(productId2)
-        String receiptId2 = "UT-ECA-RCPT2-${SEQ.incrementAndGet()}"
+        String receiptId2 = "ECA-R2${RUN_TAG}-${SEQ.incrementAndGet()}"
         getDelegator().create('ShipmentReceipt', [
                 receiptId        : receiptId2,
                 productId        : productId2,
                 quantityAccepted : new BigDecimal('100'),
                 datetimeReceived : UtilDateTime.nowTimestamp(),
         ])
-        String fullPlanId = activeFixedPlan(productId2, new BigDecimal('100'))
+        activeFixedPlan(productId2, new BigDecimal('100'))
         Map fullSkip = callQc(admin, 'carpaiQcAutoCreateOnReceipt', [receiptId: receiptId2])
         assert fullSkip.data.autoCreated == false: "全检方案应跳过: ${fullSkip}"
         assert fullSkip.data.reason?.contains('全检'): "跳过原因应为全检: ${fullSkip.data.reason}"

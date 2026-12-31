@@ -223,9 +223,8 @@ Map carpaiSchedulingAssignSave() {
         List condList = [EntityCondition.makeCondition('workstationId', EntityOperator.EQUALS, workstationId),
                          EntityCondition.makeCondition('shiftTemplateId', EntityOperator.EQUALS, shiftTemplateId),
                          EntityCondition.makeCondition('assignDate', EntityOperator.EQUALS, assignDate)]
-        condList.add(partyId ?
-                EntityCondition.makeCondition('partyId', EntityOperator.EQUALS, partyId) :
-                EntityCondition.makeCondition('partyId', EntityOperator.IS_NULL))
+        // EntityOperator 无 IS_NULL 常量；OFBiz EQUALS 传 null 即生成 IS NULL 条件
+        condList.add(EntityCondition.makeCondition('partyId', EntityOperator.EQUALS, partyId))
         GenericValue existing = EntityQuery.use(delegator).from('CarpaiWorkstationAssign')
                 .where(EntityCondition.makeCondition(condList, EntityOperator.AND)).queryOne()
         String assignId
@@ -248,7 +247,8 @@ Map carpaiSchedulingAssignSave() {
                     plannedHours    : plannedHours,
                     statusId        : statusId,
                     remarks         : text(parameters.remarks),
-                    createdByUserLogin: parameters.userLogin?.toString(),
+                    // userLogin 是 GenericValue，必须取其 userLoginId 字符串（直接 toString 会超 id 字段 20 字符上限）
+                    createdByUserLogin: parameters.userLogin?.getString('userLoginId'),
                     createdDate     : new Timestamp(System.currentTimeMillis()),
             ])
         }
@@ -268,13 +268,13 @@ Map carpaiSchedulingAssignSave() {
 // ──────────────────────────────────────────────────────────────────────
 private List<GenericValue> queryAssignsInWindow(Timestamp dateFrom, Timestamp dateTo) {
     List condList = [EntityCondition.makeCondition('statusId', EntityOperator.NOT_EQUAL, 'PS_ASSIGN_CANCELLED')]
-    if (dateFrom) condList.add(EntityCondition.makeCondition('assignDate', EntityOperator.GREATER_THAN_EQUAL, dateFrom))
+    if (dateFrom) condList.add(EntityCondition.makeCondition('assignDate', EntityOperator.GREATER_THAN_EQUAL_TO, dateFrom))
     if (dateTo) {
         // dateTo 当日 23:59:59 之前（assignDate 存当日零点，用 < dateTo+1天 覆盖整天）
         java.util.Calendar cal = java.util.Calendar.getInstance()
         cal.setTime(dateTo)
         cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
-        condList.add(EntityCondition.makeCondition('assignDate', EntityOperator.LESS_THAN, cal.getTime()))
+        condList.add(EntityCondition.makeCondition('assignDate', EntityOperator.LESS_THAN, new Timestamp(cal.getTimeInMillis())))
     }
     return EntityQuery.use(delegator).from('CarpaiWorkstationAssign')
             .where(EntityCondition.makeCondition(condList, EntityOperator.AND))
@@ -351,7 +351,7 @@ private Map buildStationLoad(GenericValue ws, List<GenericValue> assigns, Map<St
      status           : status]
 }
 
-private static Timestamp truncateDay(Timestamp ts) {
+private static Timestamp truncateDay(Date ts) {
     java.util.Calendar cal = java.util.Calendar.getInstance()
     cal.setTime(ts)
     cal.set(java.util.Calendar.HOUR_OF_DAY, 0)

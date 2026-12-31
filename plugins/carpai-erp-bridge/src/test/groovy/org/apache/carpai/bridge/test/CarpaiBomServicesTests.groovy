@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class CarpaiBomServicesTests implements JupiterTestHelper {
 
     private static final String FACILITY = 'CARPAI_FAC_STL_01'
+    // 时间戳后缀避免跨轮残留 ProductAssoc/WorkEffort 撞库导致展开边翻倍
+    private static final String RUN_TAG = System.currentTimeMillis().toString().substring(7)
     private static final AtomicInteger SEQ = new AtomicInteger()
 
     private Map callBom(String userLoginId, String serviceName, Map fields) {
@@ -59,9 +61,9 @@ class CarpaiBomServicesTests implements JupiterTestHelper {
     void explodeWhereUsedAndRouting() {
         GenericValue admin = getUserLogin('admin')
         String suffix = String.valueOf(SEQ.incrementAndGet())
-        String rootId = "UT-BOM-ROOT-${suffix}"
-        String midId = "UT-BOM-MID-${suffix}"
-        String leafId = "UT-BOM-LEAF-${suffix}"
+        String rootId = "UT-BOM-ROOT-${RUN_TAG}-${suffix}"
+        String midId = "UT-BOM-MID-${RUN_TAG}-${suffix}"
+        String leafId = "UT-BOM-LEAF-${RUN_TAG}-${suffix}"
         ensureProduct(rootId); ensureProduct(midId); ensureProduct(leafId)
         // 三层 BOM：ROOT → MID（用量2）→ LEAF（用量3，损耗率0.05）
         ensureAssoc(rootId, midId, new BigDecimal('2'), 1L)
@@ -101,9 +103,10 @@ class CarpaiBomServicesTests implements JupiterTestHelper {
         assert callBom('admin', 'carpaiBomExplode', [productId: 'NO-SUCH-PROD']).code == 40438
 
         // ── 工艺路线 ──
-        String routingId = "UT-BOM-ROU-${suffix}"
-        String stepId1 = "UT-BOM-STEP1-${suffix}"
-        String stepId2 = "UT-BOM-STEP2-${suffix}"
+        String routingId = "UT-BOM-ROU-${RUN_TAG}-${suffix}"
+        // workEffortId 列宽 20：UT-BOM-S1R-{6位tag} 恰 18 字符
+        String stepId1 = "UT-BOM-S1R-${RUN_TAG}-${suffix}"
+        String stepId2 = "UT-BOM-S2R-${RUN_TAG}-${suffix}"
         getDelegator().create('WorkEffort', [
                 workEffortId      : routingId,
                 workEffortTypeId  : 'ROUTING',
