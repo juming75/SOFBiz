@@ -6014,4 +6014,28 @@
         <value xml:lang="de">Diese müssen händisch nachgepflegt werden.</value>
         <value xml:lang="en">These must be added manually.</value>
     </property>
+    <property key="WebtoolsQcAnalysis">
+        <value xml:lang="zh">质量控制分析</value>
+        <value xml:lang="en">Quality Control Analysis</value>
+    </property>
+    <property key="WebtoolsQcQuery">
+        <value xml:lang="zh">分析</value>
+        <value xml:lang="en">Analyze</value>
+    </property>
+    <property key="WebtoolsQcControlChart">
+        <value xml:lang="zh">SPC 控制图</value>
+        <value xml:lang="en">SPC Control Chart</value>
+    </property>
+    <property key="WebtoolsQcCapability">
+        <value xml:lang="zh">过程能力 Cp/Cpk/Pp/Ppk</value>
+        <value xml:lang="en">Process Capability Cp/Cpk/Pp/Ppk</value>
+    </property>
+    <property key="WebtoolsQcLotJudgeState">
+        <value xml:lang="zh">AQL 转移状态</value>
+        <value xml:lang="en">AQL Transfer State</value>
+    </property>
+    <property key="WebtoolsQcLotJudges">
+        <value xml:lang="zh">AQL 批次判定记录</value>
+        <value xml:lang="en">AQL Lot Judgements</value>
+    </property>
 </resource>

@@ -215,6 +215,10 @@ under the License.
         <metric name="URL: webtools/ViewMetrics" /><!-- Here for demonstration -->
         <response name="success" type="view" value="ViewMetrics"/>
     </request-map>
+    <request-map uri="QcAnalysis">
+        <security https="true" auth="true"/>
+        <response name="success" type="view" value="QcAnalysis"/>
+    </request-map>
     <request-map uri="ResetMetric">
         <security https="true" auth="true"/>
         <event type="service" invoke="resetMetric"/>
@@ -678,6 +682,8 @@ under the License.
     <view-map name="StatsSinceStart" type="screen" page="component://webtools/widget/StatsScreens.xml#StatsSinceStart"/>
     <view-map name="StatBinsHistory" type="screen" page="component://webtools/widget/StatsScreens.xml#StatBinsHistory"/>
     <view-map name="ViewMetrics" type="screen" page="component://webtools/widget/StatsScreens.xml#ViewMetrics"/>
+
+    <view-map name="QcAnalysis" type="screen" page="component://webtools/widget/QcScreens.xml#QcAnalysis"/>
 
     <view-map name="EntityPerformanceTest" type="screen" page="component://webtools/widget/EntityScreens.xml#EntityPerformanceTest"/>
 

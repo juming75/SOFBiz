@@ -4,7 +4,8 @@
 # 用法：bash plugins/carpai-erp-bridge/smoke/qc-smoke.sh
 # 注意：JSON 体一律 ASCII（MSYS bash→curl 会把中文转 GBK 导致服务端解析 400）。
 # 覆盖：JWT 换发/未授权拒绝/方案 CRUD+版本冲突 40919/建单抽样/开始/分批提交定稿 QC_PASSED/
-#       FAIL 判定 QC_FAILED/处置 PROPOSED→APPROVED→EXECUTED 回填 QC_DISPOSITIONED/看板聚合。
+#       FAIL 判定 QC_FAILED/处置 PROPOSED→APPROVED→EXECUTED 回填 QC_DISPOSITIONED/看板聚合/
+#       模板库版本化（发布快照/历史/详情/建单锁定版本）/AQL 三态严格度查表/SPC 与批次判定。
 set -uo pipefail
 
 BASE="${MES_SMOKE_BASE:-https://localhost:8443}"
@@ -111,8 +112,8 @@ BODY="$(call POST "/qc/v1/orders/${INSPECTION_ID}/result" '{"records":[{"itemNam
 check "batch submit 1" 200 0 "$(last_status)" "$BODY"
 hit "not finalized" "$BODY" '"finalized" *: *false'
 
-# 8. 第 2 行 → 自动定稿 QC_PASSED
-BODY="$(call POST "/qc/v1/orders/${INSPECTION_ID}/result" '{"records":[{"itemName":"Size","verdict":"PASS"}]}')"
+# 8. 第 2 行（Size 带计量值，供切片 2 SPC/能力端取样）→ 自动定稿 QC_PASSED
+BODY="$(call POST "/qc/v1/orders/${INSPECTION_ID}/result" '{"records":[{"itemName":"Size","verdict":"PASS","measuredValue":"10.02","unit":"mm"}]}')"
 check "batch submit 2 finalize" 200 0 "$(last_status)" "$BODY"
 hit "QC_PASSED" "$BODY" '"statusId" *: *"QC_PASSED"'
 hit "finalized" "$BODY" '"finalized" *: *true'
@@ -121,10 +122,11 @@ hit "finalized" "$BODY" '"finalized" *: *true'
 BODY="$(call POST "/qc/v1/orders/${INSPECTION_ID}/result" '{"records":[{"itemName":"Extra","verdict":"PASS"}]}')"
 check "terminal resubmit 40919" 409 40919 "$(last_status)" "$BODY"
 
-# 10. 第二单 FAIL 判定
+# 10. 第二单 FAIL 判定（带计量值，供切片 2 SPC/能力端取样）
 BODY="$(call POST "/qc/v1/orders" '{"inspectionType":"IQC","sourceType":"MANUAL","productId":"CTN-001","sourceQty":"100","planId":"'"${PLAN_ID}"'","facilityId":"CARPAI_FAC_STL_01"}')"
 INSPECTION_ID2="$(jget "$BODY" inspectionId)"
-BODY="$(call POST "/qc/v1/orders/${INSPECTION_ID2}/result" '{"records":[{"itemName":"IncomingCheck","verdict":"FAIL","defectCode":"D_SMOKE","defectQty":2}],"completed":"true"}')"
+call POST "/qc/v1/orders/${INSPECTION_ID2}/start" "" > /dev/null
+BODY="$(call POST "/qc/v1/orders/${INSPECTION_ID2}/result" '{"records":[{"itemName":"Size","verdict":"FAIL","measuredValue":"14.80","defectCode":"D_SMOKE","defectQty":2}],"completed":"true"}')"
 check "FAIL verdict" 200 0 "$(last_status)" "$BODY"
 hit "QC_FAILED" "$BODY" '"statusId" *: *"QC_FAILED"'
 
@@ -145,7 +147,46 @@ hit "defect Pareto D_SMOKE" "$BODY" '"defectCode" *: *"D_SMOKE"'
 BODY="$(call GET "/qc/v1/orders?statusId=QC_ACTIVE" "")"
 check "active order list" 200 0 "$(last_status)" "$BODY"
 
+# 12b. 造计量值样本（控制图/过程能力需要 PASS 记录带 measuredValue）
+for MV in 10.11 10.35 9.92; do
+    BODY="$(call POST "/qc/v1/orders" '{"inspectionType":"IQC","sourceType":"MANUAL","productId":"CTN-001","sourceQty":"100","planId":"'"${PLAN_ID}"'","facilityId":"CARPAI_FAC_STL_01"}')"
+    MV_ORDER="$(jget "$BODY" inspectionId)"
+    call POST "/qc/v1/orders/${MV_ORDER}/result" '{"records":[{"itemName":"Size","verdict":"PASS","measuredValue":'"${MV}"'}],"completed":"true"}' > /dev/null
+    echo "INFO  seeded measuredValue ${MV} on ${MV_ORDER}"
+done
+
 # 13. 切片 2/3 分析端：SPC 控制图 / 过程能力 / AQL 批次判定与列表
+# 12b. 模板库版本化：发布快照 → 历史倒序 → 详情含 items → 建单锁定版本
+BODY="$(call POST "/qc/v1/plans/${PLAN_ID}/revisions" '{"changeRemarks":"smoke rev1"}')"
+check "publish plan revision" 201 0 "$(last_status)" "$BODY"
+REV_ID="$(jget "$BODY" revisionId)"
+BODY="$(call POST "/qc/v1/plans/${PLAN_ID}/revisions" '{"changeRemarks":"smoke rev2"}')"
+check "publish plan revision 2" 201 0 "$(last_status)" "$BODY"
+BODY="$(call GET "/qc/v1/plans/${PLAN_ID}/revisions" "")"
+check "plan revision history" 200 0 "$(last_status)" "$BODY"
+hit "revision total = 2" "$BODY" '"total" *: *2'
+BODY="$(call GET "/qc/v1/plan-revisions/${REV_ID}" "")"
+check "plan revision detail" 200 0 "$(last_status)" "$BODY"
+hit "revision items snapshotted" "$BODY" '"itemName" *: *"Appearance"'
+BODY="$(call POST "/qc/v1/orders" '{"inspectionType":"IQC","sourceType":"MANUAL","productId":"CTN-001","sourceQty":"100","planRevisionId":"'"${REV_ID}"'","facilityId":"CARPAI_FAC_STL_01"}')"
+check "create order locked to revision" 201 0 "$(last_status)" "$BODY"
+hit "order locked planRevisionId" "$BODY" "\"planRevisionId\" *: *\"${REV_ID}\""
+BODY="$(call POST "/qc/v1/plans/NO-PLAN/revisions" '{"changeRemarks":"x"}')"
+check "publish revision missing plan 40438" 404 40438 "$(last_status)" "$BODY"
+
+# 12c. AQL 查表三态严格度（正常 K/125/Ac3 → 加严 J/80/Ac2 → 放宽样本 50/Ac4）
+BODY="$(call GET "/qc/v1/analysis/aql-lookup?lotSize=1000&aql=1.0" "")"
+check "aql lookup normal" 200 0 "$(last_status)" "$BODY"
+hit "normal code K" "$BODY" '"sampleSizeCode" *: *"K"'
+BODY="$(call GET "/qc/v1/analysis/aql-lookup?lotSize=1000&aql=1.0&severity=TIGHTENED" "")"
+check "aql lookup tightened" 200 0 "$(last_status)" "$BODY"
+hit "tightened code J" "$BODY" '"sampleSizeCode" *: *"J"'
+BODY="$(call GET "/qc/v1/analysis/aql-lookup?lotSize=1000&aql=1.0&severity=REDUCED" "")"
+check "aql lookup reduced" 200 0 "$(last_status)" "$BODY"
+hit "reduced sample 50" "$BODY" '"sampleQty" *: *50'
+BODY="$(call GET "/qc/v1/analysis/aql-lookup?lotSize=1000&aql=1.0&severity=WRONG" "")"
+check "aql lookup bad severity 42263" 422 42263 "$(last_status)" "$BODY"
+
 BODY="$(call GET "/qc/v1/analysis/control-chart?chartType=I_MR&inspectionType=IQC&facilityId=CARPAI_FAC_STL_01&itemName=Size" "")"
 check "control chart I_MR" 200 0 "$(last_status)" "$BODY"
 hit "chartType I_MR" "$BODY" '"chartType" *: *"I_MR"'

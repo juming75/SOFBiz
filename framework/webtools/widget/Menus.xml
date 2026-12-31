@@ -42,6 +42,9 @@ under the License.
         <menu-item name="stats" title="${uiLabelMap.WebtoolsStatistics}">
             <link target="StatsSinceStart"/>
         </menu-item>
+        <menu-item name="qcAnalysis" title="${uiLabelMap.WebtoolsQcAnalysis}">
+            <link target="QcAnalysis"/>
+        </menu-item>
         <menu-item name="configuration" title="${uiLabelMap.WebtoolsConfiguration}">
             <link target="myCertificates"/>
         </menu-item>
