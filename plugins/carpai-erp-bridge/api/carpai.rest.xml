@@ -1092,6 +1092,32 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ============ 排产（PS）基础排班：有限产能负荷 / 预警 / 排班表 / 分配保存 ============ -->
+
+    <resource name="scheduling-load-overview" path="/mes/v1/scheduling/load">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiSchedulingLoadOverview"/>
+        </operation>
+    </resource>
+
+    <resource name="scheduling-warnings" path="/mes/v1/scheduling/warnings">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiSchedulingWarnings"/>
+        </operation>
+    </resource>
+
+    <resource name="scheduling-board" path="/mes/v1/scheduling/board">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiSchedulingBoard"/>
+        </operation>
+    </resource>
+
+    <resource name="scheduling-assign-save" path="/mes/v1/scheduling/assign">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiSchedulingAssignSave"/>
+        </operation>
+    </resource>
+
     <!-- ============ QC 统计分析（切片 1：检查表/帕累托/层别/直方图；AQL 查表） ============ -->
 
     <resource name="qc-check-sheet" path="/qc/v1/analysis/check-sheet">

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  自研排产（PS）切片实体（第二优先·人机混合排班路线，见 docs/blueprints/mes-ps-scheduling.md）：
+    CarpaiWorkstation      工位主数据：resourceType=MACHINE（关键设备，按机时产能）
+                           / MANUAL（半机械化，按工位人数×工效标准）/ HYBRID（人机混合）
+    CarpaiShiftTemplate    班次模板：班次编码 + 起止时刻（HHmm，跨零点用 thru<from 表达）
+    CarpaiWorkstationAssign 工位排班分配：某日某班次下「人员/班组 → 工位」的资源投放
+                           （equipmentId 非空表示设备占用登记）
+  设计前提（中国中小制造业真实场景，不照搬重型全自动 SFC/APS 模型）：
+    - 排产粒度按工位/工序，不按整线全自动设备排程；
+    - 产能模型区分人与机：MACHINE 按设备机时，MANUAL 按人数×工效标准（CarpaiStdRoute.stdMinutes）；
+    - PS 基础排班与 APS 有限产能排程并存：本文件只承载 PS 基础排班，
+      APS 排程方案版本/工序级排程留给第三阶段扩展（CarpaiSchedulePlan 预留语义，暂不建实体）。
+  状态常量（字符串，不建 Lookup，与 CarpaiStdRoute.statusId 同风格）：
+    CarpaiWorkstation.statusId       PS_WS_ACTIVE / PS_WS_DISABLED
+    CarpaiShiftTemplate.statusId     PS_SHIFT_ACTIVE / PS_SHIFT_DISABLED
+    CarpaiWorkstationAssign.statusId PS_ASSIGN_CONFIRMED / PS_ASSIGN_CANCELLED
+-->
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI PS Scheduling Entities</title>
+    <description>排产基础排班切片：工位主数据（人机混合资源）、班次模板、工位排班分配。</description>
+
+    <entity entity-name="CarpaiWorkstation" package-name="carpai.erp"
+            title="工位主数据（人机混合资源）">
+        <field name="workstationId" type="id"><description>工位主键</description></field>
+        <field name="workstationCode" type="id"><description>工位编码（工厂内唯一）</description></field>
+        <field name="workstationName" type="name"><description>工位名称</description></field>
+        <field name="facilityId" type="id"><description>所属工厂/车间（软引用 Facility）</description></field>
+        <field name="resourceType" type="id"><description>MACHINE 关键设备 / MANUAL 人力工位 / HYBRID 人机混合</description></field>
+        <field name="laborCountStd" type="numeric"><description>标准配置人数（MANUAL/HYBRID 用）</description></field>
+        <field name="machineCapacityHours" type="fixed-point"><description>单班设备机时容量（小时/班，MACHINE/HYBRID 用）</description></field>
+        <field name="opSeqId" type="numeric"><description>默认承接工序号（对齐 CarpaiStdRoute.opSeqId，可空）</description></field>
+        <field name="statusId" type="id"><description>PS_WS_ACTIVE/PS_WS_DISABLED</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="workstationId"/>
+        <index name="CARPAI_PS_WS_CODE_UQ" unique="true">
+            <index-field name="workstationCode"/>
+        </index>
+        <index name="CARPAI_PS_WS_FAC">
+            <index-field name="facilityId"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiShiftTemplate" package-name="carpai.erp"
+            title="班次模板">
+        <field name="shiftTemplateId" type="id"><description>班次模板主键</description></field>
+        <field name="shiftCode" type="id"><description>班次编码（D1/D2/N1 等）</description></field>
+        <field name="shiftName" type="name"><description>班次名称（白班/中班/夜班）</description></field>
+        <field name="startHhmm" type="id-vlong"><description>开始时刻 HHmm（08:00）</description></field>
+        <field name="endHhmm" type="id-vlong"><description>结束时刻 HHmm（跨零点时小于 startHhmm）</description></field>
+        <field name="hoursPerShift" type="fixed-point"><description>班次时长（小时，扣除休息后净工时）</description></field>
+        <field name="statusId" type="id"><description>PS_SHIFT_ACTIVE/PS_SHIFT_DISABLED</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="shiftTemplateId"/>
+        <index name="CARPAI_PS_SHIFT_CODE_UQ" unique="true">
+            <index-field name="shiftCode"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiWorkstationAssign" package-name="carpai.erp"
+            title="工位排班分配（人/机资源投放）">
+        <field name="assignId" type="id"><description>分配主键</description></field>
+        <field name="workstationId" type="id"><description>工位</description></field>
+        <field name="shiftTemplateId" type="id"><description>班次模板</description></field>
+        <field name="assignDate" type="date-time"><description>排班日期（当日零点）</description></field>
+        <field name="partyId" type="id"><description>人员/班组长（Party）；纯设备占用可空</description></field>
+        <field name="teamLabel" type="id-vlong"><description>班组标签（无 Party 主数据时的轻量口径）</description></field>
+        <field name="equipmentId" type="id"><description>设备占用（软引用 Facility/设备；可空）</description></field>
+        <field name="plannedHours" type="fixed-point"><description>计划投入工时（人时或机时，按 resourceType 语义）</description></field>
+        <field name="statusId" type="id"><description>PS_ASSIGN_CONFIRMED/PS_ASSIGN_CANCELLED</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="assignId"/>
+        <index name="CARPAI_PS_ASG_DAY" unique="false">
+            <index-field name="workstationId"/>
+            <index-field name="assignDate"/>
+        </index>
+        <index name="CARPAI_PS_ASG_SHIFT">
+            <index-field name="shiftTemplateId"/>
+            <index-field name="assignDate"/>
+        </index>
+    </entity>
+</entitymodel>

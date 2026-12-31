@@ -1,0 +1,375 @@
+/*
+ * 排产（PS）基础排班切片（第二优先第 1/2 项，路线约束见 docs/blueprints/mes-ps-scheduling.md）：
+ *   carpaiSchedulingLoadOverview 有限产能负荷总览：工位×日窗口的人/机负荷 vs 容量、利用率、超载预警
+ *   carpaiSchedulingWarnings     预警清单：超载（OVERLOAD）/ 缺口（UNDERSTAFF）/ 无排班（NO_ASSIGN）
+ *   carpaiSchedulingBoard        排班表：日/周窗口的「日期×班次×工位」分配矩阵（PS 基础排班看板）
+ *   carpaiSchedulingAssignSave   排班分配保存（幂等 upsert：同工位+班次+日期+人员/设备 → 覆盖）
+ *
+ * 人机混合产能口径（不照搬重型全自动 SFC/APS 模型）：
+ *   - MACHINE 关键节点：容量 = machineCapacityHours（机时/班），负荷 = 分配 plannedHours；
+ *   - MANUAL 半机械化：容量 = 排班人数 × 班次净工时 hoursPerShift（人数不足记 UNDERSTAFF 缺口），
+ *     负荷 = 分配 plannedHours 合计；
+ *   - HYBRID：人侧按 MANUAL 口径 + 机侧按 MACHINE 口径分别评估；
+ *   - 效率修正因子 efficiencyPct 来自工效分析切片（CarpaiStdRoute 标准工时 vs 实测），
+ *     无数据时按 100% 提示（不编造）。
+ * 错误码复用 42260/42263/40434/50001，不新增。APS 工序级排程/方案版本为第三阶段预留。
+ */
+package org.apache.carpai.bridge
+
+import org.apache.ofbiz.base.util.Debug
+import org.apache.ofbiz.entity.GenericValue
+import org.apache.ofbiz.entity.condition.EntityCondition
+import org.apache.ofbiz.entity.condition.EntityOperator
+import org.apache.ofbiz.entity.util.EntityQuery
+
+import java.math.RoundingMode
+import java.sql.Timestamp
+
+// ──────────────────────────────────────────────────────────────────────
+// 有限产能负荷总览：按工位汇总人/机负荷与容量
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiSchedulingLoadOverview() {
+    try {
+        Timestamp dateFrom = parameters.dateFrom ? CarpaiMesSupport.parseMesTimestamp(parameters.dateFrom) : null
+        Timestamp dateTo = parameters.dateTo ? CarpaiMesSupport.parseMesTimestamp(parameters.dateTo) : null
+        String facilityId = parameters.facilityId?.toString()?.trim()
+        if (dateFrom && dateTo && dateFrom.after(dateTo)) {
+            return fail(422, 42260, 'dateFrom 不能晚于 dateTo')
+        }
+
+        List condList = [EntityCondition.makeCondition('statusId', EntityOperator.EQUALS, 'PS_WS_ACTIVE')]
+        if (facilityId) condList.add(EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, facilityId))
+        List<GenericValue> stations = EntityQuery.use(delegator).from('CarpaiWorkstation')
+                .where(EntityCondition.makeCondition(condList, EntityOperator.AND))
+                .orderBy('workstationCode').maxRows(500).queryList()
+
+        List<GenericValue> assigns = queryAssignsInWindow(dateFrom, dateTo)
+        // 分配按工位分组
+        Map<String, List<GenericValue>> byStation = [:].withDefault { [] }
+        for (GenericValue a in assigns) {
+            byStation.put(a.getString('workstationId'), byStation.get(a.getString('workstationId')) + [a])
+        }
+
+        // 班次时长字典（容量计算用）
+        Map<String, BigDecimal> shiftHours = [:]
+        for (GenericValue s in EntityQuery.use(delegator).from('CarpaiShiftTemplate')
+                .where('statusId', 'PS_SHIFT_ACTIVE').maxRows(50).queryList()) {
+            shiftHours.put(s.getString('shiftCode'), s.getBigDecimal('hoursPerShift') ?: new BigDecimal('8'))
+        }
+
+        List<Map> rows = stations.collect { GenericValue ws ->
+            buildStationLoad(ws, byStation.get(ws.getString('workstationId')) ?: [], shiftHours)
+        }
+        List<Map> overloaded = rows.findAll { it.status == 'OVERLOAD' }
+        List<Map> understaffed = rows.findAll { it.status == 'UNDERSTAFF' }
+
+        return ok([window      : [dateFrom: CarpaiMesSupport.formatMesTimestamp(dateFrom),
+                                  dateTo  : CarpaiMesSupport.formatMesTimestamp(dateTo), facilityId: facilityId],
+                   stationCount: rows.size(),
+                   overloadCount   : overloaded.size(),
+                   understaffCount : understaffed.size(),
+                   stations      : rows])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "负荷总览查询失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 预警清单：超载 / 人员缺口 / 无排班（提示性，不做优化求解）
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiSchedulingWarnings() {
+    try {
+        Timestamp dateFrom = parameters.dateFrom ? CarpaiMesSupport.parseMesTimestamp(parameters.dateFrom) : null
+        Timestamp dateTo = parameters.dateTo ? CarpaiMesSupport.parseMesTimestamp(parameters.dateTo) : null
+        String facilityId = parameters.facilityId?.toString()?.trim()
+
+        Map overview = carpaiSchedulingLoadOverview()
+        if (overview.code != 0) return overview
+        List<Map> warnings = []
+        for (Map st in overview.data.stations) {
+            if (st.status == 'OVERLOAD') {
+                warnings.add([type: 'OVERLOAD', severity: 'HIGH', workstationId: st.workstationId,
+                              workstationCode: st.workstationCode,
+                              message: "负荷 ${st.loadHours}h 超容量 ${st.capacityHours}h（利用率 ${st.utilizationPct}%）",
+                              utilizationPct: st.utilizationPct])
+            } else if (st.status == 'UNDERSTAFF') {
+                warnings.add([type: 'UNDERSTAFF', severity: 'MEDIUM', workstationId: st.workstationId,
+                              workstationCode: st.workstationCode,
+                              message: "排班人数 ${st.assignedHeadcount} 低于标准 ${st.stdHeadcount}",
+                              assignedHeadcount: st.assignedHeadcount, stdHeadcount: st.stdHeadcount])
+            } else if (st.status == 'NO_ASSIGN') {
+                warnings.add([type: 'NO_ASSIGN', severity: 'LOW', workstationId: st.workstationId,
+                              workstationCode: st.workstationCode,
+                              message: '窗口内无任何排班分配'])
+            }
+        }
+        return ok([warningCount: warnings.size(), warnings: warnings])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "预警查询失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 排班表：日/周窗口「日期×班次×工位」分配矩阵（PS 基础排班看板数据源）
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiSchedulingBoard() {
+    try {
+        Timestamp dateFrom = parameters.dateFrom ? CarpaiMesSupport.parseMesTimestamp(parameters.dateFrom) : null
+        Timestamp dateTo = parameters.dateTo ? CarpaiMesSupport.parseMesTimestamp(parameters.dateTo) : null
+        String facilityId = parameters.facilityId?.toString()?.trim()
+        // 缺省窗口：今天起 7 天
+        if (!dateFrom) dateFrom = truncateDay(new Timestamp(System.currentTimeMillis()))
+        if (!dateTo) {
+            java.util.Calendar cal = java.util.Calendar.getInstance()
+            cal.setTime(dateFrom)
+            cal.add(java.util.Calendar.DAY_OF_MONTH, 6)
+            dateTo = truncateDay(cal.getTime())
+        }
+        if (dateFrom.after(dateTo)) return fail(422, 42260, 'dateFrom 不能晚于 dateTo')
+
+        List condList = [EntityCondition.makeCondition('statusId', EntityOperator.EQUALS, 'PS_WS_ACTIVE')]
+        if (facilityId) condList.add(EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, facilityId))
+        List<GenericValue> stations = EntityQuery.use(delegator).from('CarpaiWorkstation')
+                .where(EntityCondition.makeCondition(condList, EntityOperator.AND))
+                .orderBy('workstationCode').maxRows(500).queryList()
+        Map<String, Map> stationIndex = [:]
+        for (GenericValue ws in stations) {
+            stationIndex.put(ws.getString('workstationId'),
+                    [workstationId: ws.getString('workstationId'), workstationCode: ws.getString('workstationCode'),
+                     workstationName: ws.getString('workstationName'), resourceType: ws.getString('resourceType')])
+        }
+
+        List<GenericValue> shifts = EntityQuery.use(delegator).from('CarpaiShiftTemplate')
+                .where('statusId', 'PS_SHIFT_ACTIVE').orderBy('shiftCode').maxRows(50).queryList()
+        List<Map> shiftList = shifts.collect {
+            [shiftTemplateId: it.getString('shiftTemplateId'), shiftCode: it.getString('shiftCode'),
+             shiftName: it.getString('shiftName'), hoursPerShift: it.getBigDecimal('hoursPerShift')]
+        }
+
+        List<GenericValue> assigns = queryAssignsInWindow(dateFrom, dateTo)
+        List<Map> cells = assigns.findAll { stationIndex.containsKey(it.getString('workstationId')) }.collect { GenericValue a ->
+            [assignId       : a.getString('assignId'),
+             workstationId  : a.getString('workstationId'),
+             workstationCode: stationIndex.get(a.getString('workstationId')).workstationCode,
+             shiftTemplateId: a.getString('shiftTemplateId'),
+             assignDate     : a.getTimestamp('assignDate')?.toString()?.take(10),
+             partyId        : a.getString('partyId'),
+             teamLabel      : a.getString('teamLabel'),
+             equipmentId    : a.getString('equipmentId'),
+             plannedHours   : a.getBigDecimal('plannedHours'),
+             statusId       : a.getString('statusId')]
+        }
+
+        // 按日期分组（看板行）
+        Map<String, List<Map>> byDay = [:].withDefault { [] }
+        for (Map c in cells) byDay.put(c.assignDate ?: '(无日期)', byDay.get(c.assignDate ?: '(无日期)') + [c])
+
+        return ok([window      : [dateFrom: CarpaiMesSupport.formatMesTimestamp(dateFrom),
+                                  dateTo  : CarpaiMesSupport.formatMesTimestamp(dateTo), facilityId: facilityId],
+                   stations    : stations.collect { stationIndex.get(it.getString('workstationId')) },
+                   shifts      : shiftList,
+                   assignCount : cells.size(),
+                   byDay       : byDay.collect { String day, List<Map> list -> [day: day, cells: list] }.sort { it.day }])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "排班表查询失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 排班分配保存（写切片；幂等 upsert：同 工位+班次+日期+人员/设备 → 覆盖 plannedHours）
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiSchedulingAssignSave() {
+    try {
+        String workstationId = text(parameters.workstationId)
+        String shiftTemplateId = text(parameters.shiftTemplateId)
+        String assignDateRaw = text(parameters.assignDate)
+        if (!workstationId || !shiftTemplateId || !assignDateRaw) {
+            return fail(422, 42263, 'workstationId/shiftTemplateId/assignDate 必填')
+        }
+        Timestamp assignDate = CarpaiMesSupport.parseMesTimestamp(assignDateRaw)
+        GenericValue ws = EntityQuery.use(delegator).from('CarpaiWorkstation')
+                .where('workstationId', workstationId).queryOne()
+        if (ws == null) return fail(404, 40434, "工位不存在：${workstationId}")
+        GenericValue shift = EntityQuery.use(delegator).from('CarpaiShiftTemplate')
+                .where('shiftTemplateId', shiftTemplateId).queryOne()
+        if (shift == null) return fail(404, 40434, "班次模板不存在：${shiftTemplateId}")
+
+        String partyId = text(parameters.partyId)
+        String teamLabel = text(parameters.teamLabel)
+        String equipmentId = text(parameters.equipmentId)
+        if (!partyId && !teamLabel && !equipmentId) {
+            return fail(422, 42263, 'partyId/teamLabel/equipmentId 至少其一')
+        }
+        BigDecimal plannedHours = parameters.plannedHours != null ?
+                CarpaiMesSupport.toBigDecimal(parameters.plannedHours) : shift.getBigDecimal('hoursPerShift')
+        if (plannedHours == null || plannedHours <= BigDecimal.ZERO) {
+            return fail(422, 42260, 'plannedHours 必须为正数')
+        }
+        String statusId = text(parameters.statusId) ?: 'PS_ASSIGN_CONFIRMED'
+        if (!(statusId in ['PS_ASSIGN_CONFIRMED', 'PS_ASSIGN_CANCELLED'])) {
+            return fail(422, 42260, "statusId 非法：${statusId}")
+        }
+
+        // 幂等 upsert：同 工位+班次+当日+人员/设备 的既有分配 → 覆盖
+        List condList = [EntityCondition.makeCondition('workstationId', EntityOperator.EQUALS, workstationId),
+                         EntityCondition.makeCondition('shiftTemplateId', EntityOperator.EQUALS, shiftTemplateId),
+                         EntityCondition.makeCondition('assignDate', EntityOperator.EQUALS, assignDate)]
+        condList.add(partyId ?
+                EntityCondition.makeCondition('partyId', EntityOperator.EQUALS, partyId) :
+                EntityCondition.makeCondition('partyId', EntityOperator.IS_NULL))
+        GenericValue existing = EntityQuery.use(delegator).from('CarpaiWorkstationAssign')
+                .where(EntityCondition.makeCondition(condList, EntityOperator.AND)).queryOne()
+        String assignId
+        if (existing != null) {
+            existing.set('plannedHours', plannedHours)
+            existing.set('statusId', statusId)
+            existing.set('remarks', text(parameters.remarks) ?: existing.getString('remarks'))
+            existing.store()
+            assignId = existing.getString('assignId')
+        } else {
+            assignId = delegator.getNextSeqId('CarpaiWorkstationAssign')
+            delegator.create('CarpaiWorkstationAssign', [
+                    assignId        : assignId,
+                    workstationId   : workstationId,
+                    shiftTemplateId : shiftTemplateId,
+                    assignDate      : assignDate,
+                    partyId         : partyId,
+                    teamLabel       : teamLabel,
+                    equipmentId     : equipmentId,
+                    plannedHours    : plannedHours,
+                    statusId        : statusId,
+                    remarks         : text(parameters.remarks),
+                    createdByUserLogin: parameters.userLogin?.toString(),
+                    createdDate     : new Timestamp(System.currentTimeMillis()),
+            ])
+        }
+        return ok([assignId: assignId, workstationId: workstationId, assignDate: assignDate.toString().take(10),
+                   shiftCode: shift.getString('shiftCode'), plannedHours: plannedHours, statusId: statusId,
+                   updated: existing != null])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "排班保存失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 内部：窗口内有效分配（排除 CANCELLED）
+// ──────────────────────────────────────────────────────────────────────
+private List<GenericValue> queryAssignsInWindow(Timestamp dateFrom, Timestamp dateTo) {
+    List condList = [EntityCondition.makeCondition('statusId', EntityOperator.NOT_EQUAL, 'PS_ASSIGN_CANCELLED')]
+    if (dateFrom) condList.add(EntityCondition.makeCondition('assignDate', EntityOperator.GREATER_THAN_EQUAL, dateFrom))
+    if (dateTo) {
+        // dateTo 当日 23:59:59 之前（assignDate 存当日零点，用 < dateTo+1天 覆盖整天）
+        java.util.Calendar cal = java.util.Calendar.getInstance()
+        cal.setTime(dateTo)
+        cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        condList.add(EntityCondition.makeCondition('assignDate', EntityOperator.LESS_THAN, cal.getTime()))
+    }
+    return EntityQuery.use(delegator).from('CarpaiWorkstationAssign')
+            .where(EntityCondition.makeCondition(condList, EntityOperator.AND))
+            .orderBy('assignDate').maxRows(5000).queryList()
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 内部：单工位负荷计算（人机混合口径）
+//   机侧容量 machineCapacityHours×班次数；人侧容量 标准人数×班次净工时；
+//   负荷 = 窗口内分配 plannedHours 合计（人时）+ 机时（equipmentId 非空）。
+//   状态：OVERLOAD（负荷>容量）/ UNDERSTAFF（人数<标准）/ NO_ASSIGN / OK
+// ──────────────────────────────────────────────────────────────────────
+private Map buildStationLoad(GenericValue ws, List<GenericValue> assigns, Map<String, BigDecimal> shiftHours) {
+    String resourceType = ws.getString('resourceType') ?: 'MANUAL'
+    BigDecimal stdHeadcount = ws.getBigDecimal('laborCountStd') ?: (resourceType == 'MACHINE' ? BigDecimal.ZERO : BigDecimal.ONE)
+    BigDecimal machineCapPerShift = ws.getBigDecimal('machineCapacityHours') ?: BigDecimal.ZERO
+
+    // 窗口覆盖班次数：按分配里出现过的班次去重；无分配则按 1 班保守提示
+    Set<String> shiftCodes = assigns.collect { it.getString('shiftTemplateId') }.findAll { it } as Set
+    int shiftCount = Math.max(shiftCodes.size(), 1)
+
+    BigDecimal machineLoad = assigns.findAll { it.getString('equipmentId') }
+            .inject(BigDecimal.ZERO) { BigDecimal acc, GenericValue a -> acc.add(a.getBigDecimal('plannedHours') ?: BigDecimal.ZERO) }
+    BigDecimal laborLoad = assigns.findAll { !it.getString('equipmentId') }
+            .inject(BigDecimal.ZERO) { BigDecimal acc, GenericValue a -> acc.add(a.getBigDecimal('plannedHours') ?: BigDecimal.ZERO) }
+    // 排班人数：去重 partyId（无 partyId 用 teamLabel 兜底）
+    Set<String> heads = assigns.collect { it.getString('partyId') ?: (it.getString('teamLabel') ? "team:${it.getString('teamLabel')}" : null) }
+            .findAll { it } as Set
+
+    BigDecimal machineCapacity = machineCapPerShift.multiply(new BigDecimal(shiftCount))
+    BigDecimal shiftHoursTotal = shiftHours.values().inject(BigDecimal.ZERO) { BigDecimal acc, BigDecimal v -> acc.add(v) }
+    BigDecimal laborCapacity = stdHeadcount.multiply(shiftHoursTotal > BigDecimal.ZERO ? shiftHoursTotal : new BigDecimal('8'))
+            .multiply(new BigDecimal(shiftCount))
+
+    // 人数比较显式转 BigDecimal（Integer 与 BigDecimal 的 < 在 Groovy 中不可靠）
+    BigDecimal headcountVal = new BigDecimal(heads.size())
+    BigDecimal capacityHours
+    BigDecimal loadHours
+    String status
+    if (resourceType == 'MACHINE') {
+        capacityHours = machineCapacity
+        loadHours = machineLoad
+        status = loadHours > capacityHours ? 'OVERLOAD' : 'OK'
+    } else if (resourceType == 'HYBRID') {
+        capacityHours = laborCapacity.max(machineCapacity)
+        loadHours = laborLoad
+        status = (laborLoad > laborCapacity || machineLoad > machineCapacity) ? 'OVERLOAD' :
+                (headcountVal < stdHeadcount ? 'UNDERSTAFF' : 'OK')
+    } else {
+        capacityHours = laborCapacity
+        loadHours = laborLoad
+        status = assigns.isEmpty() ? 'NO_ASSIGN' :
+                (laborLoad > laborCapacity ? 'OVERLOAD' :
+                        (headcountVal < stdHeadcount ? 'UNDERSTAFF' : 'OK'))
+    }
+    BigDecimal utilizationPct = capacityHours > BigDecimal.ZERO ?
+            loadHours.multiply(new BigDecimal('100')).divide(capacityHours, 2, RoundingMode.HALF_UP) : null
+
+    [workstationId    : ws.getString('workstationId'),
+     workstationCode  : ws.getString('workstationCode'),
+     workstationName  : ws.getString('workstationName'),
+     facilityId       : ws.getString('facilityId'),
+     resourceType     : resourceType,
+     stdHeadcount     : stdHeadcount,
+     assignedHeadcount: heads.size(),
+     shiftCount       : shiftCount,
+     machineCapacityHours: machineCapacity,
+     laborCapacityHours   : laborCapacity,
+     capacityHours    : capacityHours,
+     laborLoadHours   : laborLoad,
+     machineLoadHours : machineLoad,
+     loadHours        : loadHours,
+     utilizationPct   : utilizationPct,
+     status           : status]
+}
+
+private static Timestamp truncateDay(Timestamp ts) {
+    java.util.Calendar cal = java.util.Calendar.getInstance()
+    cal.setTime(ts)
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0)
+    cal.set(java.util.Calendar.MILLISECOND, 0)
+    return new Timestamp(cal.getTime().time)
+}
+
+private static String text(Object raw) {
+    String value = raw?.toString()?.trim()
+    return value ?: null
+}
+
+private Map ok(Object data, int httpStatus = 200) {
+    return [data: data, code: 0, message: 'OK', httpResponseStatus: httpStatus]
+}
+
+private Map fail(int httpStatus, int code, String message) {
+    return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
+}

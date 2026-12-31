@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    排产（PS）基础排班切片（第二优先第 1/2 项）：有限产能负荷总览 / 预警 / 排班表 / 分配保存。
+    路线约束：人机混合排班 + 有限产能提示优先，完整 APS（工序级排程/方案版本）后排（第三阶段）。
+    纪律：查询服务只读 auth=true use-transaction=false；保存服务 use-transaction=true；
+    错误码复用 42260/42263/40434/50001，不新增。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="http://ofbiz.apache.org/dtds/service-def.xsd">
+
+    <service name="carpaiSchedulingLoadOverview" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiSchedulingLoadOverview">
+        <description>有限产能负荷总览：按工位汇总窗口内人/机负荷与容量、利用率与状态（OVERLOAD/UNDERSTAFF/NO_ASSIGN/OK）。</description>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSchedulingWarnings" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiSchedulingWarnings">
+        <description>产能预警清单：超载（OVERLOAD）/人员缺口（UNDERSTAFF）/无排班（NO_ASSIGN）提示性预警，不做优化求解。</description>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSchedulingBoard" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiSchedulingBoard">
+        <description>PS 基础排班表：日/周窗口（缺省今起 7 天）「日期×班次×工位」分配矩阵，看板数据源。</description>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSchedulingAssignSave" engine="groovy" auth="true" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiSchedulingAssignSave">
+        <description>排班分配保存：人员/班组/设备 → 工位的日班次投放；幂等 upsert（同工位+班次+日期+人员/设备覆盖）。</description>
+        <attribute name="workstationId" type="String" mode="IN" optional="false"/>
+        <attribute name="shiftTemplateId" type="String" mode="IN" optional="false"/>
+        <attribute name="assignDate" type="String" mode="IN" optional="false"/>
+        <attribute name="partyId" type="String" mode="IN" optional="true"/>
+        <attribute name="teamLabel" type="String" mode="IN" optional="true"/>
+        <attribute name="equipmentId" type="String" mode="IN" optional="true"/>
+        <attribute name="plannedHours" type="Number" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

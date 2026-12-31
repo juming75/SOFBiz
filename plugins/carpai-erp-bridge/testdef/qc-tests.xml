@@ -18,4 +18,7 @@
     <test-case case-name="efficiencyReports">
         <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiEfficiencyReportTests"/>
     </test-case>
+    <test-case case-name="scheduling">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiSchedulingTests"/>
+    </test-case>
 </test-suite>
