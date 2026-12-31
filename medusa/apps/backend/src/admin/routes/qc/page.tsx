@@ -27,19 +27,53 @@ import {
   getQcControlChart,
   jugeQcLot,
   listQcLotJudgements,
+  activateQcPlan,
+  cancelQcOrder,
+  createQcDisposition,
+  createQcOrder,
+  decideQcDisposition,
+  disableQcPlan,
+  executeQcDisposition,
+  getQcCheckSheet,
+  getQcHistogram,
+  getQcOrder,
+  getQcPareto,
+  getQcPlan,
+  getQcStratify,
+  listQcOrders,
+  listQcPlans,
+  saveQcPlan,
+  startQcOrder,
+  submitQcOrderResult,
   type QcCapabilityData,
   type QcControlChartData,
   type QcLotJudgeResult,
   type QcLotJudgesResult,
 } from "../../components/qc/shared"
+import type {
+  QcCheckSheetResult,
+  QcHistogramResult,
+  QcOrderDetail,
+  QcOrderList,
+  QcOrderRecordInput,
+  QcParetoResult,
+  QcPlanDetail,
+  QcPlanItemInput,
+  QcPlanList,
+  QcStratifResult,
+} from "../../../modules/ofbiz-adapter/types"
 
-type TabKey = "charts" | "capability" | "judge" | "aql"
+type TabKey = "charts" | "capability" | "judge" | "aql" | "plens" | "orders" | "disps" | "stats"
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "charts", label: "控制图" },
   { key: "capability", label: "过程能力" },
   { key: "judge", label: "批次判定" },
   { key: "aql", label: "AQL 查表" },
+  { key: "plens", label: "方案库" },
+  { key: "orders", label: "检验单" },
+  { key: "disps", label: "处置单" },
+  { key: "stats", label: "统计 4 图" },
 ]
 
 const INSPECTION_TYPES = ["IQC", "IPQC", "OQC", "FCT"]
@@ -62,6 +96,46 @@ function formatMetric(value?: number | null): string {
     return "-"
   }
   return Number(value).toFixed(4)
+}
+
+function parsePlanItems(text: string): QcPlanItemInput[] {
+  const out: QcPlanItemInput[] = []
+  for (const raw of text.split("\n")) {
+    const line = raw.trim()
+    if (!line) continue
+    const parts = line.split("|")
+    const itemName = (parts[0] ?? "").trim()
+    if (!itemName) continue
+    out.push({
+      itemName,
+      targetValue: (parts[1] ?? "").trim() || undefined,
+      upperTolerance: (parts[2] ?? "").trim() || undefined,
+      lowerTolerance: (parts[3] ?? "").trim() || undefined,
+      unit: (parts[4] ?? "").trim() || undefined,
+      criticalFlag: (parts[5] ?? "").trim() || undefined,
+    })
+  }
+  return out
+}
+
+function parseOrderRecords(text: string): QcOrderRecordInput[] {
+  const out: QcOrderRecordInput[] = []
+  for (const raw of text.split("\n")) {
+    const line = raw.trim()
+    if (!line) continue
+    const parts = line.split("|")
+    const itemName = (parts[0] ?? "").trim()
+    if (!itemName) continue
+    out.push({
+      itemName,
+      verdict: (parts[1] ?? "PASS").trim() || "PASS",
+      defectQty: (parts[2] ?? "").trim() || undefined,
+      measuredValue: (parts[3] ?? "").trim() || undefined,
+      defectCode: (parts[4] ?? "").trim() || undefined,
+      remark: (parts[5] ?? "").trim() || undefined,
+    })
+  }
+  return out
 }
 
 const QcPage = () => {
@@ -108,6 +182,81 @@ const QcPage = () => {
   const [aqlData, setAqlData] = useState<QcAqlLookupResult | null>(null)
   const [aqlLoading, setAqlLoading] = useState(false)
 
+  // 方案库状态
+  const [plFilterType, setPlFilterType] = useState("")
+  const [plFilterStatus, setPlFilterStatus] = useState("")
+  const [plFilterName, setPlFilterName] = useState("")
+  const [plList, setPlList] = useState<QcPlanList | null>(null)
+  const [plLoading, setPlLoading] = useState(false)
+  const [plDetail, setPlDetail] = useState<QcPlanDetail | null>(null)
+  const [plForm, setPlForm] = useState({
+    type: "IQC",
+    name: "",
+    sampl: "FULL",
+    qty: "5",
+    version: "1",
+    productId: "",
+    facId: "",
+    aql: "",
+    remarks: "",
+    itemsText: "",
+  })
+
+  // 检验单状态
+  const [orStatusId, setOrStatusId] = useState("")
+  const [orInspectionType, setOrInspectionType] = useState("")
+  const [orFacility, setOrFacility] = useState("")
+  const [orProduct, setOrProduct] = useState("")
+  const [orList, setOrList] = useState<QcOrderList | null>(null)
+  const [orLoading, setOrLoading] = useState(false)
+  const [orDetail, setOrDetail] = useState<QcOrderDetail | null>(null)
+  const [orDetailId, setOrDetailId] = useState("")
+  const [orCreate, setOrCreate] = useState({
+    type: "IQC",
+    productId: "",
+    sourceQty: "1",
+    planId: "",
+    facId: "",
+    lotId: "",
+    plannedDate: "",
+    remarks: "",
+  })
+  const [orResultText, setOrResultText] = useState("")
+  const [orCompleted, setOrCompleted] = useState(false)
+  const [orResultRemarks, setOrResultRemarks] = useState("")
+  const [orCancelRemarks, setOrCancelRemarks] = useState("")
+
+  // 处置单状态
+  const [dpInspectionId, setDpInspectionId] = useState("")
+  const [dpDetail, setDpDetail] = useState<QcOrderDetail | null>(null)
+  const [dpLoading, setDpLoading] = useState(false)
+  const [dpDecideRemarks, setDpDecideRemarks] = useState("")
+  const [dpRework, setDpRework] = useState("")
+  const [dpForm, setDpForm] = useState({
+    dispositionType: "REWORK",
+    qtyConceded: "",
+    qtyToRework: "",
+    qtyToReturn: "",
+    qtyScrapped: "",
+    reason: "",
+    remarks: "",
+  })
+
+  // 统计 4 图状态
+  const [stView, setStView] = useState("check-sheet")
+  const [stInspectionType, setStInspectionType] = useState("")
+  const [stFacility, setStFacility] = useState("")
+  const [stDateFrom, setStDateFrom] = useState("")
+  const [stDateTo, setStDateTo] = useState("")
+  const [stStrataBy, setStStrataBy] = useState("DEFECT_CODE")
+  const [stTopN, setStTopN] = useState("10")
+  const [stItemName, setStItemName] = useState("")
+  const [stLoading, setStLoading] = useState(false)
+  const [stCheck, setStCheck] = useState<QcCheckSheetResult | null>(null)
+  const [stPareto, setStPareto] = useState<QcParetoResult | null>(null)
+  const [stStratify, setStStratify] = useState<QcStratifResult | null>(null)
+  const [stHistogram, setStHistogram] = useState<QcHistogramResult | null>(null)
+
   const loadChart = useCallback(async () => {
     setChartLoading(true)
     setError(null)
@@ -115,7 +264,7 @@ const QcPage = () => {
       const result = await getQcControlChart({
         chartType,
         inspectionType: chartInspectionType || undefined,
-        faciltyId: chartFacility.trim() || undefined,
+        facilityId: chartFacility.trim() || undefined,
         itemName: chartItemName.trim() || undefined,
         dateFrom: chartDateFrom || undefined,
         dateTo: chartDateTo || undefined,
@@ -158,7 +307,7 @@ const QcPage = () => {
       const result = await jugeQcLot({
         inspectionType: jdInspectionType,
         productId: jdProduct.trim(),
-        faciltyId: jdFacility.trim() || undefined,
+        facilityId: jdFacility.trim() || undefined,
         aql: jdAql,
         lotSize: Number.parseInt(jdLotSize, 10) || 0,
         defectQty: Number.parseInt(jdDefectQty, 10) || 0,
@@ -171,7 +320,7 @@ const QcPage = () => {
         productId: jdProduct.trim(),
         aql: jdAql,
         inspectionType: jdInspectionType,
-        faciltyId: jdFacility.trim() || undefined,
+        facilityId: jdFacility.trim() || undefined,
         limit: 100,
       })
       setJdList(listResult)
@@ -194,7 +343,7 @@ const QcPage = () => {
         productId: jdProduct.trim(),
         aql: jdAql,
         inspectionType: jdInspectionType,
-        faciltyId: jdFacility.trim() || undefined,
+        facilityId: jdFacility.trim() || undefined,
         limit: 100,
       })
       setJdList(listResult)
@@ -222,6 +371,306 @@ const QcPage = () => {
     }
   }, [aqlLotSize, aqlValue, aqlSeverity])
 
+
+  const loadPlans = useCallback(async () => {
+    setPlLoading(true)
+    setError(null)
+    try {
+      setPlList(await listQcPlans({
+        inspectionType: plFilterType || undefined,
+        statusId: plFilterStatus || undefined,
+        planName: plFilterName.trim() || undefined,
+        limit: 100,
+      }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPlLoading(false)
+    }
+  }, [plFilterType, plFilterStatus, plFilterName])
+
+  const openPlan = useCallback(async (planId: string | number) => {
+    setPlLoading(true)
+    setError(null)
+    try {
+      setPlDetail(await getQcPlan(planId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPlLoading(false)
+    }
+  }, [])
+
+  const submitPlan = useCallback(async () => {
+    if (!plForm.name.trim()) {
+      setError("方案名称 planName 必填")
+      return
+    }
+    setPlLoading(true)
+    setError(null)
+    try {
+      const payload: Record<string, unknown> = {
+        inspectionType: plForm.type,
+        planName: plForm.name.trim(),
+        samplingType: plForm.sampl.trim() || undefined,
+        sampleQty: plForm.qty.trim() || undefined,
+        planVersion: plForm.version.trim() || undefined,
+        productId: plForm.productId.trim() || undefined,
+        facilityId: plForm.facId.trim() || undefined,
+        aqlCode: plForm.aql.trim() || undefined,
+        remarks: plForm.remarks.trim() || undefined,
+        items: parsePlanItems(plForm.itemsText),
+      }
+      await saveQcPlan(payload as never)
+      setPlDetail(null)
+      setPlList(null)
+      await loadPlans()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPlLoading(false)
+    }
+  }, [plForm, loadPlans])
+
+  const changePlanStatus = useCallback(async (planId: string | number, action: string) => {
+    setPlLoading(true)
+    setError(null)
+    try {
+      if (action === "activate") {
+        await activateQcPlan(planId)
+      } else {
+        await disableQcPlan(planId)
+      }
+      setPlList(null)
+      await loadPlans()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPlLoading(false)
+    }
+  }, [loadPlans])
+
+  const loadOrders = useCallback(async () => {
+    setOrLoading(true)
+    setError(null)
+    try {
+      setOrList(await listQcOrders({
+        statusId: orStatusId || undefined,
+        inspectionType: orInspectionType || undefined,
+        facilityId: orFacility.trim() || undefined,
+        productId: orProduct.trim() || undefined,
+        limit: 100,
+      }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOrLoading(false)
+    }
+  }, [orStatusId, orInspectionType, orFacility, orProduct])
+
+  const openOrder = useCallback(async (inspectionId: string | number) => {
+    setOrLoading(true)
+    setError(null)
+    try {
+      setOrDetailId(String(inspectionId))
+      setOrDetail(await getQcOrder(inspectionId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOrLoading(false)
+    }
+  }, [])
+
+  const submitOrderCreate = useCallback(async () => {
+    if (!orCreate.productId.trim()) {
+      setError("产品 ID（productId）必填")
+      return
+    }
+    setOrLoading(true)
+    setError(null)
+    try {
+      const payload: Record<string, unknown> = {
+        inspectionType: orCreate.type,
+        productId: orCreate.productId.trim(),
+        sourceQty: orCreate.sourceQty.trim() || undefined,
+        planId: orCreate.planId.trim() || undefined,
+        facilityId: orCreate.facId.trim() || undefined,
+        lotId: orCreate.lotId.trim() || undefined,
+        plannedDate: orCreate.plannedDate.trim() || undefined,
+        remarks: orCreate.remarks.trim() || undefined,
+      }
+      await createQcOrder(payload as never)
+      setOrList(null)
+      await loadOrders()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOrLoading(false)
+    }
+  }, [orCreate, loadOrders])
+
+  const startOrder = useCallback(async (inspectionId: string | number) => {
+    setOrLoading(true)
+    setError(null)
+    try {
+      await startQcOrder(inspectionId)
+      setOrDetail(await getQcOrder(inspectionId))
+      setOrList(null)
+      await loadOrders()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOrLoading(false)
+    }
+  }, [loadOrders])
+
+  const cancelOrder = useCallback(async (inspectionId: string | number) => {
+    setOrLoading(true)
+    setError(null)
+    try {
+      await cancelQcOrder(inspectionId, orCancelRemarks.trim() || undefined)
+      setOrDetail(await getQcOrder(inspectionId))
+      setOrList(null)
+      await loadOrders()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOrLoading(false)
+    }
+  }, [orCancelRemarks, loadOrders])
+
+  const submitOrderResult = useCallback(async (inspectionId: string | number) => {
+    const records = parseOrderRecords(orResultText)
+    if (records.length === 0) {
+      setError("请填写至少一行检验记录（名称|判定|不合格数|实测值|缺陷代码|备注）")
+      return
+    }
+    setOrLoading(true)
+    setError(null)
+    try {
+      await submitQcOrderResult(inspectionId, {
+        records,
+        completed: orCompleted,
+        remarks: orResultRemarks.trim() || undefined,
+      })
+      setOrDetail(await getQcOrder(inspectionId))
+      setOrList(null)
+      await loadOrders()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOrLoading(false)
+    }
+  }, [orResultText, orCompleted, orResultRemarks, loadOrders])
+
+  const loadDpDetail = useCallback(async (inspectionId: string | number) => {
+    setDpLoading(true)
+    setError(null)
+    try {
+      setDpDetail(await getQcOrder(inspectionId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setDpLoading(false)
+    }
+  }, [])
+
+  const createDisp = useCallback(async (inspectionId: string | number) => {
+    setDpLoading(true)
+    setError(null)
+    try {
+      const payload: Record<string, unknown> = {
+        dispositionType: dpForm.dispositionType,
+        qtyConceded: dpForm.qtyConceded.trim() || undefined,
+        qtyToRework: dpForm.qtyToRework.trim() || undefined,
+        qtyToReturn: dpForm.qtyToReturn.trim() || undefined,
+        qtyScrapped: dpForm.qtyScrapped.trim() || undefined,
+        reason: dpForm.reason.trim() || undefined,
+        remarks: dpForm.remarks.trim() || undefined,
+      }
+      await createQcDisposition(inspectionId, payload as never)
+      setDpDetail(await getQcOrder(inspectionId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setDpLoading(false)
+    }
+  }, [dpForm])
+
+  const decideDisp = useCallback(async (dispositionId: string | number, decision: string) => {
+    setDpLoading(true)
+    setError(null)
+    try {
+      await decideQcDisposition(dispositionId, decision, dpDecideRemarks.trim() || undefined)
+      if (dpInspectionId.trim()) {
+        setDpDetail(await getQcOrder(dpInspectionId.trim()))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setDpLoading(false)
+    }
+  }, [dpInspectionId, dpDecideRemarks])
+
+  const executeDisp = useCallback(async (dispositionId: string | number) => {
+    setDpLoading(true)
+    setError(null)
+    try {
+      await executeQcDisposition(dispositionId, dpRework.trim() || undefined)
+      if (dpInspectionId.trim()) {
+        setDpDetail(await getQcOrder(dpInspectionId.trim()))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setDpLoading(false)
+    }
+  }, [dpInspectionId, dpRework])
+
+  const loadStats = useCallback(async () => {
+    setStLoading(true)
+    setError(null)
+    try {
+      if (stView === "check-sheet") {
+        setStCheck(await getQcCheckSheet({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+        }))
+      } else if (stView === "pareto") {
+        setStPareto(await getQcPareto({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+          strataBy: stStrataBy.trim() || undefined,
+          topN: Number.parseInt(stTopN, 10) || undefined,
+        }))
+      } else if (stView === "stratify") {
+        setStStratify(await getQcStratify({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+          strataBy: stStrataBy.trim() || undefined,
+        }))
+      } else {
+        setStHistogram(await getQcHistogram({
+          inspectionType: stInspectionType || undefined,
+          facilityId: stFacility.trim() || undefined,
+          dateFrom: stDateFrom || undefined,
+          dateTo: stDateTo || undefined,
+          itemName: stItemName.trim() || undefined,
+        }))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setStLoading(false)
+    }
+  }, [stView, stInspectionType, stFacility, stDateFrom, stDateTo, stStrataBy, stTopN, stItemName])
+
   useEffect(() => {
     if (tab === "charts" && chartData === null && !chartLoading) {
       void loadChart()
@@ -239,6 +688,15 @@ const QcPage = () => {
       void loadAql()
     }
   }, [tab, aqlData, aqlLoading, loadAql])
+
+  useEffect(() => {
+    if (tab === "plens" && plList === null && !plLoading) {
+      void loadPlans()
+    }
+    if (tab === "orders" && orList === null && !orLoading) {
+      void loadOrders()
+    }
+  }, [tab, plList, plLoading, orList, orLoading, loadPlans, loadOrders])
 
   return (
     <div className="space-y-4">
@@ -1048,6 +1506,732 @@ const QcPage = () => {
             {!aqlLoading && !aqlData && (
               <Text size="small" className="text-ui-fg-subtle">
                 暂无数据，点击「查表」加载
+              </Text>
+            )}
+          </div>
+        </Container>
+      )}
+
+      {tab === "plens" && (
+        <Container className="p-0">
+          <div className="space-y-4 px-6 py-4">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs">
+                检验类型
+                <select className={`${inputClass} w-32`} value={plFilterType} onChange={(e) => setPlFilterType(e.target.value)}>
+                  <option value="">全部</option>
+                  {INSPECTION_TYPES.map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                状态
+                <select className={`${inputClass} w-36`} value={plFilterStatus} onChange={(e) => setPlFilterStatus(e.target.value)}>
+                  <option value="">全部</option>
+                  <option value="QC_PLAN_DRAFT">草稿 DRAFT</option>
+                  <option value="QC_PLAN_ACTIVE">启用 ACTIVE</option>
+                  <option value="QC_PLAN_DISABLED">停用 DISABLED</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                方案名称
+                <input className={`${inputClass} w-48`} value={plFilterName} onChange={(e) => setPlFilterName(e.target.value)} />
+              </label>
+              <Button variant="secondary" size="small" onClick={() => { setPlList(null); void loadPlans() }}>查方案库</Button>
+            </div>
+
+            {plLoading && <Skeleton className="h-24 w-full" />}
+            {plList && (
+              <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                    <tr>
+                      <th className="px-3 py-2">ID</th>
+                      <th className="px-3 py-2">名称</th>
+                      <th className="px-3 py-2">类型</th>
+                      <th className="px-3 py-2">产品</th>
+                      <th className="px-3 py-2">抽样 / 样本量</th>
+                      <th className="px-3 py-2">版本</th>
+                      <th className="px-3 py-2">状态</th>
+                      <th className="px-3 py-2">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plList.items.map((plan) => (
+                      <tr key={String(plan.planId)} className="border-t border-ui-border-base">
+                        <td className="px-3 py-2 font-mono text-xs">{plan.planId}</td>
+                        <td className="px-3 py-2">{plan.planName}</td>
+                        <td className="px-3 py-2">{plan.inspectionType}</td>
+                        <td className="px-3 py-2 text-xs">{plan.productId ?? "-"}</td>
+                        <td className="px-3 py-2 text-xs">{plan.samplingType} / {formatQty(plan.sampleQty)}</td>
+                        <td className="px-3 py-2">{plan.planVersion}</td>
+                        <td className="px-3 py-2 text-xs">{plan.statusId}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-wrap gap-1">
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void openPlan(plan.planId)}>详情</button>
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void changePlanStatus(plan.planId, "activate")}>启用</button>
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void changePlanStatus(plan.planId, "disable")}>停用</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {plList.items.length === 0 && (
+                      <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={8}>暂无方案</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <Heading level="h3">新建方案</Heading>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs">
+                检验类型
+                <select className={`${inputClass} w-28`} value={plForm.type} onChange={(e) => setPlForm({ ...plForm, type: e.target.value })}>
+                  {INSPECTION_TYPES.map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                方案名称 planName
+                <input className={`${inputClass} w-48`} value={plForm.name} onChange={(e) => setPlForm({ ...plForm, name: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                抽样方式 samlingType
+                <select className={`${inputClass} w-32`} value={plForm.sampl} onChange={(e) => setPlForm({ ...plForm, sampl: e.target.value })}>
+                  <option value="FULL">FULL 全检</option>
+                  <option value="FIXED">FIXED 固定样本</option>
+                  <option value="GB2828_II">GB2828_II 抽检</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                样本量 sampleQty
+                <input className={`${inputClass} w-20`} value={plForm.qty} onChange={(e) => setPlForm({ ...plForm, qty: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                版本 planVersion
+                <input className={`${inputClass} w-20`} value={plForm.version} onChange={(e) => setPlForm({ ...plForm, version: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                产品 productId
+                <input className={`${inputClass} w-32`} value={plForm.productId} onChange={(e) => setPlForm({ ...plForm, productId: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                工厂 faciltyId
+                <input className={`${inputClass} w-32`} value={plForm.facId} onChange={(e) => setPlForm({ ...plForm, facId: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                AQL 代码
+                <input className={`${inputClass} w-24`} value={plForm.aql} onChange={(e) => setPlForm({ ...plForm, aql: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                备注
+                <input className={`${inputClass} w-48`} value={plForm.remarks} onChange={(e) => setPlForm({ ...plForm, remarks: e.target.value })} />
+              </label>
+            </div>
+            <div className="flex flex-col gap-1 text-xs">
+              检验项（每行：名称|目标值|上公差|下公差|单位|关键Y/N）
+              <textarea
+                className={`${inputClass} h-24 font-mono`}
+                value={plForm.itemsText}
+                onChange={(e) => setPlForm({ ...plForm, itemsText: e.target.value })}
+              />
+            </div>
+            <div>
+              <Button variant="secondary" size="small" onClick={() => void submitPlan()}>保存方案（新建 DRAFT）</Button>
+            </div>
+
+            {plDetail && (
+              <div className="space-y-2">
+                <Text size="small" className="text-ui-fg-subtle">
+                  方案 #{plDetail.plan.planId} {plDetail.plan.planName}（{plDetail.plan.inspectionType} / {plDetail.plan.statusId}）
+                </Text>
+                <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                      <tr>
+                        <th className="px-3 py-2">序号</th>
+                        <th className="px-3 py-2">检验项</th>
+                        <th className="px-3 py-2">类型</th>
+                        <th className="px-3 py-2">目标值</th>
+                        <th className="px-3 py-2">上公差</th>
+                        <th className="px-3 py-2">下公差</th>
+                        <th className="px-3 py-2">单位</th>
+                        <th className="px-3 py-2">关键</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {plDetail.items.map((item) => (
+                        <tr key={String(item.planItemId)} className="border-t border-ui-border-base">
+                          <td className="px-3 py-2 font-mono text-xs">{item.seqId}</td>
+                          <td className="px-3 py-2">{item.itemName}</td>
+                          <td className="px-3 py-2 text-xs">{item.itemType ?? "-"}</td>
+                          <td className="px-3 py-2 text-xs">{item.targetValue ?? "-"}</td>
+                          <td className="px-3 py-2 text-xs">{item.upperTolerance ?? "-"}</td>
+                          <td className="px-3 py-2 text-xs">{item.lowerTolerance ?? "-"}</td>
+                          <td className="px-3 py-2 text-xs">{item.unit ?? "-"}</td>
+                          <td className="px-3 py-2 text-xs">{item.criticalFlag ?? "-"}</td>
+                        </tr>
+                      ))}
+                      {plDetail.items.length === 0 && (
+                        <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={8}>方案暂无检验项</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        </Container>
+      )}
+
+      {tab === "orders" && (
+        <Container className="p-0">
+          <div className="space-y-4 px-6 py-4">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs">
+                检验类型
+                <select className={`${inputClass} w-28`} value={orInspectionType} onChange={(e) => setOrInspectionType(e.target.value)}>
+                  <option value="">全部</option>
+                  {INSPECTION_TYPES.map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                状态
+                <select className={`${inputClass} w-40`} value={orStatusId} onChange={(e) => setOrStatusId(e.target.value)}>
+                  <option value="">全部</option>
+                  <option value="QC_CREATED">已创建</option>
+                  <option value="QC_IN_PROGRESS">检验中</option>
+                  <option value="QC_PASSED">合格通过</option>
+                  <option value="QC_FAILED">不合格</option>
+                  <option value="QC_DISPOSITIONED">已处置</option>
+                  <option value="QC_CANCELLED">已取消</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                工厂 faciltyId
+                <input className={`${inputClass} w-32`} value={orFacility} onChange={(e) => setOrFacility(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                产品 productId
+                <input className={`${inputClass} w-32`} value={orProduct} onChange={(e) => setOrProduct(e.target.value)} />
+              </label>
+              <Button variant="secondary" size="small" onClick={() => { setOrList(null); void loadOrders() }}>查检验单</Button>
+            </div>
+
+            {orLoading && <Skeleton className="h-24 w-full" />}
+            {orList && (
+              <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                    <tr>
+                      <th className="px-3 py-2">检验单号</th>
+                      <th className="px-3 py-2">类型</th>
+                      <th className="px-3 py-2">产品</th>
+                      <th className="px-3 py-2">样本</th>
+                      <th className="px-3 py-2">状态</th>
+                      <th className="px-3 py-2">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orList.items.map((order) => (
+                      <tr key={String(order.inspectionId)} className="border-t border-ui-border-base">
+                        <td className="px-3 py-2 font-mono text-xs">{order.inspectionNo}</td>
+                        <td className="px-3 py-2">{order.inspectionType}</td>
+                        <td className="px-3 py-2 text-xs">{order.productId}</td>
+                        <td className="px-3 py-2 text-xs">{formatQty(order.sampleQty)}</td>
+                        <td className="px-3 py-2 text-xs">{order.statusId}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-wrap gap-1">
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void openOrder(order.inspectionId)}>详情</button>
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void startOrder(order.inspectionId)}>开工</button>
+                            <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void openOrder(order.inspectionId)}>处置/结果</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {orList.items.length === 0 && (
+                      <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={6}>暂无检验单</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <Heading level="h3">新建检验单</Heading>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs">
+                检验类型
+                <select className={`${inputClass} w-28`} value={orCreate.type} onChange={(e) => setOrCreate({ ...orCreate, type: e.target.value })}>
+                  {INSPECTION_TYPES.map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                产品 productId
+                <input className={`${inputClass} w-32`} value={orCreate.productId} onChange={(e) => setOrCreate({ ...orCreate, productId: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                来源批量 sourceQty
+                <input className={`${inputClass} w-20`} value={orCreate.sourceQty} onChange={(e) => setOrCreate({ ...orCreate, sourceQty: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                方案 planId
+                <input className={`${inputClass} w-24`} value={orCreate.planId} onChange={(e) => setOrCreate({ ...orCreate, planId: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                工厂 faciltyId
+                <input className={`${inputClass} w-32`} value={orCreate.facId} onChange={(e) => setOrCreate({ ...orCreate, facId: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                批次 lotId
+                <input className={`${inputClass} w-32`} value={orCreate.lotId} onChange={(e) => setOrCreate({ ...orCreate, lotId: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                计划日期 plannedDate
+                <input className={`${inputClass} w-40`} value={orCreate.plannedDate} onChange={(e) => setOrCreate({ ...orCreate, plannedDate: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                备注
+                <input className={`${inputClass} w-40`} value={orCreate.remarks} onChange={(e) => setOrCreate({ ...orCreate, remarks: e.target.value })} />
+              </label>
+              <Button variant="secondary" size="small" onClick={() => void submitOrderCreate()}>建检验单</Button>
+            </div>
+
+            {orDetail && (
+              <div className="space-y-3">
+                <Heading level="h3">检验单 {orDetail.order.inspectionNo}</Heading>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <StatCell label="类型" value={orDetail.order.inspectionType} />
+                  <StatCell label="状态" value={orDetail.order.statusId} />
+                  <StatCell label="样本量" value={formatQty(orDetail.order.sampleQty ?? orDetail.order.sourceQty)} />
+                  <StatCell label="已检 / 合格 / 不合格" value={`${formatQty(orDetail.order.inspectedQty)} / ${formatQty(orDetail.order.passQty)} / ${formatQty(orDetail.order.failQty)}`} />
+                </div>
+
+                <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                      <tr>
+                        <th className="px-3 py-2">检验项</th>
+                        <th className="px-3 py-2">判定</th>
+                        <th className="px-3 py-2">不合格数</th>
+                        <th className="px-3 py-2">实测值</th>
+                        <th className="px-3 py-2">缺陷代码</th>
+                        <th className="px-3 py-2">备注</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orDetail.records.map((record) => (
+                        <tr key={String(record.qcRecordId)} className="border-t border-ui-border-base">
+                          <td className="px-3 py-2">{record.itemName}</td>
+                          <td className="px-3 py-2">{record.verdict}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(record.defectQty)}</td>
+                          <td className="px-3 py-2 text-xs">{record.measuredValue ?? "-"}</td>
+                          <td className="px-3 py-2 text-xs">{record.defectCode ?? "-"}</td>
+                          <td className="px-3 py-2 text-xs">{record.remark ?? "-"}</td>
+                        </tr>
+                      ))}
+                      {orDetail.records.length === 0 && (
+                        <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={6}>暂无检验记录</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-2">
+                  <Button variant="secondary" size="small" onClick={() => void startOrder(orDetail.order.inspectionId)}>开工</Button>
+                  <label className="flex flex-col gap-1 text-xs">
+                    取消备注
+                    <input className={`${inputClass} w-40`} value={orCancelRemarks} onChange={(e) => setOrCancelRemarks(e.target.value)} />
+                  </label>
+                  <Button variant="secondary" size="small" onClick={() => void cancelOrder(orDetail.order.inspectionId)}>取消检验单</Button>
+                </div>
+
+                <Heading level="h3">提交检验结果</Heading>
+                <div className="flex flex-col gap-1 text-xs">
+                  记录（每行：检验项|判定 PASS/FAIL/NA|不合格数|实测值|缺陷代码|备注；FAIL 须填缺陷代码）
+                  <textarea
+                    className={`${inputClass} h-28 font-mono`}
+                    value={orResultText}
+                    onChange={(e) => setOrResultText(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex flex-col gap-1 text-xs">
+                    结果备注
+                    <input className={`${inputClass} w-48`} value={orResultRemarks} onChange={(e) => setOrResultRemarks(e.target.value)} />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-ui-fg-subtle">
+                    <Switch size="small" checked={orCompleted} onCheckedChange={(checked: boolean) => setOrCompleted(checked)} />
+                    完成定稿（completed）
+                  </label>
+                  <Button variant="secondary" size="small" onClick={() => void submitOrderResult(orDetail.order.inspectionId)}>提交结果</Button>
+                </div>
+
+                <Heading level="h3">处置单（{orDetail.dispositions.length}）</Heading>
+                <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                      <tr>
+                        <th className="px-3 py-2">处置单号</th>
+                        <th className="px-3 py-2">类型</th>
+                        <th className="px-3 py-2">状态</th>
+                        <th className="px-3 py-2">让步 / 返工 / 退货 / 报废</th>
+                        <th className="px-3 py-2">原因</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orDetail.dispositions.map((disp) => (
+                        <tr key={String(disp.dispositionId)} className="border-t border-ui-border-base">
+                          <td className="px-3 py-2 font-mono text-xs">{disp.dispositionNo}</td>
+                          <td className="px-3 py-2 text-xs">{disp.dispositionType}</td>
+                          <td className="px-3 py-2 text-xs">{disp.statusId}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(disp.qtyConceded)} / {formatQty(disp.qtyToRework)} / {formatQty(disp.qtyToReturn)} / {formatQty(disp.qtyScrapped)}</td>
+                          <td className="px-3 py-2 text-xs">{disp.reason ?? "-"}</td>
+                        </tr>
+                      ))}
+                      {orDetail.dispositions.length === 0 && (
+                        <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={5}>暂无处置单，请在「处置单」页提出</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        </Container>
+      )}
+
+      {tab === "disps" && (
+        <Container className="p-0">
+          <div className="space-y-4 px-6 py-4">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs">
+                检验单 ID / 单号 inspectionId
+                <input className={`${inputClass} w-40`} value={dpInspectionId} onChange={(e) => setDpInspectionId(e.target.value)} />
+              </label>
+              <Button variant="secondary" size="small" onClick={() => { if (dpInspectionId.trim()) void loadDpDetail(dpInspectionId.trim()) }}>载入检验单</Button>
+            </div>
+
+            <Heading level="h3">提出处置单</Heading>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs">
+                处置类型 dispositionType
+                <select className={`${inputClass} w-44`} value={dpForm.dispositionType} onChange={(e) => setDpForm({ ...dpForm, dispositionType: e.target.value })}>
+                  <option value="CONCESSION">CONCESSION 让步接收</option>
+                  <option value="REWORK">REWORK 返工</option>
+                  <option value="RETURN_SUPPLIER">RETURN_SUPPLIER 退供应商</option>
+                  <option value="SCRAP">SCRAP 报废</option>
+                  <option value="SORT_REINSPECT">SORT_REINSPECT 挑选重检</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                让步数 qtyConceded
+                <input className={`${inputClass} w-20`} value={dpForm.qtyConceded} onChange={(e) => setDpForm({ ...dpForm, qtyConceded: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                返工数 qtyToRework
+                <input className={`${inputClass} w-20`} value={dpForm.qtyToRework} onChange={(e) => setDpForm({ ...dpForm, qtyToRework: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                退货数 qtyToReturn
+                <input className={`${inputClass} w-20`} value={dpForm.qtyToReturn} onChange={(e) => setDpForm({ ...dpForm, qtyToReturn: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                报废数 qtyScrapped
+                <input className={`${inputClass} w-20`} value={dpForm.qtyScrapped} onChange={(e) => setDpForm({ ...dpForm, qtyScrapped: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                原因
+                <input className={`${inputClass} w-48`} value={dpForm.reason} onChange={(e) => setDpForm({ ...dpForm, reason: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                备注
+                <input className={`${inputClass} w-40`} value={dpForm.remarks} onChange={(e) => setDpForm({ ...dpForm, remarks: e.target.value })} />
+              </label>
+              <Button variant="secondary" size="small" onClick={() => { if (dpInspectionId.trim()) void createDisp(dpInspectionId.trim()) }}>提出处置单</Button>
+            </div>
+
+            {dpLoading && <Skeleton className="h-24 w-full" />}
+
+            {dpDetail && (
+              <div className="space-y-3">
+                <Text size="small" className="text-ui-fg-subtle">
+                  检验单 {dpDetail.order.inspectionNo}（{dpDetail.order.statusId}），不合格数 {formatQty(dpDetail.order.failQty)}
+                </Text>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="flex flex-col gap-1 text-xs">
+                    决策备注（批准/驳回共用）
+                    <input className={`${inputClass} w-48`} value={dpDecideRemarks} onChange={(e) => setDpDecideRemarks(e.target.value)} />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs">
+                    返工工单 reworkWorkEffortId（执行返工时用）
+                    <input className={`${inputClass} w-48`} value={dpRework} onChange={(e) => setDpRework(e.target.value)} />
+                  </label>
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                      <tr>
+                        <th className="px-3 py-2">处置单号</th>
+                        <th className="px-3 py-2">类型</th>
+                        <th className="px-3 py-2">状态</th>
+                        <th className="px-3 py-2">数量（让步/返工/退货/报废）</th>
+                        <th className="px-3 py-2">原因</th>
+                        <th className="px-3 py-2">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dpDetail.dispositions.map((disp) => (
+                        <tr key={String(disp.dispositionId)} className="border-t border-ui-border-base">
+                          <td className="px-3 py-2 font-mono text-xs">{disp.dispositionNo}</td>
+                          <td className="px-3 py-2 text-xs">{disp.dispositionType}</td>
+                          <td className="px-3 py-2 text-xs">{disp.statusId}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(disp.qtyConceded)} / {formatQty(disp.qtyToRework)} / {formatQty(disp.qtyToReturn)} / {formatQty(disp.qtyScrapped)}</td>
+                          <td className="px-3 py-2 text-xs">{disp.reason ?? "-"}</td>
+                          <td className="px-3 py-2">
+                            <div className="flex flex-wrap gap-1">
+                              <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void decideDisp(disp.dispositionId, "APPROVED")}>批准</button>
+                              <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void decideDisp(disp.dispositionId, "REJECTED")}>驳回</button>
+                              <button type="button" className="rounded border border-ui-border-base px-2 py-0.5 text-xs" onClick={() => void executeDisp(disp.dispositionId)}>执行</button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {dpDetail.dispositions.length === 0 && (
+                        <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={6}>该检验单暂无处置单</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            {!dpDetail && !dpLoading && (
+              <Text size="small" className="text-ui-fg-subtle">
+                输入检验单 ID 后点「载入检验单」，可对其提出处置单、批准/驳回、执行。
+              </Text>
+            )}
+          </div>
+        </Container>
+      )}
+
+      {tab === "stats" && (
+        <Container className="p-0">
+          <div className="space-y-4 px-6 py-4">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-xs">
+                统计视图
+                <select className={`${inputClass} w-44`} value={stView} onChange={(e) => setStView(e.target.value)}>
+                  <option value="check-sheet">检验汇总检查表 check-sheet</option>
+                  <option value="pareto">不良帕累托图 pareto</option>
+                  <option value="stratify">层别分析 stratify</option>
+                  <option value="histogram">直方图 histogram</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                检验类型
+                <select className={`${inputClass} w-28`} value={stInspectionType} onChange={(e) => setStInspectionType(e.target.value)}>
+                  <option value="">全部</option>
+                  {INSPECTION_TYPES.map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                工厂 faciltyId
+                <input className={`${inputClass} w-32`} value={stFacility} onChange={(e) => setStFacility(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                起始日期 dateFrom
+                <input className={`${inputClass} w-32`} value={stDateFrom} placeholder="2026-01-01" onChange={(e) => setStDateFrom(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                截止日期 dateTo
+                <input className={`${inputClass} w-32`} value={stDateTo} placeholder="2026-12-31" onChange={(e) => setStDateTo(e.target.value)} />
+              </label>
+              {(stView === "pareto" || stView === "stratify") && (
+                <label className="flex flex-col gap-1 text-xs">
+                  层别字段 strataBy
+                  <select className={`${inputClass} w-40`} value={stStrataBy} onChange={(e) => setStStrataBy(e.target.value)}>
+                    <option value="DEFECT_CODE">DEFECT_CODE 缺陷代码</option>
+                    <option value="ITEM_NAME">ITEM_NAME 检验项</option>
+                    <option value="WORK_EFFORT_ID">WORK_EFFORT_ID 工序</option>
+                  </select>
+                </label>
+              )}
+              {stView === "pareto" && (
+                <label className="flex flex-col gap-1 text-xs">
+                  前 N 项 topN
+                  <input className={`${inputClass} w-20`} value={stTopN} onChange={(e) => setStTopN(e.target.value)} />
+                </label>
+              )}
+              {stView === "histogram" && (
+                <label className="flex flex-col gap-1 text-xs">
+                  检验项 itemName
+                  <input className={`${inputClass} w-32`} value={stItemName} onChange={(e) => setStItemName(e.target.value)} />
+                </label>
+              )}
+              <Button variant="secondary" size="small" onClick={() => void loadStats()}>加载统计</Button>
+            </div>
+
+            {stLoading && <Skeleton className="h-24 w-full" />}
+
+            {stView === "check-sheet" && stCheck && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <StatCell label="检验单数" value={formatQty(stCheck.totals.orders)} />
+                  <StatCell label="已检数量" value={formatQty(stCheck.totals.inspectedQty)} />
+                  <StatCell label="不合格数" value={formatQty(stCheck.totals.failQty)} />
+                  <StatCell label="状态种类" value={String(Object.entries(stCheck.statusCounts).length)} />
+                </div>
+                <Text size="small" className="text-ui-fg-subtle">
+                  状态分布：{Object.entries(stCheck.statusCounts).map(([key, count]) => `${key}=${count}`).join("；") || "-"}
+                </Text>
+                <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                      <tr>
+                        <th className="px-3 py-2">检验单号</th>
+                        <th className="px-3 py-2">类型</th>
+                        <th className="px-3 py-2">产品</th>
+                        <th className="px-3 py-2">状态</th>
+                        <th className="px-3 py-2">已检</th>
+                        <th className="px-3 py-2">合格</th>
+                        <th className="px-3 py-2">不合格</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stCheck.rows.map((row) => (
+                        <tr key={String(row.inspectionId)} className="border-t border-ui-border-base">
+                          <td className="px-3 py-2 font-mono text-xs">{row.inspectionNo}</td>
+                          <td className="px-3 py-2 text-xs">{row.inspectionType}</td>
+                          <td className="px-3 py-2 text-xs">{row.productId}</td>
+                          <td className="px-3 py-2 text-xs">{row.statusId}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(row.inspectedQty)}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(row.passQty)}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(row.failQty)}</td>
+                        </tr>
+                      ))}
+                      {stCheck.rows.length === 0 && (
+                        <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={7}>暂无数据</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {stView === "pareto" && stPareto && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <StatCell label="缺陷总数" value={formatQty(stPareto.totalDefects)} />
+                  <StatCell label="层别数" value={String(stPareto.items.length)} />
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                      <tr>
+                        <th className="px-3 py-2">缺陷键</th>
+                        <th className="px-3 py-2">计数</th>
+                        <th className="px-3 py-2">占比 %</th>
+                        <th className="px-3 py-2">累计 %</th>
+                        <th className="px-3 py-2">关键少数</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stPareto.items.map((item) => (
+                        <tr key={item.key} className="border-t border-ui-border-base">
+                          <td className="px-3 py-2 font-mono text-xs">{item.key}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(item.count)}</td>
+                          <td className="px-3 py-2 text-xs">{formatMetric(item.percent)}</td>
+                          <td className="px-3 py-2 text-xs">{formatMetric(item.cumulativePercent)}</td>
+                          <td className="px-3 py-2 text-xs">{item.vitalFew ? "是" : "否"}</td>
+                        </tr>
+                      ))}
+                      {stPareto.items.length === 0 && (
+                        <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={5}>暂无数据</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {stView === "stratify" && stStratify && (
+              <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                    <tr>
+                      <th className="px-3 py-2">层别</th>
+                      <th className="px-3 py-2">不合格记录数</th>
+                      <th className="px-3 py-2">已检数量</th>
+                      <th className="px-3 py-2">不合格数</th>
+                      <th className="px-3 py-2">不良率</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stStratify.rows.map((row) => (
+                      <tr key={row.stratum} className="border-t border-ui-border-base">
+                        <td className="px-3 py-2 font-mono text-xs">{row.stratum}</td>
+                        <td className="px-3 py-2 text-xs">{formatQty(row.failRecords)}</td>
+                        <td className="px-3 py-2 text-xs">{formatQty(row.inspectedQty)}</td>
+                        <td className="px-3 py-2 text-xs">{formatQty(row.failQty)}</td>
+                        <td className="px-3 py-2 text-xs">{formatMetric(row.defectRate)}</td>
+                      </tr>
+                    ))}
+                    {stStratify.rows.length === 0 && (
+                      <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={5}>暂无数据</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {stView === "histogram" && stHistogram && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <StatCell label="样本数 n" value={formatQty(stHistogram.n)} />
+                  <StatCell label="检验项" value={stHistogram.itemName ?? "-"} />
+                  <StatCell label="均值" value={formatMetric(stHistogram.mean)} />
+                  <StatCell label="标准差" value={formatMetric(stHistogram.stdDev)} />
+                  <StatCell label="最小值" value={formatMetric(stHistogram.min)} />
+                  <StatCell label="最大值" value={formatMetric(stHistogram.max)} />
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-ui-border-base">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ui-bg-subtle text-ui-fg-subtle">
+                      <tr>
+                        <th className="px-3 py-2">组号</th>
+                        <th className="px-3 py-2">区间下界</th>
+                        <th className="px-3 py-2">区间上界</th>
+                        <th className="px-3 py-2">频数</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stHistogram.bins.map((bin) => (
+                        <tr key={String(bin.binIndex)} className="border-t border-ui-border-base">
+                          <td className="px-3 py-2 font-mono text-xs">{bin.binIndex}</td>
+                          <td className="px-3 py-2 text-xs">{formatMetric(bin.from)}</td>
+                          <td className="px-3 py-2 text-xs">{formatMetric(bin.to)}</td>
+                          <td className="px-3 py-2 text-xs">{formatQty(bin.count)}</td>
+                        </tr>
+                      ))}
+                      {stHistogram.bins.length === 0 && (
+                        <tr><td className="px-3 py-6 text-center text-ui-fg-subtle" colSpan={4}>暂无数据</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            {!stLoading && !stCheck && !stPareto && !stStratify && !stHistogram && (
+              <Text size="small" className="text-ui-fg-subtle">
+                选择视图与过滤条件后点击「加载统计」。
               </Text>
             )}
           </div>
