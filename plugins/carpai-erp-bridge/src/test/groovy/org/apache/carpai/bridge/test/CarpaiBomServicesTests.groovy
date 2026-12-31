@@ -107,7 +107,7 @@ class CarpaiBomServicesTests implements JupiterTestHelper {
         getDelegator().create('WorkEffort', [
                 workEffortId      : routingId,
                 workEffortTypeId  : 'ROUTING',
-                currentStatusId   : 'WEPR_APPROVED',
+                currentStatusId   : 'WEPR_PLANNING',
                 workEffortName    : 'UT BOM 工艺路线',
                 estimatedStartDate: org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
         ])
@@ -115,17 +115,19 @@ class CarpaiBomServicesTests implements JupiterTestHelper {
             getDelegator().create('WorkEffort', [
                     workEffortId      : stepId,
                     workEffortTypeId  : 'ROU_TASK',
-                    currentStatusId   : 'WEPR_APPROVED',
+                    currentStatusId   : 'WEPR_PLANNING',
                     workEffortName    : "UT 工序 ${stepId}",
                     estimatedStartDate: org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
             ])
         }
         getDelegator().create('WorkEffortAssoc', [
                 workEffortIdFrom: routingId, workEffortIdTo: stepId1,
+                workEffortAssocTypeId: 'ROUTING_COMPONENT',
                 sequenceNum     : 1L, fromDate: org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
         ])
         getDelegator().create('WorkEffortAssoc', [
                 workEffortIdFrom: routingId, workEffortIdTo: stepId2,
+                workEffortAssocTypeId: 'ROUTING_COMPONENT',
                 sequenceNum     : 2L, fromDate: org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
         ])
         Map routing = callBom('admin', 'carpaiBomRouting', [routingWorkEffortId: routingId])
