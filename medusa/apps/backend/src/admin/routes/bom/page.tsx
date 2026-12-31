@@ -66,7 +66,7 @@ function layoutTree(
   }
 }
 
-export default function BomPage() {
+const BomPage = () => {
   const [mode, setMode] = useState<Mode>("explode")
   const [productId, setProductId] = useState("")
   const [maxDepth, setMaxDepth] = useState<number>(5)
@@ -325,3 +325,5 @@ export default function BomPage() {
 export const config = defineRouteConfig({
   label: "BOM 可视化",
 })
+
+export default BomPage

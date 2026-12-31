@@ -71,7 +71,7 @@ function pctText(v?: number | null): string {
   return v === null || v === undefined ? "—" : `${v.toFixed(2)}%`
 }
 
-export function ReportsPage() {
+const ReportsPage = () => {
   const [tab, setTab] = useState<Tab>("efficiency")
   const [facility, setFacility] = useState("")
   const [appliedFacility, setAppliedFacility] = useState("")
@@ -104,7 +104,6 @@ export function ReportsPage() {
     } finally {
       setEffLoading(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appliedFacility, dateFrom, dateTo])
 
   const loadQual = useCallback(async () => {
@@ -117,7 +116,6 @@ export function ReportsPage() {
     } finally {
       setQualLoading(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appliedFacility, dateFrom, dateTo])
 
   const loadCost = useCallback(async () => {
@@ -130,7 +128,6 @@ export function ReportsPage() {
     } finally {
       setCostLoading(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appliedFacility, dateFrom, dateTo])
 
   // 切 tab 懒加载对应模板
@@ -138,7 +135,6 @@ export function ReportsPage() {
     if (tab === "efficiency" && eff === null && !effLoading) void loadEff()
     if (tab === "quality" && qual === null && !qualLoading) void loadQual()
     if (tab === "cost" && cost === null && !costLoading) void loadCost()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab])
 
   const applyFilters = () => {

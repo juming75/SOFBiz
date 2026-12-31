@@ -63,7 +63,7 @@ function Kpi({
   )
 }
 
-export function EfficiencyPage() {
+const EfficiencyPage = () => {
   const [tab, setTab] = useState<Tab>("overview")
   const [facility, setFacility] = useState("")
   const [appliedFacility, setAppliedFacility] = useState("")
