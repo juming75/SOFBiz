@@ -27,6 +27,31 @@ import type {
   QcLotJudgeResult,
   QcLotJudgesQuery,
   QcLotJudgesResult,
+  QcDispositionCreateRequest,
+  QcDispositionCreateResult,
+  QcDispositionDecideRequest,
+  QcDispositionExecuteRequest,
+  QcDispositionResult,
+  QcOrderActionResult,
+  QcOrderCreateRequest,
+  QcOrderCreateResult,
+  QcOrderDetail,
+  QcOrderList,
+  QcOrderSubmitRequest,
+  QcOrderSubmitResult,
+  QcPlanDetail,
+  QcPlanList,
+  QcPlanSaveRequest,
+  QcPlanSaveResult,
+  QcPlanView,
+  QcCheckSheetResult,
+  QcHistogramQuery,
+  QcHistogramResult,
+  QcParetoQuery,
+  QcParetoResult,
+  QcStatsQuery,
+  QcStratifyQuery,
+  QcStratifResult,
   QcPlanRevisionDetail,
   QcPlanRevisionList,
   QcPlanRevisionPublishResult,
@@ -68,6 +93,36 @@ export interface OrgAdapter {
   getQcCapability(query?: QcCapabilityQuery): Promise<QcCapabilityData>
   jugeQcLot(payload: QcLotJudgeRequest): Promise<QcLotJudgeResult>
   listQcLotJudgements(query: QcLotJudgesQuery): Promise<QcLotJudgesResult>
+  listQcPlans(query?: Record<string, unknown>): Promise<QcPlanList>
+  saveQcPlan(payload: QcPlanSaveRequest): Promise<QcPlanSaveResult>
+  getQcPlan(planId: string | number): Promise<QcPlanDetail>
+  activateQcPlan(planId: string | number): Promise<{ plan: QcPlanView }>
+  disableQcPlan(planId: string | number): Promise<{ plan: QcPlanView }>
+  listQcOrders(query?: Record<string, unknown>): Promise<QcOrderList>
+  createQcOrder(payload: QcOrderCreateRequest): Promise<QcOrderCreateResult>
+  getQcOrder(inspectionId: string | number): Promise<QcOrderDetail>
+  startQcOrder(inspectionId: string | number): Promise<QcOrderActionResult>
+  submitQcOrderResult(
+    inspectionId: string | number,
+    payload: QcOrderSubmitRequest
+  ): Promise<QcOrderSubmitResult>
+  cancelQcOrder(inspectionId: string | number, remarks?: string): Promise<QcOrderActionResult>
+  createQcDisposition(
+    inspectionId: string | number,
+    payload: QcDispositionCreateRequest
+  ): Promise<QcDispositionCreateResult>
+  decideQcDisposition(
+    dispositionId: string | number,
+    payload: QcDispositionDecideRequest
+  ): Promise<QcDispositionResult>
+  executeQcDisposition(
+    dispositionId: string | number,
+    payload?: QcDispositionExecuteRequest
+  ): Promise<QcDispositionResult>
+  getQcCheckSheet(query?: QcStatsQuery): Promise<QcCheckSheetResult>
+  getQcPareto(query?: QcParetoQuery): Promise<QcParetoResult>
+  getQcStratify(query?: QcStratifyQuery): Promise<QcStratifResult>
+  getQcHistogram(query?: QcHistogramQuery): Promise<QcHistogramResult>
 }
 
 export function resolveOrgAdapter(req: MedusaRequest): OrgAdapter {

@@ -62,6 +62,31 @@ import type {
   QcLotJudgeResult,
   QcLotJudgesQuery,
   QcLotJudgesResult,
+  QcDispositionCreateRequest,
+  QcDispositionCreateResult,
+  QcDispositionDecideRequest,
+  QcDispositionExecuteRequest,
+  QcDispositionResult,
+  QcPlanDetail,
+  QcPlanList,
+  QcPlanSaveRequest,
+  QcPlanSaveResult,
+  QcPlanView,
+  QcOrderActionResult,
+  QcOrderList,
+  QcOrderCreateRequest,
+  QcOrderCreateResult,
+  QcOrderDetail,
+  QcOrderSubmitRequest,
+  QcOrderSubmitResult,
+  QcCheckSheetResult,
+  QcHistogramQuery,
+  QcHistogramResult,
+  QcParetoQuery,
+  QcParetoResult,
+  QcStatsQuery,
+  QcStratifyQuery,
+  QcStratifResult,
   QcPlanRevisionDetail,
   QcPlanRevisionList,
   QcPlanRevisionPublishResult,
@@ -1337,16 +1362,167 @@ export class OfbizClient {
       path: `/carpai/qc/v1/analysis/judge-lots${buildQuery(toBakendQcParams(query))}`,
     })
   }
+
+  // ── QC 方案库（写操作） ──
+
+  listQcPlans(query: Record<string, unknown> = {}): Promise<QcPlanList> {
+    return this.request<QcPlanList>({
+      path: `/carpai/qc/v1/plans${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+
+  saveQcPlan(payload: QcPlanSaveRequest): Promise<QcPlanSaveResult> {
+    return this.request<QcPlanSaveResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/plans`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  getQcPlan(planId: string | number): Promise<QcPlanDetail> {
+    return this.request<QcPlanDetail>({
+      path: `/carpai/qc/v1/plans/${encodeURIComponent(String(planId))}`,
+    })
+  }
+
+  activateQcPlan(planId: string | number): Promise<{ plan: QcPlanView }> {
+    return this.request<{ plan: QcPlanView }>({
+      method: "POST",
+      path: `/carpai/qc/v1/plans/${encodeURIComponent(String(planId))}/activate`,
+      body: {},
+    })
+  }
+
+  disableQcPlan(planId: string | number): Promise<{ plan: QcPlanView }> {
+    return this.request<{ plan: QcPlanView }>({
+      method: "POST",
+      path: `/carpai/qc/v1/plans/${encodeURIComponent(String(planId))}/disable`,
+      body: {},
+    })
+  }
+
+  // ── QC 检验单（写操作） ──
+
+  listQcOrders(query: Record<string, unknown> = {}): Promise<QcOrderList> {
+    return this.request<QcOrderList>({
+      path: `/carpai/qc/v1/orders${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+
+  createQcOrder(payload: QcOrderCreateRequest): Promise<QcOrderCreateResult> {
+    return this.request<QcOrderCreateResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/orders`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  getQcOrder(inspectionId: string | number): Promise<QcOrderDetail> {
+    return this.request<QcOrderDetail>({
+      path: `/carpai/qc/v1/orders/${encodeURIComponent(String(inspectionId))}`,
+    })
+  }
+
+  startQcOrder(inspectionId: string | number): Promise<QcOrderActionResult> {
+    return this.request<QcOrderActionResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/orders/${encodeURIComponent(String(inspectionId))}/start`,
+      body: {},
+    })
+  }
+
+  submitQcOrderResult(
+    inspectionId: string | number,
+    payload: QcOrderSubmitRequest
+  ): Promise<QcOrderSubmitResult> {
+    return this.request<QcOrderSubmitResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/orders/${encodeURIComponent(String(inspectionId))}/result`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  cancelQcOrder(
+    inspectionId: string | number,
+    remarks?: string
+  ): Promise<QcOrderActionResult> {
+    return this.request<QcOrderActionResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/orders/${encodeURIComponent(String(inspectionId))}/cancel`,
+      body: toBakendQcParams({ remarks }),
+    })
+  }
+
+  // ── QC 处置单（写操作） ──
+
+  createQcDisposition(
+    inspectionId: string | number,
+    payload: QcDispositionCreateRequest
+  ): Promise<QcDispositionCreateResult> {
+    return this.request<QcDispositionCreateResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/orders/${encodeURIComponent(String(inspectionId))}/dispositions`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  decideQcDisposition(
+    dispositionId: string | number,
+    payload: QcDispositionDecideRequest
+  ): Promise<QcDispositionResult> {
+    return this.request<QcDispositionResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/dispositions/${encodeURIComponent(String(dispositionId))}/decide`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  executeQcDisposition(
+    dispositionId: string | number,
+    payload: QcDispositionExecuteRequest = {}
+  ): Promise<QcDispositionResult> {
+    return this.request<QcDispositionResult>({
+      method: "POST",
+      path: `/carpai/qc/v1/dispositions/${encodeURIComponent(String(dispositionId))}/execute`,
+      body: toBakendQcParams(payload),
+    })
+  }
+
+  // ── QC 统计 4 图 ──
+
+  getQcCheckSheet(query: QcStatsQuery = {}): Promise<QcCheckSheetResult> {
+    return this.request<QcCheckSheetResult>({
+      path: `/carpai/qc/v1/analysis/check-sheet${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+
+  getQcPareto(query: QcParetoQuery = {}): Promise<QcParetoResult> {
+    return this.request<QcParetoResult>({
+      path: `/carpai/qc/v1/analysis/pareto${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+
+  getQcStratify(query: QcStratifyQuery = {}): Promise<QcStratifResult> {
+    return this.request<QcStratifResult>({
+      path: `/carpai/qc/v1/analysis/stratify${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
+
+  getQcHistogram(query: QcHistogramQuery = {}): Promise<QcHistogramResult> {
+    return this.request<QcHistogramResult>({
+      path: `/carpai/qc/v1/analysis/histogram${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
 }
 
-/** 管理端字段名（facilityId）→ OFBiz servicedef 字段名（faciltyId）；空值剔除。 */
+/** 管理端字段名（facilityId）→ OFBiz servicedef 字段名（facilityId）；空值剔除。 */
 function toBakendQcParams(params: Record<string, unknown>): Record<string, string | number | undefined> {
   const out: Record<string, string | number | undefined> = {}
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === '') {
       continue
     }
-    const mapped = key === 'facilityId' ? 'faciltyId' : key
+    const mapped = key
     out[mapped] = value as string | number
   }
   return out

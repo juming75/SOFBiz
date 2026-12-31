@@ -8,7 +8,7 @@ import {
 const AQL_VALUES = ["0.25", "0.4", "0.65", "1.0", "1.5", "2.5", "4.0"]
 
 /**
- * QC AQL 批次判定记录 + 当前转移状态代理：GET /admin/qc/judge-lots?productId=&aql=&inspectionType=&faciltyId=&limit=
+ * QC AQL 批次判定记录 + 当前转移状态代理：GET /admin/qc/judge-lots?productId=&aql=&inspectionType=&facilityId=&limit=
  * → OFBiz /carpai/qc/v1/analysis/judge-lots（judments 按 judjeId 正序 + state 严格度/转移得分/窗口）。
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
@@ -31,7 +31,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       productId,
       aql,
       inspectionType: queryScalar(query.inspectionType),
-      faciltyId: queryScalar(query.faciltyId) ?? queryScalar(query.facilityId),
+      facilityId: queryScalar(query.facilityId) ?? queryScalar(query.facilityId),
       limit: queryScalar(query.limit),
     })
     res.json(result)

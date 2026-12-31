@@ -9,7 +9,7 @@ const AQL_VALUES = ["0.25", "0.4", "0.65", "1.0", "1.5", "2.5", "4.0"]
 
 /**
  * QC AQL 批次判定 + 转移规则代理：POST /admin/qc/judge-lot
- * 体：{ inspectionType?, productId, faciltyId?, aql, lotSize, defectQty, lotId?, aproveReduced?, restart?, remarks? }
+ * 体：{ inspectionType?, productId, facilityId?, aql, lotSize, defectQty, lotId?, aproveReduced?, restart?, remarks? }
  * → OFBiz /carpai/qc/v1/analysis/judge-lot（判接收/不接收，应用加严/放宽转移并写判定记录）。
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
@@ -41,7 +41,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const result = await resolveOrgAdapter(req).jugeQcLot({
       inspectionType: bodyString(body, "inspectionType") || undefined,
       productId,
-      faciltyId: bodyString(body, "faciltyId", "facilityId") || undefined,
+      facilityId: bodyString(body, "facilityId", "facilityId") || undefined,
       aql,
       lotSize,
       defectQty: defectQty,

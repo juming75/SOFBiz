@@ -63,6 +63,31 @@ import type {
   QcLotJudgeResult,
   QcLotJudgesQuery,
   QcLotJudgesResult,
+  QcDispositionCreateRequest,
+  QcDispositionCreateResult,
+  QcDispositionDecideRequest,
+  QcDispositionExecuteRequest,
+  QcDispositionResult,
+  QcOrderActionResult,
+  QcOrderCreateRequest,
+  QcOrderCreateResult,
+  QcOrderDetail,
+  QcOrderList,
+  QcOrderSubmitRequest,
+  QcOrderSubmitResult,
+  QcPlanDetail,
+  QcPlanList,
+  QcPlanSaveRequest,
+  QcPlanSaveResult,
+  QcPlanView,
+  QcCheckSheetResult,
+  QcHistogramQuery,
+  QcHistogramResult,
+  QcParetoQuery,
+  QcParetoResult,
+  QcStatsQuery,
+  QcStratifyQuery,
+  QcStratifResult,
   QcPlanRevisionDetail,
   QcPlanRevisionList,
   QcPlanRevisionPublishResult,
@@ -292,6 +317,93 @@ class OfbizAdapterModuleService extends MedusaService({
 
   listQcLotJudgements(query: QcLotJudgesQuery): Promise<QcLotJudgesResult> {
     return this.client.listQcLotJudgements(query)
+  }
+
+  listQcPlans(query: Record<string, unknown> = {}): Promise<QcPlanList> {
+    return this.client.listQcPlans(query)
+  }
+
+  saveQcPlan(payload: QcPlanSaveRequest): Promise<QcPlanSaveResult> {
+    return this.client.saveQcPlan(payload)
+  }
+
+  getQcPlan(planId: string | number): Promise<QcPlanDetail> {
+    return this.client.getQcPlan(planId)
+  }
+
+  activateQcPlan(planId: string | number): Promise<{ plan: QcPlanView }> {
+    return this.client.activateQcPlan(planId)
+  }
+
+  disableQcPlan(planId: string | number): Promise<{ plan: QcPlanView }> {
+    return this.client.disableQcPlan(planId)
+  }
+
+  listQcOrders(query: Record<string, unknown> = {}): Promise<QcOrderList> {
+    return this.client.listQcOrders(query)
+  }
+
+  createQcOrder(payload: QcOrderCreateRequest): Promise<QcOrderCreateResult> {
+    return this.client.createQcOrder(payload)
+  }
+
+  getQcOrder(inspectionId: string | number): Promise<QcOrderDetail> {
+    return this.client.getQcOrder(inspectionId)
+  }
+
+  startQcOrder(inspectionId: string | number): Promise<QcOrderActionResult> {
+    return this.client.startQcOrder(inspectionId)
+  }
+
+  submitQcOrderResult(
+    inspectionId: string | number,
+    payload: QcOrderSubmitRequest
+  ): Promise<QcOrderSubmitResult> {
+    return this.client.submitQcOrderResult(inspectionId, payload)
+  }
+
+  cancelQcOrder(
+    inspectionId: string | number,
+    remarks?: string
+  ): Promise<QcOrderActionResult> {
+    return this.client.cancelQcOrder(inspectionId, remarks)
+  }
+
+  createQcDisposition(
+    inspectionId: string | number,
+    payload: QcDispositionCreateRequest
+  ): Promise<QcDispositionCreateResult> {
+    return this.client.createQcDisposition(inspectionId, payload)
+  }
+
+  decideQcDisposition(
+    dispositionId: string | number,
+    payload: QcDispositionDecideRequest
+  ): Promise<QcDispositionResult> {
+    return this.client.decideQcDisposition(dispositionId, payload)
+  }
+
+  executeQcDisposition(
+    dispositionId: string | number,
+    payload: QcDispositionExecuteRequest = {}
+  ): Promise<QcDispositionResult> {
+    return this.client.executeQcDisposition(dispositionId, payload)
+  }
+
+  getQcCheckSheet(query: QcStatsQuery = {}): Promise<QcCheckSheetResult> {
+    return this.client.getQcCheckSheet(query)
+  }
+
+  getQcPareto(query: QcParetoQuery = {}): Promise<QcParetoResult> {
+    return this.client.getQcPareto(query)
+  }
+
+  getQcStratify(query: QcStratifyQuery = {}): Promise<QcStratifResult> {
+    return this.client.getQcStratify(query)
+  }
+
+  getQcHistogram(query: QcHistogramQuery = {}): Promise<QcHistogramResult> {
+    return this.client.getQcHistogram(query)
   }
 
   setFacilityMappingStatus(

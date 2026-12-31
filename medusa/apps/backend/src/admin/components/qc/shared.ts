@@ -5,6 +5,30 @@
  */
 
 import { mesFetch } from "../mes/shared"
+import type {
+  QcPlanDetail,
+  QcPlanList,
+  QcPlanSaveRequest,
+  QcPlanSaveResult,
+  QcOrderActionResult,
+  QcOrderCreateRequest,
+  QcOrderCreateResult,
+  QcOrderDetail,
+  QcOrderList,
+  QcOrderSubmitRequest,
+  QcOrderSubmitResult,
+  QcDispositionCreateRequest,
+  QcDispositionCreateResult,
+  QcDispositionResult,
+  QcCheckSheetResult,
+  QcHistogramQuery,
+  QcHistogramResult,
+  QcParetoQuery,
+  QcParetoResult,
+  QcStatsQuery,
+  QcStratifyQuery,
+  QcStratifResult,
+} from "../../../modules/ofbiz-adapter/types"
 
 function queryString(query: Record<string, unknown>): string {
   const search = new URLSearchParams()
@@ -70,7 +94,7 @@ export function getQcControlChart(
   query: {
     chartType?: string
     inspectionType?: string
-    faciltyId?: string
+    facilityId?: string
     itemName?: string
     dateFrom?: string
     dateTo?: string
@@ -112,7 +136,7 @@ export function getQcCapability(
     usl?: number | string
     lsl?: number | string
     inspectionType?: string
-    faciltyId?: string
+    facilityId?: string
     itemName?: string
     dateFrom?: string
     dateTo?: string
@@ -183,7 +207,7 @@ export interface QcLotJudgesResult {
 export interface QcLotJudgeInput {
   inspectionType?: string
   productId: string
-  faciltyId?: string
+  facilityId?: string
   aql: string
   lotSize: number
   defectQty: number
@@ -205,8 +229,128 @@ export function listQcLotJudgements(query: {
   productId: string
   aql: string
   inspectionType?: string
-  faciltyId?: string
+  facilityId?: string
   limit?: number
 }): Promise<QcLotJudgesResult> {
   return mesFetch(`/admin/qc/judge-lots${queryString(query)}`)
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// QC 方案库 / 检验单 / 处置单 / 统计 4 图（写操作与统计）
+// ──────────────────────────────────────────────────────────────────────
+
+export function listQcPlans(query: Record<string, unknown> = {}): Promise<QcPlanList> {
+  return mesFetch(`/admin/qc/plans${queryString(query)}`)
+}
+
+export function saveQcPlan(payload: QcPlanSaveRequest): Promise<QcPlanSaveResult> {
+  return mesFetch(`/admin/qc/plans`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function getQcPlan(planId: string | number): Promise<QcPlanDetail> {
+  return mesFetch(`/admin/qc/plans/${planId}`)
+}
+
+export function activateQcPlan(planId: string | number): Promise<{ plan: unknown }> {
+  return mesFetch(`/admin/qc/plans/${planId}/activate`, { method: "POST", body: "{}" })
+}
+
+export function disableQcPlan(planId: string | number): Promise<{ plan: unknown }> {
+  return mesFetch(`/admin/qc/plans/${planId}/disable`, { method: "POST", body: "{}" })
+}
+
+export function listQcOrders(query: Record<string, unknown> = {}): Promise<QcOrderList> {
+  return mesFetch(`/admin/qc/orders${queryString(query)}`)
+}
+
+export function createQcOrder(payload: QcOrderCreateRequest): Promise<QcOrderCreateResult> {
+  return mesFetch(`/admin/qc/orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function getQcOrder(inspectionId: string | number): Promise<QcOrderDetail> {
+  return mesFetch(`/admin/qc/orders/${inspectionId}`)
+}
+
+export function startQcOrder(inspectionId: string | number): Promise<QcOrderActionResult> {
+  return mesFetch(`/admin/qc/orders/${inspectionId}/start`, { method: "POST", body: "{}" })
+}
+
+export function submitQcOrderResult(
+  inspectionId: string | number,
+  payload: QcOrderSubmitRequest
+): Promise<QcOrderSubmitResult> {
+  return mesFetch(`/admin/qc/orders/${inspectionId}/result`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function cancelQcOrder(
+  inspectionId: string | number,
+  remarks?: string
+): Promise<QcOrderActionResult> {
+  return mesFetch(`/admin/qc/orders/${inspectionId}/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ remarks }),
+  })
+}
+
+export function createQcDisposition(
+  inspectionId: string | number,
+  payload: QcDispositionCreateRequest
+): Promise<QcDispositionCreateResult> {
+  return mesFetch(`/admin/qc/orders/${inspectionId}/dispositions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function decideQcDisposition(
+  dispositionId: string | number,
+  decision: string,
+  remarks?: string
+): Promise<QcDispositionResult> {
+  return mesFetch(`/admin/qc/dispositions/${dispositionId}/decide`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ decision, remarks }),
+  })
+}
+
+export function executeQcDisposition(
+  dispositionId: string | number,
+  reworkWorkEffortId?: string
+): Promise<QcDispositionResult> {
+  return mesFetch(`/admin/qc/dispositions/${dispositionId}/execute`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reworkWorkEffortId }),
+  })
+}
+
+export function getQcCheckSheet(query: QcStatsQuery = {}): Promise<QcCheckSheetResult> {
+  return mesFetch(`/admin/qc/stats/check-sheet${queryString(query)}`)
+}
+
+export function getQcPareto(query: QcParetoQuery = {}): Promise<QcParetoResult> {
+  return mesFetch(`/admin/qc/stats/pareto${queryString(query)}`)
+}
+
+export function getQcStratify(query: QcStratifyQuery = {}): Promise<QcStratifResult> {
+  return mesFetch(`/admin/qc/stats/stratify${queryString(query)}`)
+}
+
+export function getQcHistogram(query: QcHistogramQuery = {}): Promise<QcHistogramResult> {
+  return mesFetch(`/admin/qc/stats/histogram${queryString(query)}`)
 }

@@ -904,7 +904,6 @@ export type QcChartType = 'XBAR_R' | 'XBAR_S' | 'I_MR' | 'P' | 'C' | 'U'
 export interface QcControlChartQuery {
   chartType?: QcChartType | string
   inspectionType?: string
-  faciltyId?: string
   facilityId?: string
   itemName?: string
   dateFrom?: string
@@ -955,7 +954,6 @@ export interface QcCapabilityQuery {
   usl?: number | string
   lsl?: number | string
   inspectionType?: string
-  faciltyId?: string
   facilityId?: string
   itemName?: string
   dateFrom?: string
@@ -994,7 +992,6 @@ export interface QcCapabilityData {
 export interface QcLotJudgeRequest {
   inspectionType?: string
   productId: string
-  faciltyId?: string
   facilityId?: string
   aql: string | number
   lotSize: number | string
@@ -1056,7 +1053,6 @@ export interface QcLotJudgeResult {
 export interface QcLotJudgesQuery {
   inspectionType?: string
   productId: string
-  faciltyId?: string
   facilityId?: string
   aql: string | number
   limit?: number | string
@@ -1071,4 +1067,350 @@ export interface QcLotJudgesResult {
   total: number
   state: QcLotJudgeStateView
   judments: QcLotJudgementView[]
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// QC 方案库 / 检验单 / 处置单（管理端写操作；字段对齐 CarpaiQcSupport.*View）
+// ──────────────────────────────────────────────────────────────────────
+
+export interface QcPlanView {
+  planId: string | number
+  planName: string
+  planVersion: number
+  inspectionType: string
+  productId?: string | null
+  facilityId?: string | null
+  samplingType: string
+  sampleQty?: number | null
+  aqlCode?: string | null
+  statusId: string
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface QcPlanItemView {
+  planItemId: string | number
+  planId: string | number
+  seqId: string
+  itemName: string
+  itemType?: string | null
+  standardDesc?: string | null
+  targetValue?: number | null
+  upperTolerance?: number | null
+  lowerTolerance?: number | null
+  unit?: string | null
+  criticalFlag?: string | null
+  requiredFlag?: string | null
+}
+
+export interface QcPlanItemInput {
+  seqId?: string
+  itemName: string
+  itemType?: string
+  standardDesc?: string
+  targetValue?: number | string
+  upperTolerance?: number | string
+  lowerTolerance?: number | string
+  unit?: string
+  criticalFlag?: string
+  requiredFlag?: string
+}
+
+export interface QcPlanSaveRequest {
+  planId?: string | number
+  inspectionType: string
+  planName: string
+  samplingType?: string
+  sampleQty?: number | string
+  planVersion?: number | string
+  productId?: string
+  facilityId?: string
+  aqlCode?: string
+  remarks?: string
+  items?: QcPlanItemInput[]
+  [key: string]: unknown
+}
+
+export interface QcPlanList {
+  items: QcPlanView[]
+  count: number
+}
+
+export interface QcPlanSaveResult {
+  plan: QcPlanView
+  items: QcPlanItemView[]
+  created?: boolean
+}
+
+export interface QcPlanDetail {
+  plan: QcPlanView
+  items: QcPlanItemView[]
+}
+
+export interface QcOrderView {
+  inspectionId: string | number
+  inspectionNo: string
+  inspectionType: string
+  sourceType?: string | null
+  sourceRefId?: string | null
+  workEffortId?: string | null
+  opSeqId?: number | null
+  productId: string
+  lotId?: string | null
+  snId?: string | null
+  planId?: string | number | null
+  planVersion?: number | null
+  planRevisionId?: string | null
+  sourceQty?: number | null
+  sampleQty?: number | null
+  inspectedQty?: number | null
+  passQty?: number | null
+  failQty?: number | null
+  statusId: string
+  inspectorPartyId?: string | null
+  facilityId?: string | null
+  dispositionId?: string | number | null
+  plannedDate?: string | null
+  actualStartTs?: string | null
+  actualEndTs?: string | null
+  remarks?: string | null
+  createdDate?: string | null
+}
+
+export interface QcOrderList {
+  items: QcOrderView[]
+  count: number
+}
+
+export interface QcOrderRecordView {
+  qcRecordId: string | number
+  inspectionId: string | number
+  seqId: string
+  planItemId?: string | number | null
+  itemName: string
+  itemType?: string | null
+  standardDesc?: string | null
+  targetValue?: number | null
+  upperTolerance?: number | null
+  lowerTolerance?: number | null
+  measuredValue?: number | null
+  unit?: string | null
+  verdict: string
+  defectCode?: string | null
+  defectQty?: number | null
+  remark?: string | null
+  sourceFlag?: string | null
+  recordedBy?: string | null
+  recordedTs?: string | null
+}
+
+export interface QcOrderDetail {
+  order: QcOrderView
+  records: QcOrderRecordView[]
+  dispositions: QcDispositionView[]
+  plan?: QcPlanView | null
+}
+
+export interface QcOrderCreateRequest {
+  inspectionType: string
+  sourceType?: string
+  productId: string
+  sourceQty: number | string
+  workEffortId?: string
+  opSeqId?: number | string
+  inspectorPartyId?: string
+  facilityId?: string
+  plannedDate?: string
+  planId?: string | number
+  planRevisionId?: string
+  sampleQty?: number | string
+  lotId?: string
+  snId?: string
+  sourceRefId?: string
+  remarks?: string
+  [key: string]: unknown
+}
+
+export interface QcOrderCreateResult {
+  order: QcOrderView
+  plan?: QcPlanView | null
+}
+
+export interface QcOrderRecordInput {
+  seqId?: string
+  planItemId?: string | number
+  itemName: string
+  itemType?: string
+  standardDesc?: string
+  targetValue?: number | string
+  upperTolerance?: number | string
+  lowerTolerance?: number | string
+  unit?: string
+  measuredValue?: number | string
+  verdict: string
+  defectCode?: string
+  defectQty?: number | string
+  remark?: string
+}
+
+export interface QcOrderSubmitRequest {
+  records: QcOrderRecordInput[]
+  completed?: boolean | string
+  remarks?: string
+  [key: string]: unknown
+}
+
+export interface QcOrderSubmitResult {
+  inspectionId: string | number
+  inspectionNo: string
+  statusId: string
+  finalized: boolean
+  inspectedQty: number
+  passQty: number
+  failQty: number
+  sampleQty?: number | null
+  touchedSeqs?: string[]
+}
+
+export interface QcOrderActionResult {
+  order: QcOrderView
+}
+
+export interface QcOrderCancelRequest {
+  remarks?: string
+}
+
+export interface QcDispositionView {
+  dispositionId: string | number
+  dispositionNo: string
+  inspectionId: string | number
+  failQty?: number | null
+  dispositionType: string
+  qtyConceded?: number | null
+  qtyToRework?: number | null
+  qtyToReturn?: number | null
+  qtyScrapped?: number | null
+  reason?: string | null
+  statusId: string
+  proposedBy?: string | null
+  proposedTs?: string | null
+  decidedBy?: string | null
+  decidedTs?: string | null
+  executedTs?: string | null
+  reworkWorkEffortId?: string | null
+  remarks?: string | null
+  createdDate?: string | null
+}
+
+export interface QcDispositionCreateRequest {
+  dispositionType: string
+  qtyConceded?: number | string
+  qtyToRework?: number | string
+  qtyToReturn?: number | string
+  qtyScrapped?: number | string
+  reason?: string
+  remarks?: string
+  [key: string]: unknown
+}
+
+export interface QcDispositionCreateResult {
+  disposition: QcDispositionView
+}
+
+export interface QcDispositionDecideRequest {
+  decision: "APPROVED" | "REJECTED" | string
+  remarks?: string
+  [key: string]: unknown
+}
+
+export interface QcDispositionExecuteRequest {
+  reworkWorkEffortId?: string
+  [key: string]: unknown
+}
+
+export interface QcDispositionResult {
+  disposition: QcDispositionView
+  orderStatusId?: string
+}
+
+// ── 统计 4 图（check-sheet / pareto / stratefy / histogram） ──
+
+export interface QcStatsQuery {
+  inspectionType?: string
+  facilityId?: string
+  dateFrom?: string
+  dateTo?: string
+  [key: string]: unknown
+}
+
+export interface QcCheckSheetTotals {
+  orders: number
+  inspectedQty: number
+  failQty: number
+}
+
+export interface QcCheckSheetResult {
+  filters: Record<string, unknown>
+  totals: QcCheckSheetTotals
+  statusCounts: Record<string, number>
+  rows: QcOrderView[]
+}
+
+export interface QcStratifyQuery extends QcStatsQuery {
+  strateby?: string
+  strataBy?: string
+}
+
+export interface QcParetoItem {
+  key: string
+  count: number
+  percent: number
+  cumulativePercent: number
+  vitalFew: boolean
+}
+
+export interface QcParetoResult {
+  strataBy: string
+  totalDefects: number
+  items: QcParetoItem[]
+}
+
+export interface QcParetoQuery extends QcStatsQuery {
+  strataBy?: string
+  topN?: number | string
+}
+
+export interface QcStratifRow {
+  stratum: string
+  failRecords: number
+  inspectedQty?: number | null
+  failQty?: number | null
+  defectRate?: number | null
+}
+
+export interface QcStratifResult {
+  strataBy: string
+  rows: QcStratifRow[]
+}
+
+export interface QcHistogramBin {
+  binIndex: number
+  from: number
+  to: number
+  count: number
+}
+
+export interface QcHistogramQuery extends QcStatsQuery {
+  itemName?: string
+}
+
+export interface QcHistogramResult {
+  n: number
+  itemName?: string | null
+  mean?: number | null
+  stdDev?: number | null
+  min?: number | null
+  max?: number | null
+  bins: QcHistogramBin[]
 }

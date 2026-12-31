@@ -25,7 +25,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     const result = await resolveOrgAdapter(req).getQcControlChart({
       chartType,
       inspectionType: queryScalar(query.inspectionType),
-      faciltyId: queryScalar(query.faciltyId) ?? queryScalar(query.facilityId),
+      facilityId: queryScalar(query.facilityId) ?? queryScalar(query.facilityId),
       itemName: queryScalar(query.itemName),
       dateFrom: queryScalar(query.dateFrom),
       dateTo: queryScalar(query.dateTo),
