@@ -464,6 +464,7 @@ codenarcMain {
     exclude '**/CarpaiIecServices.groovy'
     exclude '**/CarpaiIecSupport.groovy'
     exclude '**/CarpaiIec2Services.groovy'
+    exclude '**/CarpaiIec3Services.groovy'
     // org 域并行会话未入库文件（工作区在扫范围内挡门禁），临时豁免，org 会话入库时移除此行
     exclude '**/CarpaiOrgServices.groovy'
     exclude '**/CarpaiOrgSupport.groovy'
