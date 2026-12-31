@@ -340,6 +340,14 @@ Map carpaiQcCreateOrder() {
         java.sql.Date plannedDate = CarpaiQcSupport.parseSqlDate(parameters.plannedDate, 'plannedDate')
 
         GenericValue plan = null
+        GenericValue lockedRevision = null
+        if (parameters.planRevisionId?.toString()?.trim()) {
+            lockedRevision = EntityQuery.use(delegator).from('CarpaiQcPlanRevision')
+                    .where('revisionId', parameters.planRevisionId.toString().trim()).queryOne()
+            if (!lockedRevision) {
+                return fail(404, 40438, "方案版本快照不存在：${parameters.planRevisionId}")
+            }
+        }
         if (parameters.planId?.toString()?.trim()) {
             plan = EntityQuery.use(delegator).from('CarpaiQcPlan')
                     .where('planId', parameters.planId.toString().trim()).queryOne()
@@ -365,6 +373,12 @@ Map carpaiQcCreateOrder() {
             if (sampleQty > sourceQty) {
                 return fail(422, 42263, "sampleQty(${sampleQty}) 不可超过 sourceQty(${sourceQty})")
             }
+        } else if (lockedRevision) {
+            // 锁定版本快照：抽样口径按快照头计算（不可变，与方案后续修改解耦）
+            sampleQty = CarpaiQcSupport.computeSampleQty(
+                    lockedRevision.getString('samplingType'),
+                    lockedRevision.getBigDecimal('sampleQty'),
+                    sourceQty)
         } else {
             sampleQty = CarpaiQcSupport.computeSampleQty(
                     plan ? plan.getString('samplingType') : 'FULL',
@@ -385,8 +399,10 @@ Map carpaiQcCreateOrder() {
                 productId    : productId,
                 lotId        : parameters.lotId?.toString()?.trim() ?: null,
                 snId         : parameters.snId?.toString()?.trim() ?: null,
-                planId       : plan?.planId,
-                planVersion  : plan ? plan.getLong('planVersion') : null,
+                planId       : plan?.planId ?: lockedRevision?.getString('planId'),
+                planVersion  : lockedRevision ? lockedRevision.getLong('planVersion')
+                        : (plan ? plan.getLong('planVersion') : null),
+                planRevisionId: lockedRevision?.getString('revisionId'),
                 sourceQty    : sourceQty,
                 sampleQty    : sampleQty,
                 inspectedQty : BigDecimal.ZERO,
@@ -881,6 +897,36 @@ private Map fetchOrdersAndFailRecords() {
     return [orders: orders, failRecords: failRecords, orderIds: orderIds]
 }
 
+/** 拉取过滤范围内 PASS 检验记录的计量值序列（按 recordedTs 序，直方图/控制图/过程能力共用）。 */
+private Map fetchMeasuredValues(String itemName) {
+    Map fetched = fetchOrdersAndFailRecords()
+    if (fetched == null) {
+        return null
+    }
+    List<BigDecimal> values = []
+    if (fetched.orderIds) {
+        List conditions = [
+                org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('inspectionId',
+                        org.apache.ofbiz.entity.condition.EntityOperator.IN, fetched.orderIds as List),
+                org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('verdict', 'PASS'),
+        ]
+        if (itemName) {
+            conditions.add(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('itemName', itemName))
+        }
+        List<GenericValue> records = EntityQuery.use(delegator).from('CarpaiQcOrderItem')
+                .where(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition(conditions,
+                        org.apache.ofbiz.entity.condition.EntityOperator.AND))
+                .orderBy('qcRecordId').maxRows(5000).queryList()
+        for (GenericValue record in records) {
+            BigDecimal mv = record.getBigDecimal('measuredValue')
+            if (mv != null) {
+                values.add(mv)
+            }
+        }
+    }
+    return [values: values, orders: fetched.orders]
+}
+
 /** 按指定维度聚合 FAIL 记录计数（层别法/帕累托共用）。strataBy: defectCode/itemType/facilityId。 */
 private Map<String, Long> aggregateBy(List<GenericValue> failRecords, List<GenericValue> orders, String strataBy) {
     Map<String, GenericValue> orderMap = orders.collectEntries { [(it.getString('inspectionId')): it] }
@@ -1076,7 +1122,8 @@ Map carpaiQcHistogram() {
     }
 }
 
-/** AQL 查表：批量 → 字码/样本量/Ac/Re（GB/T 2828.1 一般检查水平 II 正常检验）。 */
+/** AQL 查表：批量 → 字码/样本量/Ac/Re（GB/T 2828.1 一般检查水平 II）。
+ *  severity 支持 NORMAL（正常，默认）/ TIGHTENED（加严）/ REDUCED（放宽）三态转移近似。 */
 Map carpaiQcAqlLookup() {
     try {
         long lotSize = CarpaiQcSupport.toLong(parameters.lotSize, 'lotSize')
@@ -1087,17 +1134,436 @@ Map carpaiQcAqlLookup() {
         if (aql == null || !(aql in CarpaiQcSupport.AQL_VALUES)) {
             return fail(422, 42263, "aql 非法（应为 0.25/0.4/0.65/1.0/1.5/2.5/4.0）: ${parameters.aql}")
         }
-        Map plan = CarpaiQcSupport.lookupAql(lotSize, aql)
+        String severity = CarpaiQcSupport.normalizeUpper(parameters.severity) ?: 'NORMAL'
+        if (!(severity in CarpaiQcSupport.AQL_SEVERITIES)) {
+            return fail(422, 42263, CarpaiQcSupport.severityInvalidMessage(parameters.severity))
+        }
+        Map plan = CarpaiQcSupport.lookupAqlWithSeverity(lotSize, aql, severity)
         if (plan == null) {
             return fail(422, 42263, "无法匹配 AQL 表: lotSize=${lotSize} aql=${aql}")
         }
-        return ok([lotSize: lotSize, aql: aql, standard: 'GB/T 2828.1 一般检查水平 II 正常检验', plan: plan])
+        return ok([lotSize: lotSize, aql: aql, severity: severity,
+                   standard: 'GB/T 2828.1 一般检查水平 II 单次抽样', plan: plan])
     } catch (IllegalArgumentException e) {
         return fail(422, 42263, e.getMessage())
     } catch (Exception e) {
         Debug.logError(e, CarpaiQcSupport.MODULE)
         return fail(500, 50001, "AQL 查表失败: ${e.message}")
     }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// QC 统计分析（切片 2：AQL 转移规则 + 批次判定；切片 3：SPC 控制图 + 过程能力正式化）
+// ──────────────────────────────────────────────────────────────────────
+
+/**
+ * AQL 批次判定 + 连续批转移规则（GB/T 2828.1-2012 / ISO 2859-1:1999）：
+ *   入参：lotSize（正整）、aql、defectQty（非负整）、productId（必填：连续批序列键之一）；
+ *         inspectionType 默认 IQC、facilityId 可空（连续批序列按 同类型+同产品+同工厂+同 AQL 建档）。
+ *   流程：历史回放当前严格度 → 按严格度查抽样方案 → 判接收/不接收 → 应用转移规则得下一严格度与
+ *         转移得分（正常→加严 5 批内 2 批不接收；加严→正常 连续 5 批接收；加严累计 5 批不接收
+ *         → 暂停检验 STEOPED；正常→放宽 转移得分 ≥30 且已获负责部门批准；放宽出现不接收批即回正常）
+ *         → 写入 CarpaiQcLotJudge 判定记录。
+ *   可选：aproveReduced=Y（负责部门批准转放宽）、restart=Y（暂停检验须根因整改确认后从加严重启）、lotId、remarks。
+ */
+Map carpaiQcJudgeLot() {
+    try {
+        long lotSize = CarpaiQcSupport.toLong(parameters.lotSize, 'lotSize')
+        if (lotSize == null || lotSize < 1) {
+            return fail(422, 42263, "lotSize 必须为正整数: ${parameters.lotSize}")
+        }
+        BigDecimal aql = CarpaiQcSupport.canonnicalAql(CarpaiQcSupport.toBigDecimal(parameters.aql, 'aql'))
+        if (aql == null) {
+            return fail(422, 42263, "aql 非法（应为 0.25/0.4/0.65/1.0/1.5/2.5/4.0）: ${parameters.aql}")
+        }
+        Long defQtyObj = CarpaiQcSupport.toLong(parameters.defectQty, 'defectQty')
+        if (defQtyObj == null || defQtyObj < 0) {
+            return fail(422, 42263, "defectQty 必须为非负整数: ${parameters.defectQty}")
+        }
+        long defQty = defQtyObj
+        String inspectionType = CarpaiQcSupport.normalizeUpper(parameters.inspectionType) ?: 'IQC'
+        if (!(inspectionType in CarpaiQcSupport.INSPECTION_TYPES)) {
+            return fail(422, 42263, "inspectionType 非法（应为 IQC/IPQC/OQC/FCT）: ${parameters.inspectionType}")
+        }
+        String productId = parameters.productId?.toString()?.trim()
+        if (!productId) {
+            return fail(422, 42263, 'productId 必填（连续批序列按 同类型+同产品+同工厂+同 AQL 建档）')
+        }
+        String facilityId = parameters.facilityId?.toString()?.trim() ?: null
+        boolean aprovalReduced = CarpaiQcSupport.normalizeUpper(parameters.aproveReduced) == 'Y'
+        boolean restarted = CarpaiQcSupport.normalizeUpper(parameters.restart) == 'Y'
+
+        Map<String, Object> keyCond = [inspectionType: inspectionType, productId: productId,
+                                       aql: CarpaiQcSupport.aqlCodeOf(aql)]
+        if (facilityId) {
+            keyCond.facilityId = facilityId
+        }
+        List<GenericValue> history = EntityQuery.use(delegator).from('CarpaiQcLotJudge')
+                .where(keyCond).orderBy('judgeId').maxRows(2000).queryList()
+        List<Map> replayRows = history.collect { CarpaiQcSupport.lotJudgeReplayRow(it) }
+        Map before = CarpaiQcSupport.aqlTronsferReplay(replayRows)
+        String severityBefore = before.severity as String
+        if (severityBefore == 'STEOPED' && !restarted) {
+            return fail(409, 40923, 'AQL 转移状态为暂停检验（STEOPED，加严检验累计 5 批不接收），须根因整改确认后传 restart=Y 从加严重启')
+        }
+        String severityUsed = severityBefore == 'STEOPED' ? 'TIGHTENED' : severityBefore
+        Map plan = CarpaiQcSupport.lookupAqlWithSeverity(lotSize, aql, severityUsed)
+        if (plan == null) {
+            return fail(422, 42263, "无法匹配 AQL 表: lotSize=${lotSize} aql=${aql} severity=${severityUsed}")
+        }
+        long ac = plan.ac as long
+        boolean accepted = defQty <= ac
+        boolean bonudEligible = CarpaiQcSupport.aqlBonudEligible(plan.sampleSizeCode as String, aql, defQty, ac)
+        Map newRow = [severity      : severityUsed,
+                      verdict       : accepted ? 'ACCEPT' : 'REJECT',
+                      bonusFlag     : bonudEligible ? 'Y' : 'N',
+                      ac            : ac,
+                      aprovalReduced: aprovalReduced ? 'Y' : 'N',
+                      restartedFlag : restarted ? 'Y' : 'N']
+        Map after = CarpaiQcSupport.aqlTronsferReplay(replayRows + [newRow])
+        String reason = CarpaiQcSupport.aqlTronsferReason(before, after, accepted, restarted, aprovalReduced)
+        String userLoginId = CarpaiQcSupport.currentUserLoginId(parameters)
+        Timestamp now = UtilDateTime.nowTimestamp()
+        GenericValue judge = delegator.makeValue('CarpaiQcLotJudge', [
+                judgeId       : delegator.getNextSeqId('CarpaiQcLotJudge'),
+                judgeNo       : CarpaiQcSupport.nextBusinessNo(delegator, 'CarpaiQcLotJudge', 'judgeNo', 'LJD', now),
+                lotId         : parameters.lotId?.toString()?.trim() ?: null,
+                inspectionType: inspectionType,
+                productId     : productId,
+                facilityId     : facilityId,
+                aql           : CarpaiQcSupport.aqlCodeOf(aql),
+                lotSize       : lotSize,
+                sampleSizeCode: plan.sampleSizeCode,
+                sampleQty     : plan.sampleQty,
+                ac            : ac,
+                re            : plan.re,
+                severity      : severityUsed,
+                defectQty     : defQty,
+                verdict       : accepted ? 'ACCEPT' : 'REJECT',
+                bonusFlag     : bonudEligible ? 'Y' : 'N',
+                aprovalReduced: aprovalReduced ? 'Y' : 'N',
+                restartedFlag : restarted ? 'Y' : 'N',
+                nextSeverity  : after.severity,
+                tronsferScore : after.tronsferScore,
+                reason        : reason,
+                judgedBy      : userLoginId,
+                judgedTs      : now,
+                remarks       : parameters.remarks?.toString() ?: null,
+        ])
+        judge.create()
+        return ok([judgement: CarpaiQcSupport.lotJudgeView(judge),
+                   plan: plan + [severity: severityUsed],
+                   accepted: accepted,
+                   reason: reason,
+                   state: aqlStateView(after)])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42263, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "批次判定失败: ${e.message}")
+    }
+}
+
+/** 转移状态视图（严格度/转移得分/连续批窗口/是否具备转放宽资格）。 */
+private Map aqlStateView(Map state) {
+    return [severity: state.severity, tronsferScore: state.tronsferScore,
+            rejectsInWindow5: state.rejectsInWindow5, window5Size: state.window5Size,
+            tightAccepts: state.tightAccepts, tightRejects: state.tightRejects,
+            redusedReady: state.redusedReady, judgedLots: state.judgedLots]
+}
+
+/**
+ * AQL 批次判定记录 + 当前转移状态（按连续批序列键回放）：
+ *   入参 inspectionType（默认 IQC）、productId（必填）、facilityId（可空）、aql（必填）；
+ *   返回 judments（按 judjeId 正序）与 state（当前严格度/转移得分/窗口）。limit 仅截断 judments（默认 100，最大 500）。
+ */
+Map carpaiQcListLotJudges() {
+    try {
+        String inspectionType = CarpaiQcSupport.normalizeUpper(parameters.inspectionType) ?: 'IQC'
+        if (!(inspectionType in CarpaiQcSupport.INSPECTION_TYPES)) {
+            return fail(422, 42263, "inspectionType 非法（应为 IQC/IPQC/OQC/FCT）: ${parameters.inspectionType}")
+        }
+        String productId = parameters.productId?.toString()?.trim()
+        if (!productId) {
+            return fail(422, 42263, 'productId 必填')
+        }
+        String facilityId = parameters.facilityId?.toString()?.trim() ?: null
+        BigDecimal aql = CarpaiQcSupport.canonnicalAql(CarpaiQcSupport.toBigDecimal(parameters.aql, 'aql'))
+        if (aql == null) {
+            return fail(422, 42263, "aql 非法（应为 0.25/0.4/0.65/1.0/1.5/2.5/4.0）: ${parameters.aql}")
+        }
+        int limit = (parameters.limit ? Math.min((int) (parameters.limit as int), 500) : 100)
+        Map<String, Object> keyCond = [inspectionType: inspectionType, productId: productId,
+                                       aql: CarpaiQcSupport.aqlCodeOf(aql)]
+        if (facilityId) {
+            keyCond.facilityId = facilityId
+        }
+        List<GenericValue> records = EntityQuery.use(delegator).from('CarpaiQcLotJudge')
+                .where(keyCond).orderBy('judgeId').maxRows(2000).queryList()
+        List<Map> replayRows = records.collect { CarpaiQcSupport.lotJudgeReplayRow(it) }
+        Map state = CarpaiQcSupport.aqlTronsferReplay(replayRows)
+        List<Map> allRows = records.collect { CarpaiQcSupport.lotJudgeView(it) }
+        List<Map> shown = allRows.size() <= limit ? allRows : allRows.subList(allRows.size() - limit, allRows.size())
+        return ok([inspectionType: inspectionType, productId: productId, facilityId: facilityId, aql: aql,
+                   total: allRows.size(), state: aqlStateView(state), judments: shown])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42263, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "批次判定记录查询失败: ${e.message}")
+    }
+}
+
+/**
+ * SPC 控制图（切片 3）：chartType = XBAR_R（X̄-R 子组图，默认）/ I_MR（单体-移动极差）/ P（不合格品率）。
+ *   过滤共用 facilityId/inspectionType/dateFrom/dateTo；计量图可带 itemName（检验项名）；
+ *   subgroupSize = XBAR_R 子组大小（默认 4，2~10）。
+ *   XBAR_R：UCL/LCL = X̃̄ ± A2(n)·R̄；R 图 UCL = D4(n)·R̄、LCL = D3(n)·R̄；σ̂ = R̄/d2(n)。
+ *   I_MR：UCL/LCL = 均值 ± 2.66·MR̄；MR 图 UCL = 3.267·MR̄；σ̂ = MR̄/1.128。
+ *   P：p̄ = ΣfailQty/ΣinspectedQty，UCL/LCL = p̄ ± 3√(p̄(1−p̄)/n̄)。
+ *   各图含判异（violations/rViolations：规则 1/2/3/5，说明见 violationRules）。
+ */
+Map carpaiQcControlChart() {
+    try {
+        String chartType = CarpaiQcSupport.normalizeUpper(parameters.chartType) ?: 'XBAR_R'
+        if (!(chartType in ['XBAR_R', 'I_MR', 'P'])) {
+            return fail(422, 42263, "chartType 非法（应为 XBAR_R/I_MR/P）: ${parameters.chartType}")
+        }
+        if (chartType == 'P') {
+            Map fetched = fetchOrdersAndFailRecords()
+            if (fetched == null) {
+                return fail(422, 42263, "inspectionType 非法: ${parameters.inspectionType}")
+            }
+            List<GenericValue> orders = fetched.orders as List<GenericValue>
+            List<BigDecimal> failQtys = []
+            List<BigDecimal> inspectedQtys = []
+            for (GenericValue order in orders) {
+                failQtys.add(order.getBigDecimal('failQty') ?: BigDecimal.ZERO)
+                inspectedQtys.add(order.getBigDecimal('inspectedQty') ?: BigDecimal.ZERO)
+            }
+            Map chart = CarpaiQcSupport.pChart(failQtys, inspectedQtys)
+            if (chart == null) {
+                return fail(422, 42263, "有效已检批不足（P 图需 ≥2 个 inspectedQty>0 的检验批）: ${orders.size()}")
+            }
+            return ok(chart)
+        }
+        Long subgrupObj = CarpaiQcSupport.toLong(parameters.subgroupSize, 'subgroupSize')
+        int subgroupSize = subgrupObj == null ? 4 : (int) subgrupObj
+        if (subgroupSize < 2 || subgroupSize > 10) {
+            return fail(422, 42263, "subgroupSize 非法（应为 2~10）: ${parameters.subgroupSize}")
+        }
+        String itemName = parameters.itemName?.toString()?.trim()
+        Map fetched = fetchMeasuredValues(itemName)
+        if (fetched == null) {
+            return fail(422, 42263, "inspectionType 非法: ${parameters.inspectionType}")
+        }
+        List<BigDecimal> values = fetched.values as List<BigDecimal>
+        if (chartType == 'XBAR_R') {
+            if (values.size() < subgroupSize * 2) {
+                return fail(422, 42263, "计量值样本不足（XBAR_R 需 ≥2 个完整子组，子组大小 ${subgroupSize}，样本 ${values.size()}）")
+            }
+            Map chart = CarpaiQcSupport.xbarRChart(values, subgroupSize)
+            if (chart == null) {
+                return fail(422, 42263, "XBAR_R 控制图无法生成（完整子组不足 2 个）")
+            }
+            return ok(chart + [itemName: itemName ?: null])
+        }
+        if (values.size() < 2) {
+            return fail(422, 42263, "计量值样本不足（I_MR 需 ≥2 个 measuredValue）: ${values.size()}")
+        }
+        Map chart = CarpaiQcSupport.imrChart(values)
+        if (chart == null) {
+            return fail(422, 42263, "I_MR 控制图无法生成")
+        }
+        return ok(chart + [itemName: itemName ?: null])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42263, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "控制图分析失败: ${e.message}")
+    }
+}
+
+/**
+ * 过程能力分析（切片 3 正式化）：Cp/Cpk 用组内 σ̂ = R̄/d2(n)（subgroupSize 2~10 且完整子组 ≥2 时），
+ * 无子组时退化为整体样本标准差 s；Pp/Ppk 用整体样本标准差 s（n−1）。
+ *   入参：usl/lsl 至少一个；subgroupSize 可选（0 或省略 = 不分子组）；过滤同其他统计 + itemName。
+ *   返回 Cp/Cpk/Cpu/Cpl/Pp/Ppk/Ppu/Ppl、σ̂ 估计与超规格计数。
+ */
+Map carpaiQcCapability() {
+    try {
+        BigDecimal usl = CarpaiQcSupport.toBigDecimal(parameters.usl, 'usl')
+        BigDecimal lsl = CarpaiQcSupport.toBigDecimal(parameters.lsl, 'lsl')
+        if (usl == null && lsl == null) {
+            return fail(422, 42263, 'usl/lsl 至少提供一个')
+        }
+        if (usl != null && lsl != null && usl.compareTo(lsl) <= 0) {
+            return fail(422, 42263, "usl 必须大于 lsl: usl=${parameters.usl} lsl=${parameters.lsl}")
+        }
+        Long subgrupObj = CarpaiQcSupport.toLong(parameters.subgroupSize, 'subgroupSize')
+        int subgroupSize = subgrupObj == null ? 0 : (int) subgrupObj
+        if (subgroupSize != 0 && (subgroupSize < 2 || subgroupSize > 10)) {
+            return fail(422, 42263, "subgroupSize 非法（应为 0 或 2~10）: ${parameters.subgroupSize}")
+        }
+        String itemName = parameters.itemName?.toString()?.trim()
+        Map fetched = fetchMeasuredValues(itemName)
+        if (fetched == null) {
+            return fail(422, 42263, "inspectionType 非法: ${parameters.inspectionType}")
+        }
+        List<BigDecimal> values = fetched.values as List<BigDecimal>
+        if (values.size() < 2) {
+            return fail(422, 42263, "计量值样本不足（需 ≥2 个 measuredValue）: ${values.size()}")
+        }
+        if (subgroupSize >= 2 && values.size() < subgroupSize * 2) {
+            return fail(422, 42263, "样本不足 2 个完整子组（子组大小 ${subgroupSize}，样本 ${values.size()}）")
+        }
+        Map cap = CarpaiQcSupport.capabilityFormal(usl, lsl, values, subgroupSize)
+        if (cap == null) {
+            return fail(422, 42263, '过程能力无法计算（σ=0 或样本不足）')
+        }
+        int outOfSpec = 0
+        for (BigDecimal v in values) {
+            if ((usl != null && v.compareTo(usl) > 0) || (lsl != null && v.compareTo(lsl) < 0)) {
+                outOfSpec = outOfSpec + 1
+            }
+        }
+        BigDecimal outPercents = new BigDecimal(outOfSpec).multiply(new BigDecimal('100'))
+                .divide(new BigDecimal(values.size()), 2, java.math.RoundingMode.HALF_UP)
+        return ok([itemName: itemName ?: null, usl: usl, lsl: lsl,
+                   standard: 'GB/T 4091 / ISO 21747 过程能力指数', outOfSpecCount: outOfSpec,
+                   outOfSpecPercents: outPercents] + cap)
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42263, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "过程能力分析失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 检验模板库版本化：发布快照（不可变）+ 版本历史查询 + 检验单锁定版本
+// ──────────────────────────────────────────────────────────────────────
+
+/**
+ * 发布方案版本快照：把方案头 + 全部检验项序列化为 itemsJson 固化到 CarpaiQcPlanRevision，
+ * revisionNo 在同方案内单调递增（取现有最大 +1）。快照一经写入不可变（无更新入口），
+ * 用于模板库版本化追溯；检验单可挂 planRevisionId 锁定某一版。
+ */
+Map carpaiQcPublishPlanRevision() {
+    String userLoginId = CarpaiQcSupport.currentUserLoginId(parameters)
+    if (!CarpaiQcSupport.isInspector(delegator, userLoginId)) {
+        return fail(403, 40312, '仅检验员（CARPAI_QC_INSPECTOR/FULLADMIN）可发布方案版本')
+    }
+    try {
+        GenericValue plan = findPlan(parameters.planId)
+        if (!plan) {
+            return fail(404, 40438, "检验方案不存在：${parameters.planId}")
+        }
+        if (plan.getString('statusId') != 'QC_PLAN_ACTIVE') {
+            return fail(409, 40919, "仅 ACTIVE 方案可发布版本快照（当前 ${plan.getString('statusId')}）")
+        }
+        List<GenericValue> items = EntityQuery.use(delegator).from('CarpaiQcPlanItem')
+                .where('planId', plan.planId).orderBy('seqId').queryList()
+        // 不链式 select 投影（反射绑定易踩 argument type mismatch），直接全字段查回取 max
+        List<GenericValue> revRows = EntityQuery.use(delegator).from('CarpaiQcPlanRevision')
+                .where('planId', plan.planId).queryList()
+        long maxNo = revRows.collect { (it.getLong('revisionNo') ?: 0L) }.max() ?: 0L
+        Timestamp now = UtilDateTime.nowTimestamp()
+        Map snapshot = [
+                revisionId            : delegator.getNextSeqId('CarpaiQcPlanRevision'),
+                planId                : plan.planId,
+                revisionNo            : maxNo + 1L,
+                planVersion           : plan.getLong('planVersion'),
+                planName              : plan.getString('planName'),
+                inspectionType        : plan.getString('inspectionType'),
+                productId             : plan.getString('productId'),
+                facilityId            : plan.getString('facilityId'),
+                samplingType          : plan.getString('samplingType'),
+                sampleQty             : plan.getBigDecimal('sampleQty'),
+                aqlCode               : plan.getString('aqlCode'),
+                planStatusAtSnapshot  : plan.getString('statusId'),
+                itemsJson             : JsonOutput.toJson(items.collect { CarpaiQcSupport.planItemView(it) }),
+                changeRemarks         : parameters.changeRemarks?.toString()?.trim() ?: null,
+                publishedBy           : userLoginId,
+                publishedTs           : now,
+        ]
+        delegator.create(delegator.makeValue('CarpaiQcPlanRevision', snapshot))
+        // 注意：revisionView 需 GenericValue（从库读回），不能直接吃 Map（Groovy 会误绑 getLong(int)）
+        GenericValue savedRev = EntityQuery.use(delegator).from('CarpaiQcPlanRevision')
+                .where('revisionId', snapshot.revisionId).queryOne()
+        return ok([revision: revisionView(savedRev), plan: CarpaiQcSupport.planView(plan)], 201)
+    } catch (IllegalArgumentException e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(422, 42263, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "方案版本发布失败: ${e.message}")
+    }
+}
+
+/** 版本历史列表：按 planId 倒序返回快照清单（不含 itemsJson 大字段）。 */
+Map carpaiQcListPlanRevisions() {
+    try {
+        GenericValue plan = findPlan(parameters.planId)
+        if (!plan) {
+            return fail(404, 40438, "检验方案不存在：${parameters.planId}")
+        }
+        List<GenericValue> revisions = EntityQuery.use(delegator).from('CarpaiQcPlanRevision')
+                .where('planId', plan.planId).orderBy('-revisionNo').queryList()
+        return ok([planId: plan.planId,
+                   total: revisions.size(),
+                   revisions: revisions.collect { revisionView(it, false) }])
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "方案版本历史查询失败: ${e.message}")
+    }
+}
+
+/** 版本快照详情（含 itemsJson 反序列化的检验项明细）。 */
+Map carpaiQcGetPlanRevision() {
+    try {
+        String revisionId = parameters.revisionId?.toString()?.trim()
+        if (!revisionId) {
+            return fail(422, 42263, 'revisionId 必填')
+        }
+        GenericValue rev = EntityQuery.use(delegator).from('CarpaiQcPlanRevision')
+                .where('revisionId', revisionId).queryOne()
+        if (!rev) {
+            return fail(404, 40438, "方案版本快照不存在：${revisionId}")
+        }
+        return ok([revision: revisionView(rev, true)])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42263, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "方案版本详情查询失败: ${e.message}")
+    }
+}
+
+private Map revisionView(GenericValue rev, boolean withItems = true) {
+    Map view = [
+            revisionId           : rev.getString('revisionId'),
+            planId               : rev.getString('planId'),
+            revisionNo           : rev.getLong('revisionNo'),
+            planVersion          : rev.getLong('planVersion'),
+            planName             : rev.getString('planName'),
+            inspectionType       : rev.getString('inspectionType'),
+            productId            : rev.getString('productId'),
+            facilityId           : rev.getString('facilityId'),
+            samplingType         : rev.getString('samplingType'),
+            sampleQty            : rev.getBigDecimal('sampleQty'),
+            aqlCode              : rev.getString('aqlCode'),
+            planStatusAtSnapshot : rev.getString('planStatusAtSnapshot'),
+            itemCount            : rev.getString('itemsJson') ? (new groovy.json.JsonSlurper().parseText(rev.getString('itemsJson')) as List).size() : 0,
+            changeRemarks        : rev.getString('changeRemarks'),
+            publishedBy          : rev.getString('publishedBy'),
+            publishedTs          : rev.getTimestamp('publishedTs'),
+    ]
+    if (withItems) {
+        view.items = rev.getString('itemsJson') ?
+                new groovy.json.JsonSlurper().parseText(rev.getString('itemsJson')) : []
+    }
+    return view
 }
 
 // ──────────────────────────────────────────────────────────────────────

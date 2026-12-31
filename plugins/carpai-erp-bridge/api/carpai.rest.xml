@@ -916,6 +916,20 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 报表台账下钻（看板 recentReports 分页展开） -->
+    <resource name="mes-reports" path="/mes/v1/reports">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiMesListReports"/>
+        </operation>
+    </resource>
+
+    <!-- SPC 控制图（X-bar/R + 判异规则，车间电子看板实时化配套） -->
+    <resource name="mes-spc" path="/mes/v1/spc">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiMesSpc"/>
+        </operation>
+    </resource>
+
     <!-- ============ 检验流程引擎（IQC/IPQC/OQC，管理端 auth 会话） ============ -->
 
     <resource name="qc-plans" path="/qc/v1/plans">
@@ -942,6 +956,22 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="qc-plan-disable" path="/qc/v1/plans/{planId}/disable">
         <operation verb="post" produces="application/json">
             <service name="carpaiQcDisablePlan"/>
+        </operation>
+    </resource>
+
+    <!-- 检验模板库版本化：发布不可变快照 + 版本历史 -->
+    <resource name="qc-plan-revision-publish" path="/qc/v1/plans/{planId}/revisions">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcPublishPlanRevision"/>
+        </operation>
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcListPlanRevisions"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-plan-revision" path="/qc/v1/plan-revisions/{revisionId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcGetPlanRevision"/>
         </operation>
     </resource>
 
@@ -1034,6 +1064,32 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- ============ QC 统计分析（切片 2：AQL 转移规则 + 批次判定；切片 3：SPC 控制图 + 过程能力） ============ -->
+
+    <resource name="qc-judge-lot" path="/qc/v1/analysis/judge-lot">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiQcJudgeLot"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-judge-lots" path="/qc/v1/analysis/judge-lots">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcListLotJudges"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-control-chart" path="/qc/v1/analysis/control-chart">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcControlChart"/>
+        </operation>
+    </resource>
+
+    <resource name="qc-capability" path="/qc/v1/analysis/capability">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcCapability"/>
+        </operation>
+    </resource>
+
     <!-- ============ 组织/人员管理（Party 模型，管理端 auth 会话） ============ -->
 
     <resource name="org-parties" path="/org/v1/parties">
@@ -1093,6 +1149,44 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="org-roles" path="/org/v1/roles">
         <operation verb="get" produces="application/json">
             <service name="carpaiOrgListRoles"/>
+        </operation>
+    </resource>
+
+    <!-- ============ IE 标准工时 / 停机台账（管理端 auth 会话，IE-COST-1） ============ -->
+
+    <resource name="iec-std-routes" path="/ie/v1/std-routes">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIecListStdRoutes"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIecSaveStdRoute"/>
+        </operation>
+    </resource>
+
+    <resource name="iec-std-route" path="/ie/v1/std-routes/{stdRouteId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIecListStdRoutes"/>
+        </operation>
+    </resource>
+
+    <resource name="iec-std-route-status" path="/ie/v1/std-routes/{stdRouteId}/status">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIecSetStdRouteStatus"/>
+        </operation>
+    </resource>
+
+    <resource name="iec-downtime" path="/ie/v1/downtime">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIecListDowntime"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIecRecordDowntime"/>
+        </operation>
+    </resource>
+
+    <resource name="iec-facility-utilization" path="/ie/v1/facilities/{facilityId}/utilization">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIecGetFacilityUtilization"/>
         </operation>
     </resource>
 

@@ -287,6 +287,14 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 
 接口前缀为 OFBiz `/rest/carpai/qc/v1/analysis/*`（检查表 check-sheet、帕累托 pareto、层别 stratify、直方图 histogram、AQL 查表 aql-lookup），全部只读统计、管理端 REST 会话鉴权。复用 42263 覆盖统计参数非法：`strataBy` 不在 defectCode/itemType/facilityId（层别另含 inspectionType）、`topN` 非正或超 100、`lotSize` 非正整数、`aql` 不在 0.25/0.4/0.65/1.0/1.5/2.5/4.0、直方图计量值样本不足（<2 个 measuredValue）、日期不可解析。无新增专属错误码。
 
+### 2.16.2 QC 统计分析错误码（切片 2/3 新增，2026-12-31）
+
+接口前缀 `/rest/carpai/qc/v1/analysis/*` 新增：批次判定 judge-lot（POST）、判定记录 judge-lots（GET）、SPC 控制图 control-chart（GET）、过程能力 capability（GET），均管理端 REST 会话鉴权。复用 42263 覆盖：批次判定参数非法（`lotSize` 非正整、`aql` 不在白名单、`defectQty` 非负整、`inspectionType` 非法、缺 `productId`、无法匹配 AQL 表）；SPC 控制图/过程能力参数非法（`chartType` 不在 XBAR_R/I_MR/P、`subgroupSize` 越界 2~10、XBAR_R 完整子组不足 2 个、I_MR/P 有效样本/已检批不足 2、`usl`/`lsl` 均缺或 `usl ≤ lsl`、计量值 `measuredValue` 不足、日期不可解析）。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 409 | `40923` | AQL 转移状态冲突：连续批序列已处暂停检验（STEOPED，加严检验累计 5 批不接收），未带 `restart=Y` 继续判定 | OFBiz | 不重试；先根因整改并确认，后传 `restart=Y` 从加严检验重新起步 |
+
 ### 2.17 组织/人员管理（Party 模型）错误码（2026-12-30 新增）
 
 接口前缀为 OFBiz `/rest/carpai/org/v1/*`（主体 parties、角色 roles、登录账号 user-logins），管理端 REST 会话鉴权 + 服务层角色校验：`CARPAI_ORG_ADMIN`（组织管理员：主体/角色/账号全流程维护）、`FULLADMIN` 直通。基于 OFBiz 标准 Party/Person/PartyGroup/PartyRole/RoleType/UserLogin 模型，无自建实体；建账号经 OFBiz `createUserLogin` 服务加密密码；内置 `admin` 账号拒绝停用。
@@ -299,6 +307,19 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 | 404 | `40443` | 主体未分配该角色（PartyRole 撤销时不存在） | OFBiz | 不重试；刷新角色列表 |
 | 409 | `40921` | 组织档案冲突：自定义 partyId 重复、userLoginId 已存在、createUserLogin 服务拒绝（密码策略等） | OFBiz | 不重试；改用系统生成 ID 或换账号名/符合密码策略 |
 | 422 | `42264` | 组织参数非法：`partyTypeId` 不在 PERSON/PARTY_GROUP、PERSON 缺姓名或 PARTY_GROUP 缺组织名、`statusId` 枚举非法、roleTypeId 不存在、userLoginId 缺失、密码少于 5 位或两次输入不一致、尝试停用内置 admin | OFBiz | 不重试；按 `message` 修正参数后重试 |
+
+### 2.18 IE 标准工时 / 停机台账（IE-COST-1）错误码（2026-12-30 新增）
+
+接口前缀为 OFBiz `/rest/carpai/ie/v1/*`（标准工时 std-routes、停机 downtime、设施利用率 facilities/{facilityId}/utilization），管理端 REST 会话鉴权 + 服务层写权限校验：`FULLADMIN` / `CARPAI_FAC_ADMIN` 可写，其余登录会话只读。实体 `CarpaiStdRoute`（产品×工序标准工时，同产品唯一 ACTIVE 版本）、`CarpaiDowntime`（停机台账）、`CarpaiDowntimeReason`（原因字典 8 条 seed）。spec：`.trae/specs/ie-cost-mapping/spec.md`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 403 | `40314` | 非写权限（非 `FULLADMIN`/`CARPAI_FAC_ADMIN`）调用 IE 写服务（保存/变更标准工时状态/登记停机） | OFBiz | 不重试；切换有权限账号或申请 CARPAI_FAC_ADMIN 安全组 |
+| 404 | `40444` | 标准工时（CarpaiStdRoute）按 stdRouteId 查询/更新/状态变更不存在 | OFBiz | 不重试；先创建或核对 ID |
+| 404 | `40445` | 停机记录（CarpaiDowntime）按 downtimeId 操作不存在（预留：本期无按 ID 变更接口，供后续补偿/撤销服务使用） | OFBiz | 不重试；核对 ID |
+| 409 | `40922` | 标准工时冲突：同产品已有另一 ACTIVE 行（启用冲突），或 (productId, version, opSeqId) 唯一键冲突 | OFBiz | 不重试；先停用旧版或改用新版本号 |
+| 422 | `42265` | IE 参数非法：缺参、`stdMinutes`/`opSeqId` 非正数、`statusId` 枚举非法、产品/工厂/工单/停机原因码不存在、停机区间 `thruDate ≤ fromDate` | OFBiz | 不重试；按 `message` 修正参数后重试 |
+| 422 | `42266` | 利用率窗口非法：`windowThru ≤ windowFrom`，或窗口可用分钟 ≤ 0 | OFBiz | 不重试；修正窗口参数后重试 |
 
 
 ## 3. 传输层错误（默认不进入业务信封）

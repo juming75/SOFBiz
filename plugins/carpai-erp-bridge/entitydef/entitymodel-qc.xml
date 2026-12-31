@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  自研 MES 检验流程引擎实体（IQC 来料 / IPQC 制程 / OQC 出货 / FCT 功能测试）。
+
+  状态机：
+    CarpaiQcPlan.statusId      QC_PLAN_DRAFT → QC_PLAN_ACTIVE ⇄ QC_PLAN_DISABLED
+    CarpaiQcOrder.statusId     QC_CREATED → QC_IN_PROGRESS → QC_PASSED（合格终态）
+                                              ↘ QC_FAILED → QC_DISPOSITIONED（处置关闭终态）
+                               QC_CREATED / QC_IN_PROGRESS → QC_CANCELLED
+    CarpaiQcDisposition.statusId  QC_DISP_PROPOSED → QC_DISP_APPROVED → QC_DISP_EXECUTED
+                                                 ↘ QC_DISP_REJECTED
+
+  触发挂接：IQC 挂采购收货（sourceType=PURCHASE_RECEIPT）、IPQC 挂工单工序
+  （WORK_ORDER_OP + workEffortId/opSeqId）、OQC 挂发货（SALES_SHIPMENT）、
+  FCT 挂 MES 功能测试回传；MES 质检回传（/mes/v1/quality-results）可携带
+  inspectionNo 自动挂单推进（见 CarpaiQcSupport.attachMesResult）。
+-->
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI QC Inspection Entities</title>
+    <description>检验流程引擎：检验方案/检验项/检验单/检验记录/不合格处置单。</description>
+
+    <entity entity-name="CarpaiQcPlan" package-name="carpai.erp"
+            title="检验方案（IQC/IPQC/OQC 模板）">
+        <field name="planId" type="id"><description>方案主键</description></field>
+        <field name="planName" type="name"><description>方案名称</description></field>
+        <field name="planVersion" type="numeric"><description>版本号（同类型+产品可多版本）</description></field>
+        <field name="inspectionType" type="id"><description>IQC/IPQC/OQC/FCT</description></field>
+        <field name="productId" type="id"><description>适用产品；空 = 通用方案</description></field>
+        <field name="facilityId" type="id"><description>适用工厂/车间；空 = 全局</description></field>
+        <field name="samplingType" type="id"><description>FULL 全检 / FIXED 固定数量 / GB2828_II 简化单次抽样</description></field>
+        <field name="sampleQty" type="fixed-point"><description>FIXED 时的固定抽样数</description></field>
+        <field name="aqlCode" type="id"><description>AQL 值（0.25/0.4/0.65/1.0/1.5/2.5/4.0），GB2828_II 用</description></field>
+        <field name="statusId" type="id"><description>QC_PLAN_DRAFT/QC_PLAN_ACTIVE/QC_PLAN_DISABLED</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="planId"/>
+        <index name="CARPAI_QC_PLAN_UQ" unique="true">
+            <index-field name="inspectionType"/>
+            <index-field name="productId"/>
+            <index-field name="planVersion"/>
+        </index>
+        <index name="CARPAI_QC_PLAN_TYPE">
+            <index-field name="inspectionType"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiQcPlanItem" package-name="carpai.erp"
+            title="检验方案检验项">
+        <field name="planItemId" type="id"><description>检验项主键</description></field>
+        <field name="planId" type="id"><description>所属方案</description></field>
+        <field name="seqId" type="id"><description>项序号（001 起）</description></field>
+        <field name="itemName" type="name"><description>检验项名称</description></field>
+        <field name="itemType" type="id"><description>DIMENSION 尺寸/APPEARANCE 外观/FUNCTIONAL 功能/DOCUMENT 文件/PACKAGE 包装</description></field>
+        <field name="standardDesc" type="very-long"><description>文字标准描述</description></field>
+        <field name="targetValue" type="fixed-point"><description>目标值（数值型项）</description></field>
+        <field name="upperTolerance" type="fixed-point"><description>上公差</description></field>
+        <field name="lowerTolerance" type="fixed-point"><description>下公差</description></field>
+        <field name="unit" type="id-vlong"><description>单位 mm/g/PCS 等</description></field>
+        <field name="criticalFlag" type="indicator"><description>关键项（Y：单项 FAIL 即整单 FAIL）</description></field>
+        <field name="requiredFlag" type="indicator"><description>必检项</description></field>
+        <prim-key field="planItemId"/>
+        <index name="CARPAI_QC_PLAN_ITEM_UQ" unique="true">
+            <index-field name="planId"/>
+            <index-field name="seqId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiQcOrder" package-name="carpai.erp"
+            title="检验单（IQC/IPQC/OQC 流程单据）">
+        <field name="inspectionId" type="id"><description>检验单主键</description></field>
+        <field name="inspectionNo" type="id"><description>人工可读单号 IQC-20261230-0001（唯一）</description></field>
+        <field name="inspectionType" type="id"><description>IQC/IPQC/OQC/FCT</description></field>
+        <field name="sourceType" type="id"><description>PURCHASE_RECEIPT/WORK_ORDER_OP/SALES_SHIPMENT/MANUAL</description></field>
+        <field name="sourceRefId" type="id"><description>来源单据 ID（收货/工单/发货单）</description></field>
+        <field name="workEffortId" type="id"><description>关联 OFBiz 工单（IPQC/完工检验）</description></field>
+        <field name="opSeqId" type="numeric"><description>MES 工序号（IPQC）</description></field>
+        <field name="productId" type="id"><description>受检产品</description></field>
+        <field name="lotId" type="id-vlong"><description>受检批次</description></field>
+        <field name="snId" type="id-vlong"><description>受检 SN（序列号追溯）</description></field>
+        <field name="planId" type="id"><description>套用的检验方案</description></field>
+        <field name="planVersion" type="numeric"><description>套用的方案版本快照</description></field>
+        <field name="planRevisionId" type="id"><description>锁定的方案版本快照（QC_PLAN_REVISION 发布后指定；空=用当前方案）</description></field>
+        <field name="sourceQty" type="fixed-point"><description>受检基数（来料量/工单量/发货量）</description></field>
+        <field name="sampleQty" type="fixed-point"><description>按方案计算/指定的应检数</description></field>
+        <field name="inspectedQty" type="fixed-point"><description>已检数</description></field>
+        <field name="passQty" type="fixed-point"><description>合格数</description></field>
+        <field name="failQty" type="fixed-point"><description>不合格数</description></field>
+        <field name="statusId" type="id"><description>QC_CREATED/QC_IN_PROGRESS/QC_PASSED/QC_FAILED/QC_DISPOSITIONED/QC_CANCELLED</description></field>
+        <field name="inspectorPartyId" type="id"><description>检验员（Party）</description></field>
+        <field name="facilityId" type="id"><description>检验地点</description></field>
+        <field name="dispositionId" type="id"><description>不合格处置单回填（QC_DISPOSITIONED 后）</description></field>
+        <field name="plannedDate" type="date"><description>计划检验日期</description></field>
+        <field name="actualStartTs" type="date-time"><description>开始检验时间</description></field>
+        <field name="actualEndTs" type="date-time"><description>检验完成时间</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="inspectionId"/>
+        <index name="CARPAI_QC_ORDER_NO_UQ" unique="true">
+            <index-field name="inspectionNo"/>
+        </index>
+        <index name="CARPAI_QC_ORDER_STATUS">
+            <index-field name="statusId"/>
+            <index-field name="inspectionType"/>
+        </index>
+        <index name="CARPAI_QC_ORDER_WE">
+            <index-field name="workEffortId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiQcOrderItem" package-name="carpai.erp"
+            title="检验记录明细（人工录入或 MES 回传快照）">
+        <field name="qcRecordId" type="id"><description>记录主键</description></field>
+        <field name="inspectionId" type="id"><description>所属检验单</description></field>
+        <field name="seqId" type="id"><description>记录序号（检验单内唯一）</description></field>
+        <field name="planItemId" type="id"><description>来源方案项（可空 = 临时项）</description></field>
+        <field name="itemName" type="name"><description>检验项名称快照</description></field>
+        <field name="itemType" type="id"><description>项类型快照</description></field>
+        <field name="standardDesc" type="very-long"><description>标准描述快照</description></field>
+        <field name="targetValue" type="fixed-point"><description>目标值快照</description></field>
+        <field name="upperTolerance" type="fixed-point"><description>上公差快照</description></field>
+        <field name="lowerTolerance" type="fixed-point"><description>下公差快照</description></field>
+        <field name="measuredValue" type="fixed-point"><description>实测值</description></field>
+        <field name="unit" type="id-vlong"><description>单位快照</description></field>
+        <field name="verdict" type="id"><description>PASS/FAIL/NA</description></field>
+        <field name="defectCode" type="id-vlong"><description>不良代码</description></field>
+        <field name="defectQty" type="fixed-point"><description>该项不良数</description></field>
+        <field name="remark" type="very-long"><description>备注/不良描述</description></field>
+        <field name="sourceFlag" type="id"><description>MANUAL 人工 / MES 回传</description></field>
+        <field name="recordedBy" type="id-vlong"><description>记录人（OFBiz 账号或 MES:inspectorId）</description></field>
+        <field name="recordedTs" type="date-time"><description>记录时间</description></field>
+        <prim-key field="qcRecordId"/>
+        <index name="CARPAI_QC_ORDER_ITEM_UQ" unique="true">
+            <index-field name="inspectionId"/>
+            <index-field name="seqId"/>
+        </index>
+        <index name="CARPAI_QC_ORDER_ITEM_DEFECT">
+            <index-field name="defectCode"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiQcDisposition" package-name="carpai.erp"
+            title="不合格处置单（让步/返工/退货/报废/全检）">
+        <field name="dispositionId" type="id"><description>处置单主键</description></field>
+        <field name="dispositionNo" type="id"><description>人工可读单号 DSP-20261230-0001（唯一）</description></field>
+        <field name="inspectionId" type="id"><description>来源检验单（须 QC_FAILED）</description></field>
+        <field name="failQty" type="fixed-point"><description>处置基数（检验单 failQty 快照）</description></field>
+        <field name="dispositionType" type="id"><description>CONCESSION 让步接收/REWORK 返工/RETURN_SUPPLIER 退货/SCRAP 报废/SORT_REINSPECT 全检重检</description></field>
+        <field name="qtyConceded" type="fixed-point"><description>让步接收数量</description></field>
+        <field name="qtyToRework" type="fixed-point"><description>返工数量</description></field>
+        <field name="qtyToReturn" type="fixed-point"><description>退货数量</description></field>
+        <field name="qtyScrapped" type="fixed-point"><description>报废数量</description></field>
+        <field name="reason" type="very-long"><description>处置原因</description></field>
+        <field name="statusId" type="id"><description>QC_DISP_PROPOSED/QC_DISP_APPROVED/QC_DISP_REJECTED/QC_DISP_EXECUTED</description></field>
+        <field name="proposedBy" type="id-vlong"><description>提议人</description></field>
+        <field name="proposedTs" type="date-time"><description>提议时间</description></field>
+        <field name="decidedBy" type="id-vlong"><description>决策人</description></field>
+        <field name="decidedTs" type="date-time"><description>决策时间</description></field>
+        <field name="executedTs" type="date-time"><description>执行完成时间</description></field>
+        <field name="reworkWorkEffortId" type="id"><description>返工工单（REWORK 执行时可挂）</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="dispositionId"/>
+        <index name="CARPAI_QC_DISP_NO_UQ" unique="true">
+            <index-field name="dispositionNo"/>
+        </index>
+        <index name="CARPAI_QC_DISP_INSPECTION">
+            <index-field name="inspectionId"/>
+        </index>
+    </entity>
+    <!-- 检验方案版本快照（发布即冻结）：每次发布把方案头+检验项完整快照固化，
+         revisionNo 单调递增；检验单可选挂 revisionId 锁定版本，实现模板库版本化追溯。 -->
+    <entity entity-name="CarpaiQcPlanRevision" package-name="carpai.erp"
+            title="检验方案版本快照（不可变）">
+        <field name="revisionId" type="id"><description>版本快照主键</description></field>
+        <field name="planId" type="id"><description>来源方案</description></field>
+        <field name="revisionNo" type="numeric"><description>版本序号（同方案内 1 起单调递增）</description></field>
+        <field name="planVersion" type="numeric"><description>快照时的方案版本号</description></field>
+        <field name="planName" type="name"><description>快照：方案名称</description></field>
+        <field name="inspectionType" type="id"><description>快照：IQC/IPQC/OQC/FCT</description></field>
+        <field name="productId" type="id"><description>快照：适用产品；空 = 通用</description></field>
+        <field name="facilityId" type="id"><description>快照：适用工厂</description></field>
+        <field name="samplingType" type="id"><description>快照：FULL/FIXED/GB2828_II</description></field>
+        <field name="sampleQty" type="fixed-point"><description>快照：固定抽样数</description></field>
+        <field name="aqlCode" type="id"><description>快照：AQL 值</description></field>
+        <field name="planStatusAtSnapshot" type="id"><description>快照时的方案状态</description></field>
+        <field name="itemsJson" type="very-long"><description>快照：检验项明细 JSON 数组（含公差/关键项/必检项）</description></field>
+        <field name="changeRemarks" type="very-long"><description>本版变更说明</description></field>
+        <field name="publishedBy" type="id-vlong"><description>发布人</description></field>
+        <field name="publishedTs" type="date-time"><description>发布时间</description></field>
+        <prim-key field="revisionId"/>
+        <index name="CARPAI_QC_PLAN_REV_UQ" unique="true">
+            <index-field name="planId"/>
+            <index-field name="revisionNo"/>
+        </index>
+    </entity>
+
+    <!-- AQL 连续批检验转移判定记录（GB/T 2828.1-2012 / ISO 2859-1:1999 转移规则 + 转移得分）：
+         同一连续批序列键（inspectionType + productId + facilityId + aql）的判定按 judjeId 正序回放，
+         得到当前严格度（NORMAL 正常 / TIGHTENED 加严 / REDUCED 放宽 / STEOPED 暂停检验）、
+         转移得分与最近 5 批接纳窗口。 -->
+    <entity entity-name="CarpaiQcLotJudge" package-name="carpai.erp"
+            title="AQL 批次判定记录（连续批转移规则状态机）">
+        <field name="judgeId" type="id"><description>判定记录主键</description></field>
+        <field name="judgeNo" type="id"><description>人工可读判定号 LJD-20261231-0001（唯一）</description></field>
+        <field name="lotId" type="id-vlong"><description>批次号（可空）</description></field>
+        <field name="inspectionType" type="id"><description>连续批序列键：IQC/IPQC/OQC/FCT</description></field>
+        <field name="productId" type="id"><description>连续批序列键：产品</description></field>
+        <field name="facilityId" type="id"><description>连续批序列键：工厂（可空）</description></field>
+        <field name="aql" type="id"><description>连续批序列键：AQL 值</description></field>
+        <field name="lotSize" type="numeric"><description>批量</description></field>
+        <field name="sampleSizeCode" type="id"><description>样本量字码</description></field>
+        <field name="sampleQty" type="numeric"><description>样本量</description></field>
+        <field name="ac" type="numeric"><description>本批判定采用严格度下的接收数 Ac</description></field>
+        <field name="re" type="numeric"><description>拒收数 Re</description></field>
+        <field name="severity" type="id"><description>本批判定采用的严格度 NORMAL/TIGHTENED/REDUCED</description></field>
+        <field name="defectQty" type="fixed-point"><description>检出不合格品数</description></field>
+        <field name="verdict" type="id"><description>ACCEPT 接收 / REJECT 不接收</description></field>
+        <field name="bonusFlag" type="indicator"><description>转移得分加分资格（Y：本批按严一档 AQL 同字码仍接收）</description></field>
+        <field name="aprovalReduced" type="indicator"><description>负责部门是否已批准转放宽</description></field>
+        <field name="restartedFlag" type="indicator"><description>暂停检验后本批为加严重启批</description></field>
+        <field name="nextSeverity" type="id"><description>判定后严格度（含 STEOPED 暂停检验）</description></field>
+        <field name="tronsferScore" type="numeric"><description>判定后转移得分</description></field>
+        <field name="reason" type="very-long"><description>转移原因说明</description></field>
+        <field name="judgedBy" type="id-vlong"><description>判定人</description></field>
+        <field name="judgedTs" type="date-time"><description>判定时间</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <prim-key field="judgeId"/>
+        <index name="CARPAI_QC_LOT_JUDGE_NO_UQ" unique="true">
+            <index-field name="judgeNo"/>
+        </index>
+        <index name="CARPAI_QC_LOT_JUDGE_KEY">
+            <index-field name="inspectionType"/>
+            <index-field name="productId"/>
+            <index-field name="aql"/>
+        </index>
+    </entity>
+</entitymodel>
