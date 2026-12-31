@@ -765,10 +765,11 @@ class CarpaiQcServicesTests implements JupiterTestHelper {
         assert fullSkip.data.reason?.contains('全检'): "跳过原因应为全检: ${fullSkip.data.reason}"
 
         // 发货 → OQC：造 Shipment + ShipmentItem（quantity=100），无 OQC 方案静默跳过
+        // statusId 有外键 shpmnt_stts，用 Demo 种子已播种的 SHIPMENT_SHIPPED
         String shipmentId = "UT-ECA-SHP-${SEQ.incrementAndGet()}"
         getDelegator().create('Shipment', [
                 shipmentId: shipmentId,
-                statusId  : 'SHIPMENT_CONFIRMED',
+                statusId  : 'SHIPMENT_SHIPPED',
         ])
         getDelegator().create('ShipmentItem', [
                 shipmentId       : shipmentId,

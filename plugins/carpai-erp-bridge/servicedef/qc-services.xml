@@ -217,6 +217,22 @@ under the License.
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
+    <service name="carpaiQcListDispositions" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
+            invoke="carpaiQcListDispositions">
+        <description>处置单列表（statusId/dispositionType/inspectionId/日期区间过滤）。</description>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="dispositionType" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionId" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="limit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
     <service name="carpaiQcDecideDisposition" engine="groovy" auth="true" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
             invoke="carpaiQcDecideDisposition">
@@ -439,5 +455,31 @@ under the License.
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- ========== 业务事件自动建单（ECA 触发，auth=false 系统上下文） ==========
+         幂等：同 sourceRefId 已有检验单则跳过；无 ACTIVE 方案/全检方案静默跳过；
+         失败静默（内部 catch-all + ECA run-on-error=false 双保险），绝不清算主事务。 -->
+
+    <service name="carpaiQcAutoCreateOnReceipt" engine="groovy" auth="false" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcAutoOrderServices.groovy"
+            invoke="carpaiQcAutoCreateOnReceipt">
+        <description>ECA/internal: 采购收货提交后自动建 IQC 检验单（sourceType=PURCHASE_RECEIPT，幂等，无方案/全检跳过）。</description>
+        <attribute name="receiptId" type="String" mode="IN" optional="true"/>
+        <attribute name="inventoryItemId" type="String" mode="IN" optional="true"/>
+        <attribute name="orderId" type="String" mode="IN" optional="true"/>
+        <attribute name="orderItemSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="shipmentId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiQcAutoCreateOnShipment" engine="groovy" auth="false" use-transaction="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcAutoOrderServices.groovy"
+            invoke="carpaiQcAutoCreateOnShipment">
+        <description>ECA/internal: 发货确认后自动建 OQC 检验单（sourceType=SALES_SHIPMENT，按 shipment 聚合，幂等，无方案/全检跳过）。</description>
+        <attribute name="shipmentId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
     </service>
 </services>

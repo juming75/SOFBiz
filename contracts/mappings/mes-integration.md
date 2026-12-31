@@ -153,3 +153,6 @@ Webhook 按 `eventId` 幂等（`CarpaiMesEvent` 主键）；下发 `WO-DOWNLOAD-
 | 车间看板聚合 | 单测 `CarpaiMesServicesTests.dashboardAggregationAndFilters` + 冒烟 `smoke/mes-dashboard-smoke.sh`（未授权 401 / totals / 状态分布 / 进行中进度 / 最近台账 / facilityId+reportType 过滤 / 42260） |
 | 台账下钻分页 | 单测 `CarpaiMesServicesTests.listReportsDrilldownAndFilters` + 冒烟 `smoke/mes-dashboard-smoke.sh`（分页 / 枚举过滤 / pageSize 越界 42260） |
 | SPC 控制图 | 单测 `CarpaiMesServicesTests.spcControlChartAndAlarms`（4 子组规则 1 触发 + 趋势序列判异 + 枚举/样本不足 42260/42263）+ 冒烟 `smoke/mes-dashboard-smoke.sh` |
+| 检验模板库版本化 | 单测 `CarpaiQcServicesTests.planRevisionSnapshotAndHistory`（快照不可变/历史倒序/建单锁定版本/40438/40919）+ 冒烟 `smoke/qc-smoke.sh` 12b 段 |
+| AQL 三态严格度查表 | 单测 `CarpaiQcServicesTests.aqlLookupSeverityTransitions`（NORMAL/TIGHTENED/REDUCED 转移 + 极限字码 Ac≥0 + 非法参数 42263）+ 冒烟 12c 段 |
+| 检验单业务事件自动建单 ECA | 单测 `CarpaiQcServicesTests.ecaAutoCreateOrder`（收货→IQC/发货→OQC、幂等跳过、无方案静默跳过、全检跳过）；ECA 挂载见 `servicedef/bizac.xml`（receiveInventoryProduct/shipOrder commit，run-on-error=false 双保险） |

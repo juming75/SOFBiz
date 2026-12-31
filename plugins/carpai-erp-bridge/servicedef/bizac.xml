@@ -41,6 +41,17 @@ under the License.
         <action service="carpaiRecordPurchaseReceiptCost" mode="sync"/>
     </eca>
 
+    <!-- ========== 检验单业务事件自动建单（收尾1） ==========
+         采购收货 → IQC、发货确认 → OQC。幂等/无方案/全检跳过与服务内静默降级见
+         CarpaiQcAutoOrderServices 头注释；run-on-error=false 双保险，绝不清算主事务。 -->
+    <eca service="receiveInventoryProduct" event="commit" run-on-error="false">
+        <action service="carpaiQcAutoCreateOnReceipt" mode="sync"/>
+    </eca>
+    <eca service="shipOrder" event="commit" run-on-error="false">
+        <condition field-name="shipmentId" operator="is-not-empty"/>
+        <action service="carpaiQcAutoCreateOnShipment" mode="sync"/>
+    </eca>
+
     <!-- ========== D1 经销商模式守卫（DEALER 关闭 MANUFACTURING/HUMANRES 写服务） ==========
          auth 事件同步执行：carpaiDealerDomainGuard 返回 responseMessage=fail 时，
          ServiceDispatcher 在调用目标引擎前跳过执行（ServiceDispatcher.java pre-auth failure 分支）。
