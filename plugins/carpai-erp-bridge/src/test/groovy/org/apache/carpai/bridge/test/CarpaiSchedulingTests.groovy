@@ -169,8 +169,9 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
                 quantityRejected        : BigDecimal.ZERO,
                 facilityId              : FACILITY,
                 estimatedStartDate      : org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
+                // 交期落在「今天」内：若取 now+24h 会跨到明天，跨月时被 dateTo（明天 0 点）排除判 LOW
                 estimatedCompletionDate : new java.sql.Timestamp(
-                        System.currentTimeMillis() + 24L * 3600 * 1000),
+                        System.currentTimeMillis() + 12L * 3600 * 1000),
         ])
         getDelegator().create('CarpaiMesWorkOrderSync', [
                 syncId            : syncId,
