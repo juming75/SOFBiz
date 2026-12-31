@@ -1,0 +1,342 @@
+
+
+
+OFBiz ↔ MES 接口契约文档
+Open For Business 与自研 MES 系统数据交换规范
+
+文档版本 | v1.0
+文档类别 | 系统集成接口契约（API Contract）
+配套文档 | 《自研MES功能规格清单_v1.0》第 6 节
+适用系统 | Apache OFBiz 18.12 / 自研 MES（ISA-95 L3）
+交互方向 | 双向：OFBiz→MES 下发、MES→OFBiz 回传
+编制日期 | 2026-12-30
+密级 | 内部 / 合作方受控
+---end table---
+
+目  录
+1  文档概述
+1.1 目的与范围
+1.2 术语与缩写
+1.3 接口设计原则
+2  通用约定
+2.1 传输协议与端点基址
+2.2 认证与请求签名
+2.3 幂等性
+2.4 重试、退避与死信
+2.5 版本管理
+2.6 统一响应封装
+2.7 字段类型与枚举约定
+2.8 时间、数量与编码规范
+3  OFBiz → MES 下发接口
+3.1 生产订单下发
+3.2 物料批次下发
+3.3 BOM 与工艺路线下发
+3.4 人员与组织下发
+3.5 工单进度查询
+4  MES → OFBiz 回传接口
+4.1 工单完工回传
+4.2 工时回报
+4.3 质量结果回传
+4.4 物料消耗回传
+4.5 Webhook 事件推送
+5  错误码表
+6  端到端集成时序
+7  字段映射总表
+8  实施与验收清单
+
+1  文档概述
+1.1 目的与范围
+本文档定义自研 MES 系统（ISA-95 第 3 层，制造运行管理）与 Apache OFBiz（ERP，计划与账务层）之间的数据交换契约，覆盖下发（OFBiz→MES）与回传（MES→OFBiz）两个方向，给出字段级映射、REST 端点、Webhook 事件、JSON 请求/响应示例、认证与幂等规则及错误码。目标是让两侧开发人员可据此独立开发、并行联调，且接口对版本演进与现场断网具备容错能力。
+边界约定：凡主数据（物料、BOM、工艺、组织）、成本、库存主账归 OFBiz；工位级报工、序列号/SN 追溯、设备采集归 MES。两侧均不重复维护同一实体的主权（System of Record）。
+1.2 术语与缩写
+缩写 | 全称 | 含义
+SOW | Sales Order / Work Order | OFBiz 中的生产工单实体 WorkEffort
+WO | Work Order | MES 侧生产工单头实体
+SN | Serial Number | 单件序列号，SMT 正反向追溯主键
+Lot | Batch/Lot | 物料批次，OFBiz InventoryItem/Lot
+Idempotency Key | 幂等键 | 保证重复提交只生效一次的唯一标识
+HMAC | Hash-based Message Authentication Code | 基于密钥的请求签名算法
+DLQ | Dead Letter Queue | 死信队列，重试耗尽后落库等待人工处理
+SOI | Source of Integrity | 数据主权方（同一实体仅一个 SOI）
+---end table---
+1.3 接口设计原则
+方向清晰：下发为推（OFBiz 主动 POST），回传为推（MES 主动 POST/Webhook），辅以关键进度的拉（OFBiz GET 查询），避免双主写。
+容错优先：OFBiz 不可用时 MES 现场仍可报工，本地缓冲、恢复后按序补传，绝不停线。
+幂等可重放：所有写接口强制幂等键，网络重试不产生重复单据。
+弱耦合：以业务 ID（workEffortId / productId / woId）关联，不暴露内部自增主键；字段向后兼容、只增不改不删。
+可审计：每条交换记录留痕（时间戳、来源系统、操作者），满足车联网/电子行业追溯合规。
+2  通用约定
+2.1 传输协议与端点基址
+全部接口基于 HTTPS + JSON（UTF-8），Content-Type: application/json; charset=utf-8。下发接口由 MES 暴露，回传接口由 OFBiz 暴露（或经集成网关 ESB 中转）。
+方向 | 基址（示例） | 暴露方 | 说明
+OFBiz → MES | https://mes.internal/api/v1 | MES | 生产订单/物料/BOM/人员下发、进度查询
+MES → OFBiz | https://ofbiz.internal/ext/mes/v1 | OFBiz | 完工/工时/质量/物料消耗回传
+MES → OFBiz (事件) | https://ofbiz.internal/webhooks/mes | OFBiz | 签名 Webhook 异步事件推送
+---end table---
+2.2 认证与请求签名
+采用「API Key + HMAC-SHA256 签名 + 时间戳防重放」。请求方持有 key/secret，对 method、path、timestamp、随机串与请求体做签名，接收方校验签名与时间窗口（±300 秒）。生产环境叠加双向 TLS（mTLS）。
+待签名串（signing string）构造规则：
+signing_string = METHOD + "\n" + PATH + "\n" + X-Timestamp + "\n" + X-Nonce + "\n" + SHA256(body)signature      = BASE64( HMAC_SHA256( secret, signing_string ) )
+请求头示例：
+POST /api/v1/work-orders HTTP/1.1Host: mes.internalContent-Type: application/json; charset=utf-8X-Api-Key: mes_ofbiz_2f9c...X-Timestamp: 1767053141X-Nonce: 6a1d-4b7f-9e02X-Signature: MEUCIQDx...r8=Idempotency-Key: WO-DOWNLOAD-20261230-000123X-Trace-Id: c7e1-88a0-ofbiz-01
+2.3 幂等性
+所有写操作（POST/PUT）必须携带 Idempotency-Key 请求头，推荐由「业务单据号+动作」构成（如 WO-DOWNLOAD-{workEffortId}）。服务端对同一幂等键的重复请求返回首次处理结果（HTTP 200 且 code=IDEMPOTENT_REPLAY），不重复落库。幂等记录保留至少 7 天。
+场景 | Idempotency-Key 建议 | 去重粒度
+生产订单下发 | WO-DOWNLOAD-{workEffortId} | 按工单
+物料批次下发 | BATCH-{lotId} | 按批次
+BOM/工艺下发 | ROUTING-{routingId}-{version} | 按工艺版本
+完工回传 | COMPLETION-{woId}-{reportId} | 按回报单
+工时回报 | TIME-{woId}-{opSeqId}-{operatorId}-{date} | 按人/工序/天
+---end table---
+2.4 重试、退避与死信
+调用失败（网络超时、5xx）时按指数退避重试：1s、2s、4s、8s、16s，最多 5 次；4xx 业务错误不重试。重试期间保持相同 Idempotency-Key。仍失败的消息进入死信队列（DLQ），落库并告警，支持人工重放。回传侧若 OFBiz 不可用，MES 本地缓冲并按发生顺序补传，保证事件有序。
+HTTP 状态 | 是否重试 | 处理动作
+2xx 成功 | 否 | 记录留痕，更新集成日志为成功
+409 幂等重放 | 否 | 视为成功，取回首次结果
+4xx 其它业务错误 | 否 | 记录错误码，标记待人工核对，不重试
+401/403 | 否 | 检查密钥/权限，触发安全告警
+5xx / 超时 | 是 | 指数退避重试，耗尽入 DLQ
+---end table---
+2.5 版本管理
+版本通过 URL 路径（/api/v1）与请求头 Accept-Version 双重声明。兼容性遵循「只增不改不删」：新增字段旧消费方忽略即可；字段语义变更或废弃须升次版本并在迁移公告中给出映射；破坏性变更升主版本，旧版本并行至少 6 个月。
+Accept-Version: 1.0Deprecation: version="1.0"Sunset: Wed, 30 Jun 2027 00:00:00 GMT
+2.6 统一响应封装
+所有接口返回统一信封，便于两侧统一解析与错误处理。成功与失败共用同一结构：
+{  "ok": true,  "code": "SUCCESS",  "message": "处理成功",  "traceId": "c7e1-88a0-ofbiz-01",  "timestamp": "2026-12-30T08:25:41+08:00",  "data": { }            // 业务数据对象，失败时为 null}
+字段 | 类型 | 说明
+ok | boolean | 业务是否成功，等同 code==SUCCESS
+code | string | 机器可读码，见第 5 节错误码表
+message | string | 人类可读描述
+traceId | string | 全链路追踪 ID，与 X-Trace-Id 一致
+timestamp | string | 服务端处理时间 ISO8601 带时区
+data | object | 业务载荷，失败为 null
+---end table---
+2.7 字段类型与枚举约定
+约定 | 规则
+金额 | 用字符串或整数最小货币单位，禁止浮点；带 currency 字段
+数量 | 用数字，标注 unit；SMT 数量可到小数（如长度用米）
+布尔 | JSON true/false，禁止 0/1 字符串
+空值 | 不适用字段直接省略，不以 null 占位（除非需显式清空）
+ID | 一律字符串承载，即使 OFBiz 内部为数字，防止精度/前导零丢失
+枚举 | 全大写下划线，取值见各接口说明
+日期时间 | ISO 8601 带时区偏移，统一 Asia/Shanghai
+---end table---
+2.8 时间、数量与编码规范
+时间统一东八区（+08:00），格式 yyyy-MM-ddTHH:mm:ss+08:00。数量随 unit 字段声明单位，长度以 mm、重量以 g、体积以 ml。字符编码强制 UTF-8；SN/lotId 允许 [A-Za-z0-9._-]，长度上限 64，区分大小写。
+3  OFBiz → MES 下发接口
+下发由 OFBiz 在计划确认（生产订单下达）或主数据变更时主动调用 MES REST。
+3.1 生产订单下发
+OFBiz 将 WorkEffort（类型 PRODORDER）下达为 MES 工单。端点：POST /api/v1/work-orders。
+请求字段（核心）：
+JSON 字段 | 类型 | OFBiz 来源 | 必填 | 说明
+workEffortId | string | WorkEffort.workEffortId | 是 | 工单主键
+workEffortTypeId | string | WorkEffort.workEffortTypeId | 是 | 固定 PRODORDER
+statusId | string | WorkEffort.statusId | 是 | 下达状态，映射见 7 节
+productId | string | WorkEffort.productId | 是 | 产出成品/半成品
+facilityId | string | WorkEffort.facilityId | 是 | 生产工厂/车间
+quantity | number | WorkEffort.quantity | 是 | 计划数量
+unit | string | Uom 换算 | 是 | 单位（PCS/M/SET）
+routingId | string | WorkEffort(ROUTING) | 否 | 工艺路线 ID，缺省取默认
+plannedStartDate | string | plannedStartDate | 是 | 计划开始 ISO8601
+plannedEndDate | string | plannedEndDate | 是 | 计划完成 ISO8601
+priority | integer | WorkEffort.priority | 否 | 优先级 1-9
+salesOrderId | string | OrderHeader.orderId | 否 | 关联销售订单
+lotControlFlag | boolean | — | 是 | 是否启用批次/SN 追溯
+---end table---
+请求示例：
+POST /api/v1/work-orders HTTP/1.1{  "workEffortId": "WO-20261230-000123",  "workEffortTypeId": "PRODORDER",  "statusId": "PRODUCTION_PLAN_DUE",  "productId": "ECU-CAN-GW-200",  "facilityId": "SMT_PLANT_A",  "quantity": 5000,  "unit": "PCS",  "routingId": "RT-GW200-V3",  "plannedStartDate": "2026-12-31T08:00:00+08:00",  "plannedEndDate": "2027-01-04T18:00:00+08:00",  "priority": 3,  "salesOrderId": "SO-10087",  "lotControlFlag": true}
+成功响应示例：
+{  "ok": true,  "code": "SUCCESS",  "message": "工单已受理",  "traceId": "c7e1-88a0-ofbiz-01",  "timestamp": "2026-12-30T08:26:02+08:00",  "data": {    "woId": "MES-WO-000981",    "workEffortId": "WO-20261230-000123",    "woStatus": "RELEASED",    "splitOperations": 6  }}
+3.2 物料批次下发
+下发已收货/待上线的物料批次与库存项，供 MES 上料防错与 MSD 时限管控。端点：POST /api/v1/materials/batches。
+JSON 字段 | 类型 | OFBiz 来源 | 必填 | 说明
+lotId | string | InventoryItem.lotId | 是 | 批次号
+productId | string | InventoryItem.productId | 是 | 物料编码
+facilityId | string | InventoryItem.facilityId | 是 | 仓库/线边仓
+quantity | number | quantityOnHand | 是 | 可用数量
+unit | string | Uom | 是 | 单位
+expiryDate | string | inventoryItemEndDate | 否 | 有效期/防潮到期日
+msdLevel | string | — | 否 | 湿敏等级 1-6（非 SMT 可空）
+dryPackOpenDate | string | — | 否 | 干燥包装开封时间
+supplierId | string | Party.partyId | 否 | 供应商
+qaStatus | string | statusId | 是 | 质检状态 OK/REJECT/HOLD
+---end table---
+POST /api/v1/materials/batches HTTP/1.1{  "lotId": "LOT-STM32F4-2026W49",  "productId": "MCU-STM32F407VGT6",  "facilityId": "SMT_PLANT_A",  "quantity": 12000,  "unit": "PCS",  "expiryDate": null,  "msdLevel": "3",  "dryPackOpenDate": "2026-12-28T09:30:00+08:00",  "supplierId": "P-SUP-0071",  "qaStatus": "OK"}
+注：expiryDate 不适用时省略或置 null 表示永久有效。MSD 时限（如等级 3 地面寿命 168h）由 MES 依 msdLevel 计算，OFBiz 不重复维护。
+3.3 BOM 与工艺路线下发
+下发装配 BOM 与工序级工艺路线（含工位、标准工时、质检点），供 MES 展开工序、报工与成本采集。端点：POST /api/v1/routings。
+JSON 字段 | 类型 | OFBiz 来源 | 必填 | 说明
+routingId | string | WorkEffort(ROUTING) | 是 | 工艺 ID
+productId | string | Product.productId | 是 | 对应成品
+version | string | workEffortFacility | 是 | 版本号
+operations | array | WorkEffortAssoc | 是 | 工序列表，见下
+operations[].seq | integer | workEffortSeqId | 是 | 工序序号
+operations[].operationId | string | — | 是 | 工序编码
+operations[].workCenterId | string | Facility/PartyGrp | 是 | 工作中心/产线
+operations[].stdLaborHours | number | estimatedHours | 否 | 标准人工工时
+operations[].stdMachineHours | number | — | 否 | 标准机时
+operations[].inspectFlag | boolean | — | 是 | 是否质检点
+components | array | ProductAssoc(BOM) | 是 | 用料清单
+components[].productId | string | productIdTo | 是 | 组件编码
+components[].quantity | number | quantity | 是 | 单件用量
+---end table---
+POST /api/v1/routings HTTP/1.1{  "routingId": "RT-GW200-V3",  "productId": "ECU-CAN-GW-200",  "version": "V3",  "operations": [    {"seq":10,"operationId":"OP-IQC","workCenterId":"WC-INSP","inspectFlag":true},    {"seq":20,"operationId":"OP-SMT-A","workCenterId":"WC-SMT1","stdMachineHours":0.02,"inspectFlag":false},    {"seq":30,"operationId":"OP-AOI","workCenterId":"WC-AOI","inspectFlag":true},    {"seq":40,"operationId":"OP-TEST","workCenterId":"WC-FCT","stdLaborHours":0.05,"inspectFlag":true}  ],  "components": [    {"productId":"MCU-STM32F407VGT6","quantity":1},    {"productId":"PCB-GW200-REV-C","quantity":1},    {"productId":"CONN-HDG-20P","quantity":2}  ]}
+3.4 人员与组织下发
+下发工位操作员、班组长及资质（如需持证上岗的焊锡工），供 MES 报工权限与上岗校验。端点：POST /api/v1/parties。
+JSON 字段 | 类型 | OFBiz 来源 | 必填 | 说明
+partyId | string | Party.partyId | 是 | 人员/组织 ID
+partyTypeId | string | partyTypeId | 是 | PERSON/ORGANISATION
+name | string | Person.firstName+lastName | 是 | 姓名
+login | string | UserLogin | 否 | 系统账号
+facilityId | string | — | 否 | 所属车间
+certifications | array | PartyFacRole/属性 | 否 | 资质码列表
+active | boolean | statusId | 是 | 是否在职有效
+---end table---
+POST /api/v1/parties HTTP/1.1{  "partyId": "P-EMP-30051",  "partyTypeId": "PERSON",  "name": "张伟",  "login": "zhang.wei",  "facilityId": "SMT_PLANT_A",  "certifications": ["IPC-A-610-SOLDER", "ESD-TRAINED"],  "active": true}
+3.5 工单进度查询（拉取）
+OFBiz 可主动拉取某工单实时进度，用于订单承诺与看板。端点：GET /api/v1/work-orders/{woId}/status。
+响应示例：
+GET /api/v1/work-orders/MES-WO-000981/status HTTP/1.1{  "ok": true,  "code": "SUCCESS",  "data": {    "woId": "MES-WO-000981",    "woStatus": "IN_PROGRESS",    "qtyPlanned": 5000,    "qtyGood": 3120,    "qtyScrap": 14,    "qtyWip": 1866,    "currentOperationSeq": 30,    "completionPct": 62.4,    "lastReportTime": "2027-01-02T15:40:11+08:00"  }}
+4  MES → OFBiz 回传接口
+回传由 MES 在报工/完工/质检节点触发，POST 到 OFBiz 扩展服务（或推 Webhook）。所有回传均带 Idempotency-Key，OFBiz 侧以业务主键去重入账。
+4.1 工单完工回传
+工单全部/部分完工时回传合格数、报废数、返工数与完成时间，触发 OFBiz 产出入库与状态更新。端点：POST /ext/mes/v1/work-orders/{workEffortId}/completion。
+JSON 字段 | 类型 | 回写 OFBiz 目标 | 必填 | 说明
+woId | string | 关联键 | 是 | MES 工单号
+workEffortId | string | WorkEffort | 是 | 对应 OFBiz 工单
+reportId | string | 幂等主键 | 是 | 回报唯一号
+finishedGoodQty | number | ProductionRun 产出 | 是 | 合格入库数
+scrapQty | number | Scrap 交易 | 是 | 报废数
+reworkQty | number | 返工工单 | 否 | 返工数
+transactionDate | string | InventoryItem 事务日期 | 是 | 完工交易时间
+postedToInventory | boolean | — | 是 | 是否已入成品库
+lotId | string | InventoryItem.lotId | 否 | 成品批次号
+---end table---
+POST /ext/mes/v1/work-orders/WO-20261230-000123/completion HTTP/1.1{  "woId": "MES-WO-000981",  "workEffortId": "WO-20261230-000123",  "reportId": "CR-000981-01",  "finishedGoodQty": 4986,  "scrapQty": 14,  "reworkQty": 0,  "transactionDate": "2027-01-04T17:20:00+08:00",  "postedToInventory": true,  "lotId": "FG-GW200-270104"}
+4.2 工时回报
+按工序、按人/设备回传实际工时，喂给 OFBiz 做人工与制造成本归集。端点：POST /ext/mes/v1/time-reports。
+JSON 字段 | 类型 | 回写 OFBiz 目标 | 必填 | 说明
+woId | string | 关联键 | 是 | 工单号
+workEffortId | string | WorkEffort | 是 | OFBiz 工单
+opSeqId | integer | WorkEffortAssoc | 是 | 工序序号
+partyId | string | Party | 是 | 操作员
+laborHours | number | TimeEntry | 是 | 实际人工工时
+machineHours | number | EquipmentUsage | 否 | 实际机时
+reportDate | string | — | 是 | 发生日期
+shiftId | string | PartyGrp | 否 | 班次
+---end table---
+POST /ext/mes/v1/time-reports HTTP/1.1{  "woId": "MES-WO-000981",  "workEffortId": "WO-20261230-000123",  "opSeqId": 40,  "partyId": "P-EMP-30051",  "laborHours": 6.5,  "machineHours": 2.1,  "reportDate": "2027-01-02",  "shiftId": "SHIFT-MORNING"}
+4.3 质量结果回传
+回传关键质检点的实测值与判定，用于 OFBiz 质量成本、批次放行与追溯。端点：POST /ext/mes/v1/quality-results。
+JSON 字段 | 类型 | 回写 OFBiz 目标 | 必填 | 说明
+woId | string | 关联键 | 是 | 工单号
+workEffortId | string | WorkEffort | 是 | OFBiz 工单
+opSeqId | integer | WorkEffortAssoc | 是 | 质检工序
+inspectionType | string | — | 是 | IQC/IPQC/OQC/FCT
+sn | string | InventoryItem | 否 | 被测件序列号
+lotId | string | InventoryItem.lotId | 否 | 被测批次
+result | string | QmsTaskResult | 是 | PASS/FAIL/REWORK
+measurements | array | — | 否 | 实测项 name/value/unit
+defectCode | string | — | 否 | 缺陷码（FAIL 时）
+inspectorId | string | Party | 是 | 检验员
+---end table---
+POST /ext/mes/v1/quality-results HTTP/1.1{  "woId": "MES-WO-000981",  "workEffortId": "WO-20261230-000123",  "opSeqId": 30,  "inspectionType": "IPQC",  "sn": "SN-GW200-003120045",  "result": "FAIL",  "measurements": [    {"name":"AOI-solder-joint","value":0.92,"unit":"score"},    {"name":"reflow-peak-temp","value":245,"unit":"degC"}  ],  "defectCode": "DF-AOI-TOMBSTONE",  "inspectorId": "P-EMP-30119"}
+4.4 物料消耗回传
+回传实际领料/消耗，驱动 OFBiz 库存冲销（InventoryItemIssue）与成本。端点：POST /ext/mes/v1/material-consumptions。支持按批次/SN 精确扣减，与 3.2 批次对应。
+JSON 字段 | 类型 | 回写 OFBiz 目标 | 必填 | 说明
+woId | string | 关联键 | 是 | 工单号
+workEffortId | string | WorkEffort | 是 | OFBiz 工单
+consumptionId | string | 幂等主键 | 是 | 消耗单号
+issueDate | string | InventoryItemIssue | 是 | 领料/消耗时间
+facilityId | string | InventoryItem | 是 | 出库仓
+items | array | InventoryItemIssue | 是 | 消耗明细
+items[].productId | string | productId | 是 | 组件编码
+items[].lotId | string | lotId | 是 | 扣减批次
+items[].quantity | number | quantity | 是 | 实际消耗数
+items[].unit | string | Uom | 是 | 单位
+---end table---
+POST /ext/mes/v1/material-consumptions HTTP/1.1{  "woId": "MES-WO-000981",  "workEffortId": "WO-20261230-000123",  "consumptionId": "MC-000981-01",  "issueDate": "2027-01-02T10:05:00+08:00",  "facilityId": "SMT_PLANT_A",  "items": [    {"productId":"MCU-STM32F407VGT6","lotId":"LOT-STM32F4-2026W49","quantity":4986,"unit":"PCS"},    {"productId":"PCB-GW200-REV-C","lotId":"LOT-PCB-2601","quantity":5000,"unit":"PCS"}  ]}
+4.5 Webhook 事件推送
+对时效敏感、且 OFBiz 不便暴露 REST 的场景，改用 MES 主动推送的签名 Webhook。OFBiz 侧订阅事件、落账后按事件 ID ACK。事件信封统一包含 eventType、occurredAt、payload 与签名。
+事件类型 | 触发时机 | 对应回传接口
+wo.completion.reported | 工单完工 | 4.1
+wo.time.reported | 工时回报 | 4.2
+quality.result.captured | 质检结果 | 4.3
+material.consumed | 物料消耗 | 4.4
+wo.status.changed | 工单状态变更 | —
+sn.traced | SN 追溯链建立 | —
+---end table---
+事件推送示例：
+POST /webhooks/mes HTTP/1.1X-Api-Key: mes_ofbiz_2f9c...X-Timestamp: 1767053210X-Signature: kD9a...={  "eventId": "EVT-9f02-20270102154011",  "eventType": "quality.result.captured",  "occurredAt": "2027-01-02T15:40:11+08:00",  "resource": "WO-20261230-000123",  "payload": { "opSeqId": 30, "result": "PASS", "sn": "SN-GW200-003120046" }}
+ACK 响应示例：
+{ "ok": true, "code": "SUCCESS", "data": { "received": true, "eventId": "EVT-9f02-20270102154011" } }
+5  错误码表
+code 为稳定机器码，message 为可读说明；HTTP 状态按语义返回。两侧对接以下码做统一处理。
+code | HTTP | 含义 | 建议处理
+SUCCESS | 200/201 | 成功 | 更新日志为成功
+IDEMPOTENT_REPLAY | 200 | 幂等重放 | 取回首次结果，视为成功
+VALIDATION_ERROR | 400 | 字段校验失败 | 按 data.errors 定位后修正重提（不自动重试）
+AUTH_FAILED | 401 | 签名/密钥无效 | 检查密钥与时钟偏移，安全告警
+FORBIDDEN | 403 | 权限不足 | 核对角色/白名单
+NOT_FOUND | 404 | 关联单据不存在 | 确认工单/物料已下发，勿盲目重试
+CONFLICT | 409 | 业务状态冲突 | 如重复完工，核对状态机
+RATE_LIMITED | 429 | 限流 | 退避后重试
+INTERNAL_ERROR | 500 | 服务端异常 | 退避重试，耗尽入 DLQ
+UPSTREAM_TIMEOUT | 502 | 下游超时 | 退避重试
+---end table---
+校验失败响应示例（VALIDATION_ERROR）：
+{  "ok": false,  "code": "VALIDATION_ERROR",  "message": "字段校验失败",  "traceId": "c7e1-88a0-ofbiz-07",  "data": {    "errors": [      {"field":"quantity","reason":"MUST_BE_POSITIVE","value":-1},      {"field":"plannedEndDate","reason":"BEFORE_START","value":"2026-12-30T08:00:00+08:00"}    ]  }}
+6  端到端集成时序
+标准一次生产闭环的调用顺序如下：
+1. OFBiz 计划确认 → 下发 BOM/工艺（3.3）→ 下发物料批次（3.2）→ 下发生产订单（3.1），工单在 MES 置 RELEASED。
+2. MES 拆工序、派工，工位终端扫码报工（SN 绑定批次），设备采集 OPC UA/Modbus 数据。
+3. 质检节点触发 → MES 回传质量结果（4.3）；上线/下线触发 → 回传工时（4.2）。
+4. 报工累计消耗 → 回传物料消耗（4.4），OFBiz 冲销 InventoryItem。
+5. 工单完工 → 回传完工（4.1），OFBiz 生成产出入库、状态更新为已完成，结转成本。
+6. OFBiz 需要实时看板时 → GET 工单进度（3.5）作为补偿/校准。
+7. 任一环节 OFBiz 不可用 → MES 本地缓冲，按 eventId 顺序补传，保证最终一致。
+一致性保障：以 workEffortId 为全局关联锚；完工回传为幂等终态；数量、批次消耗与产出需满足守恒：finishedGoodQty + scrapQty + reworkQty ≈ qtyPlanned，偏差超阈值由 OFBiz 侧对账告警。
+7  字段映射总表
+汇总两侧核心实体与关键字段映射，供数据库层（中间库方案）与状态机对齐参考。
+业务对象 | OFBiz 实体 / 字段 | MES 实体 / 字段 | 主权方(SOI)
+生产订单 | WorkEffort(PRODORDER)/workEffortId | WorkOrder/workEffortId | OFBiz
+成品产出 | ProductionRun 完成量 | WorkOrder.qtyGood | MES 采数/OFBiz 记账
+物料 | Product/productId | Material/productId | OFBiz
+批次 | InventoryItem/lotId | MaterialLot/lotId | OFBiz 收货 / MES 上线状态
+序列号 | （无原生） | Serial/sn | MES
+BOM | ProductAssoc(bomId) | BomLine | OFBiz
+工艺路线 | WorkEffort(ROUTING)/WorkEffortAssoc | Routing/Operation | OFBiz
+工序执行 | — | OperationRun/woStep | MES
+工时 | TimeEntry/Hours | TimeReport/laborHours | MES 采数/OFBiz 成本
+质检 | QmsTaskResult | InspectionResult | MES
+领料 | InventoryItemIssue | MaterialConsumption | OFBiz 库存账
+员工 | Party(PERSON) | Operator/partyId | OFBiz
+状态 | WorkEffort.statusId | woStatus | 映射见下
+---end table---
+状态映射（节选）：
+OFBiz statusId | MES woStatus | 含义
+PRODUCTION_PLAN_DUE | RELEASED | 已下达待生产
+PRODUCTION_IN_PROCESS | IN_PROGRESS | 生产中
+PRODUCTION_DONE | COMPLETED | 已完工
+PRODUCTION_HOLD | ON_HOLD | 挂起
+PRODUCTION_SCRAP | SCRAPPED | 报废/取消
+---end table---
+8  实施与验收清单
+联调与上线前逐项核对，确保契约被完整落实、可独立开发并行联调、且满足合规与容错要求。
+类别 | 验收项 | 结果/签名
+认证 | HMAC-SHA256 签名 + 时间戳防重放（±300s）双侧均已实现并互验 | 
+幂等 | 所有写接口带 Idempotency-Key，重复提交返回 IDEMPOTENT_REPLAY 不重复入账 | 
+传输 | 强制 HTTPS，生产开启 mTLS，证书轮换方案就绪 | 
+版本 | URL /v1 + Accept-Version 双声明，只增不改不删 | 
+错误 | 统一响应封装，10 类错误码与处理策略双侧对齐 | 
+重试 | 指数退避 + DLQ，4xx 不重试、5xx/超时重试 | 
+容错 | OFBiz 不可用时 MES 本地缓冲、恢复后按序补传 | 
+下发 | 3.1~3.4 四类下发字段映射逐条通过样例报文验证 | 
+回传 | 4.1~4.4 回传落 OFBiz 正确交易（入库/冲销/成本/质检） | 
+守恒 | finishedGoodQty+scrapQty+reworkQty 与计划量对账无异常偏差 | 
+追溯 | SN 正反向可查（成品 SN ↔ 关键件批次 ↔ 设备参数 ↔ 质检） | 
+合规 | 净室实现，无 AGPL 代码依赖，交换记录可审计留痕 | 
+时钟 | 两侧 NTP 校时，时区统一 Asia/Shanghai | 
+---end table---
+
+—— 以上契约与《自研MES功能规格清单_v1.0》第 6 节字段映射配套使用；OFBiz 实体名以实际部署版本（如 18.12）为准，联调前请再次核对。
