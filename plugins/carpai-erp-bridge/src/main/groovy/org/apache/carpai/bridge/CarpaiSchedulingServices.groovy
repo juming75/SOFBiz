@@ -928,23 +928,78 @@ Map carpaiSchedulePlanDetail() {
                           elapsedMs              : plan.getBigDecimal('elapsedMs'),
                           statusId               : plan.getString('statusId'),
                           createdDate            : CarpaiMesSupport.formatMesTimestamp(plan.getTimestamp('createdDate'))],
-                   details: details.collect { [opDetailId       : it.getString('opDetailId'),
-                                              workEffortId     : it.getString('workEffortId'),
-                                              workOrderId      : it.getString('workOrderId'),
-                                              opSeq            : it.getBigDecimal('opSeq'),
-                                              operationName    : it.getString('operationName'),
-                                              workstationId    : it.getString('workstationId'),
-                                              workstationCode  : it.getString('workstationCode'),
-                                              resourceType     : it.getString('resourceType'),
-                                              slotIndex        : it.getBigDecimal('slotIndex'),
-                                              dueSlotIndex     : it.getBigDecimal('dueSlotIndex'),
-                                              lateSlots        : it.getBigDecimal('lateSlots'),
-                                              laborHours        : it.getBigDecimal('laborHours'),
-                                              machineHours      : it.getBigDecimal('machineHours')] }])
+                   details: details.collect { GenericValue it ->
+                       Map t = mapSlotToTime(plan.getTimestamp('windowFrom'), it.getBigDecimal('slotIndex'),
+                               it.getBigDecimal('laborHours') ?: BigDecimal.ZERO)
+                       [opDetailId       : it.getString('opDetailId'),
+                        workEffortId     : it.getString('workEffortId'),
+                        workOrderId      : it.getString('workOrderId'),
+                        opSeq            : it.getBigDecimal('opSeq'),
+                        operationName    : it.getString('operationName'),
+                        workstationId    : it.getString('workstationId'),
+                        workstationCode  : it.getString('workstationCode'),
+                        resourceType     : it.getString('resourceType'),
+                        slotIndex        : it.getBigDecimal('slotIndex'),
+                        dueSlotIndex     : it.getBigDecimal('dueSlotIndex'),
+                        lateSlots        : it.getBigDecimal('lateSlots'),
+                        laborHours       : it.getBigDecimal('laborHours'),
+                        machineHours     : it.getBigDecimal('machineHours'),
+                        plannedStartAt   : t.startText,
+                        plannedEndAt     : t.endText] }])
     } catch (IllegalArgumentException e) {
         return fail(422, 42260, e.getMessage())
     } catch (Exception e) {
         Debug.logError(e, CarpaiMesSupport.MODULE)
         return fail(500, 50001, "查询方案详情失败: ${e.message}")
+    }
+}
+
+/**
+ * 槽位→真实时间映射（连续时间甘特图用）。
+ * 基准：windowFrom 当日 08:00 开工（单班 8h）；slotIndex 天偏移；laborHours 为当日占用工时。
+ * 返回 [startText, endText]（ISO）；未指派（slotIndex 空）返回空串。
+ */
+private static Map mapSlotToTime(Timestamp windowFrom, BigDecimal slotIndex, BigDecimal laborHours) {
+    if (windowFrom == null || slotIndex == null) return [startText: '', endText: '']
+    def day = windowFrom.toLocalDateTime().toLocalDate().plusDays(slotIndex.longValue())
+    def start = day.atTime(8, 0)
+    BigDecimal hours = laborHours != null && laborHours > 0 ? laborHours : BigDecimal.ONE
+    def end = start.plusHours(hours.longValue())
+    // 跨班溢出自然顺延（不 clamp 到班次边界，保留真实占用跨度）
+    return [startText: CarpaiMesSupport.formatMesTimestamp(Timestamp.valueOf(start)),
+            endText  : CarpaiMesSupport.formatMesTimestamp(Timestamp.valueOf(end))]
+}
+
+/** 排程方案状态流转：DRAFT → PUBLISHED ⇄ ARCHIVED。 */
+Map carpaiSchedulePlanTransition() {
+    try {
+        String planId = text(parameters.schedulePlanId)
+        String targetStatus = text(parameters.targetStatus)
+        if (!planId) return fail(422, 42260, 'schedulePlanId 必填')
+        if (!targetStatus) return fail(422, 42260, 'targetStatus 必填')
+        List<String> valid = ['PS_PLAN_DRAFT', 'PS_PLAN_PUBLISHED', 'PS_PLAN_ARCHIVED']
+        if (!(targetStatus in valid)) return fail(422, 42260, "非法目标状态: ${targetStatus}，可选 ${valid}")
+        GenericValue plan = EntityQuery.use(delegator).from('CarpaiSchedulePlan')
+                .where('schedulePlanId', planId).queryOne()
+        if (!plan) return fail(404, 40434, "排程方案不存在: ${planId}")
+        String cur = plan.getString('statusId')
+        // 允许的流转矩阵
+        Map<String, List<String>> allow = [
+                'PS_PLAN_DRAFT'     : ['PS_PLAN_PUBLISHED', 'PS_PLAN_ARCHIVED'],
+                'PS_PLAN_PUBLISHED' : ['PS_PLAN_ARCHIVED', 'PS_PLAN_DRAFT'],
+                'PS_PLAN_ARCHIVED'  : ['PS_PLAN_PUBLISHED']]
+        if (cur == targetStatus) return ok([schedulePlanId: planId, statusId: cur, message: '已是目标状态'])
+        if (!(targetStatus in (allow.get(cur) ?: []))) {
+            return fail(422, 42263, "非法状态流转: ${cur} → ${targetStatus}")
+        }
+        plan.setNonPKFields([statusId: targetStatus])
+        plan.store()
+        return ok([schedulePlanId: planId, planCode: plan.getString('planCode'),
+                   statusId: targetStatus, message: "状态已更新: ${cur} → ${targetStatus}"])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "状态流转失败: ${e.message}")
     }
 }

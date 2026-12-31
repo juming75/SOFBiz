@@ -149,8 +149,21 @@
     <service name="carpaiSchedulePlanDetail" engine="groovy" auth="true" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
             invoke="carpaiSchedulePlanDetail">
-        <description>查询单个排程方案详情（主表 + 工序明细 CarpaiScheduleOpDetail）。</description>
+        <description>查询单个排程方案详情（主表 + 工序明细 CarpaiScheduleOpDetail，含槽位→真实时间映射 plannedStartAt/plannedEndAt）。</description>
         <attribute name="schedulePlanId" type="String" mode="IN" optional="false"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <!-- 排程方案状态流转 DRAFT→PUBLISHED⇄ARCHIVED -->
+    <service name="carpaiSchedulePlanTransition" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiSchedulePlanTransition">
+        <description>排程方案状态流转：DRAFT→PUBLISHED→ARCHIVED，已发布可回退 DRAFT、已归档可重发布。非法流转返回 42263。</description>
+        <attribute name="schedulePlanId" type="String" mode="IN" optional="false"/>
+        <attribute name="targetStatus" type="String" mode="IN" optional="false"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
