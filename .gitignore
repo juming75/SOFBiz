@@ -7,6 +7,7 @@ framework/*/build
 /plugins/*
 !/plugins/carpai-erp/
 !/plugins/carpai-erp-bridge/
+!/plugins/scada-poc/
 runtime/git-rebase/*
 runtime/SvnInfo.ftl
 runtime/GitInfo.ftl
