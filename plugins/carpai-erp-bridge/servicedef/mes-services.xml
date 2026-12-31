@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  自研 MES 集成服务（CarpaiMesServices.groovy + CarpaiMesSupport.groovy）。
+  与 api/carpai.rest.xml 中 /mes/v1/* 资源对应，鉴权策略：
+    - 回传/下发/查询类服务 auth="false"（REST operation auth="false"，不接 OFBiz JWT）；
+      服务层自验「API Key + HMAC-SHA256 签名 + 时间戳防重放（±300s）+ Nonce 防重放」，
+      签名规则见 docs/mes-contract-extracted.txt §2.2 与 contracts/mappings/mes-integration.md。
+    - 车间看板 carpaiMesDashboard auth="true"（REST operation 不加 auth 属性 = 默认 auth=true），
+      走管理端 OFBiz JWT 会话（对齐 /qc/v1/dashboard），不验 MES HMAC。
+  注意：OFBiz REST 用 makeValidContext(IN_PARAM) 按本文件声明的 IN 属性过滤请求参数；
+    - body 为 RestRequestHandler 注入的原始 JSON 串（HMAC 对原始字节签名，Groovy 内再 parse）；
+    - 请求头按客户端实际发送大小写声明（canonical + 全小写双保险），服务内 headerVal 取值。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CarpAI MES Integration Services (work order completion / time / quality / material / webhook)</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <!-- 4.1 工单完工回传；鉴权头 canonical + 全小写双声明（服务内 headerVal 兜底） -->
+    <service name="carpaiMesReceiveCompletion" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesReceiveCompletion">
+        <description>4.1 工单完工回传 POST /mes/v1/work-orders/{workEffortId}/completion</description>
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="idempotency-key" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesReceiveTimeReport" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesReceiveTimeReport">
+        <description>4.2 工时回报 POST /mes/v1/time-reports</description>
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="idempotency-key" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesReceiveQualityResult" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesReceiveQualityResult">
+        <description>4.3 质量结果回传 POST /mes/v1/quality-results</description>
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="idempotency-key" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesReceiveMaterialConsumption" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesReceiveMaterialConsumption">
+        <description>4.4 物料消耗回传 POST /mes/v1/material-consumptions</description>
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="idempotency-key" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesReceiveWebhookEvent" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesReceiveWebhookEvent">
+        <description>4.5 Webhook 事件推送 POST /mes/v1/webhooks/mes（按 eventId ACK）</description>
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="idempotency-key" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesGetSyncStatus" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesGetSyncStatus">
+        <description>工单同步档案查询 GET /mes/v1/work-orders/{workEffortId}/sync-status</description>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesDownloadWorkOrder" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesDownloadWorkOrder">
+        <description>3.1 生产订单下发（OFBiz→MES 推送）POST /mes/v1/work-order-downloads；MES 未上线时 fail-closed 50205</description>
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="Idempotency-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="idempotency-key" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesGetWorkOrderStatus" engine="groovy" auth="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesGetWorkOrderStatus">
+        <description>3.5 工单进度拉取（OFBiz→MES）GET /mes/v1/work-orders/{workEffortId}/mes-status；MES 未上线时 fail-closed 50205</description>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Api-Key" type="String" mode="IN" optional="true"/>
+        <attribute name="x-api-key" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="x-nonce" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesDashboard" engine="groovy" auth="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesDashboard">
+        <description>车间看板聚合 GET /mes/v1/dashboard（管理端 JWT；同步档案汇总/状态分布/进行中工单进度/最近台账）</description>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="reportType" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesListReports" engine="groovy" auth="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesListReports">
+        <description>报表台账下钻 GET /mes/v1/reports（管理端 JWT；看板 recentReports 的分页展开，过滤 reportType/工单/状态/时间窗）</description>
+        <attribute name="reportType" type="String" mode="IN" optional="true"/>
+        <attribute name="workEffortId" type="String" mode="IN" optional="true"/>
+        <attribute name="woId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="processedStatus" type="String" mode="IN" optional="true"/>
+        <attribute name="conservationStatus" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="Integer" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesSpc" engine="groovy" auth="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesSpc">
+        <description>SPC 控制图 GET /mes/v1/spc（管理端 JWT；X-bar/R 控制限 + Westgard 简化判异规则 1/2/5/8，metric=MEASURE|LABOR_HOURS）</description>
+        <attribute name="metric" type="String" mode="IN" optional="true"/>
+        <attribute name="itemName" type="String" mode="IN" optional="true"/>
+        <attribute name="inspectionType" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="subgroupSize" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

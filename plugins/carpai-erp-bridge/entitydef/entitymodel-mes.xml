@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  自研 MES 集成实体（OFBiz ↔ MES 双向对接，见 docs/mes-contract-extracted.txt）：
+    CarpaiMesWorkOrderSync  工单同步档案（woId↔workEffortId 映射 + 累计产量/下发状态）
+    CarpaiMesReport         回传台账（完工/工时/质检/消耗，含幂等键与内容哈希）
+    CarpaiMesEvent          Webhook 事件幂等台账（按 eventId 去重）
+    CarpaiMesBatchIssue     物料消耗批次扣减明细（InventoryItemDetail 镜像）
+  mesStatus 取值（MES 侧语义）：RELEASED/IN_PROGRESS/COMPLETED/ON_HOLD/SCRAPPED
+-->
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI MES Integration Entities</title>
+    <description>自研 MES 双向集成：工单同步档案、回传幂等台账、Webhook 事件台账、批次扣减明细。</description>
+
+    <entity entity-name="CarpaiMesWorkOrderSync" package-name="carpai.erp"
+            title="MES 工单同步档案">
+        <field name="syncId" type="id"><description>同步档案主键</description></field>
+        <field name="workEffortId" type="id"><description>OFBiz WorkEffort 主键（全局关联锚）</description></field>
+        <field name="woId" type="id"><description>MES 侧工单号（下发受理后回填）</description></field>
+        <field name="productId" type="id"><description>产出成品/半成品</description></field>
+        <field name="facilityId" type="id"><description>生产工厂/车间</description></field>
+        <field name="routingId" type="id"><description>工艺路线 ID（可空）</description></field>
+        <field name="quantityToProduce" type="fixed-point"><description>计划数量</description></field>
+        <field name="quantityUnit" type="id"><description>单位 PCS/M/SET</description></field>
+        <field name="lotControlFlag" type="indicator"><description>是否启用批次/SN 追溯</description></field>
+        <field name="priority" type="numeric"><description>优先级 1-9</description></field>
+        <field name="salesOrderId" type="id"><description>关联销售订单</description></field>
+        <field name="mesStatus" type="id"><description>MES 工单状态 RELEASED/IN_PROGRESS/COMPLETED/ON_HOLD/SCRAPPED</description></field>
+        <field name="ofbizStatusId" type="id"><description>WorkEffort.currentStatusId 快照（WEPR_*）</description></field>
+        <field name="goodQtyTotal" type="fixed-point"><description>累计合格数（回传累计）</description></field>
+        <field name="scrapQtyTotal" type="fixed-point"><description>累计报废数</description></field>
+        <field name="reworkQtyTotal" type="fixed-point"><description>累计返工数</description></field>
+        <field name="lastReportTs" type="date-time"><description>最近一次回传时间</description></field>
+        <field name="downloadStatus" type="id"><description>下发状态 NOT_SENT/SENT/FAILED/EXTERNAL</description></field>
+        <field name="lastDownloadTs" type="date-time"><description>最近下发时间</description></field>
+        <field name="lastDownloadMessage" type="long-varchar"><description>最近下发结果/错误</description></field>
+        <field name="createdDate" type="date-time"/>
+        <field name="updatedDate" type="date-time"/>
+        <prim-key field="syncId"/>
+        <index name="CARPAI_MES_SYNC_WE_UQ" unique="true">
+            <index-field name="workEffortId"/>
+        </index>
+        <index name="CARPAI_MES_SYNC_WO_UQ" unique="true">
+            <index-field name="woId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiMesReport" package-name="carpai.erp"
+            title="MES 回传幂等台账（完工/工时/质检/消耗）">
+        <field name="reportLogId" type="id"><description>台账主键</description></field>
+        <field name="reportType" type="id"><description>COMPLETION/TIME/QUALITY/CONSUMPTION</description></field>
+        <field name="workEffortId" type="id"><description>OFBiz 工单</description></field>
+        <field name="woId" type="id"><description>MES 工单号</description></field>
+        <field name="externalRefId" type="long-varchar"><description>契约幂等主键 reportId/consumptionId/QUALITY-{op}-{trace} 等</description></field>
+        <field name="idempotencyKey" type="long-varchar"><description>统一幂等键（或请求头 Idempotency-Key）</description></field>
+        <field name="contentHash" type="long-varchar"><description>原始报文 SHA-256（幂等冲突检测）</description></field>
+        <field name="reportTs" type="date-time"><description>交易/回报时间</description></field>
+        <field name="payloadJson" type="very-long"><description>原始回传 JSON（审计留痕）</description></field>
+        <field name="responseCode" type="numeric"><description>返回业务码（0 成功）</description></field>
+        <field name="replayCount" type="numeric"><description>被重放次数</description></field>
+        <field name="lastReceivedTs" type="date-time"><description>最近一次收到该幂等键请求时间</description></field>
+        <field name="processedStatus" type="id"><description>PROCESSED/WARNING/FAILED</description></field>
+        <field name="processingMessage" type="long-varchar"><description>处理说明/告警</description></field>
+        <field name="conservationStatus" type="id"><description>守恒对账 OK/DEVIATION/NA</description></field>
+        <field name="conservationMessage" type="long-varchar"><description>守恒偏差说明（MES-CONSERVATION 前缀）</description></field>
+        <!-- 完工回传（4.1） -->
+        <field name="finishedGoodQty" type="fixed-point"/>
+        <field name="scrapQty" type="fixed-point"/>
+        <field name="reworkQty" type="fixed-point"/>
+        <field name="transactionDate" type="date-time"/>
+        <field name="postedToInventory" type="indicator"/>
+        <field name="lotId" type="id"/>
+        <!-- 工时回报（4.2） -->
+        <field name="opSeqId" type="numeric"/>
+        <field name="operatorPartyId" type="id"/>
+        <field name="laborHours" type="fixed-point"/>
+        <field name="machineHours" type="fixed-point"/>
+        <field name="shiftId" type="id"/>
+        <!-- 质检回传（4.3） -->
+        <field name="inspectionType" type="id"><description>IQC/IPQC/OQC/FCT</description></field>
+        <field name="snId" type="value"><description>被测件序列号</description></field>
+        <field name="qualityResult" type="id"><description>PASS/FAIL/REWORK</description></field>
+        <field name="measurementsJson" type="very-long"><description>实测项数组 JSON</description></field>
+        <field name="defectCode" type="id"/>
+        <field name="inspectorPartyId" type="id"/>
+        <!-- 物料消耗（4.4） -->
+        <field name="facilityId" type="id"/>
+        <field name="issueDate" type="date-time"/>
+        <field name="createdDate" type="date-time"/>
+        <prim-key field="reportLogId"/>
+        <index name="CARPAI_MES_RPT_IDEM_UQ" unique="true">
+            <index-field name="idempotencyKey"/>
+        </index>
+        <index name="CARPAI_MES_RPT_REF" unique="false">
+            <index-field name="workEffortId"/>
+            <index-field name="reportType"/>
+            <index-field name="externalRefId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiMesEvent" package-name="carpai.erp"
+            title="MES Webhook 事件幂等台账">
+        <field name="eventId" type="id"><description>契约 eventId（幂等主键）</description></field>
+        <field name="eventType" type="id"><description>wo.completion.reported 等 6 类</description></field>
+        <field name="occurredAt" type="date-time"/>
+        <field name="resourceRef" type="id"><description>契约 resource 字段（多为 workEffortId）</description></field>
+        <field name="payloadJson" type="very-long"><description>契约 payload JSON（审计留痕）</description></field>
+        <field name="contentHash" type="long-varchar"><description>原始报文 SHA-256</description></field>
+        <field name="receivedTs" type="date-time"/>
+        <field name="processingStatus" type="id"><description>ACKED/APPLIED</description></field>
+        <field name="processingMessage" type="long-varchar"/>
+        <field name="createdDate" type="date-time"/>
+        <prim-key field="eventId"/>
+    </entity>
+
+    <entity entity-name="CarpaiMesBatchIssue" package-name="carpai.erp"
+            title="MES 物料消耗批次扣减明细">
+        <field name="issueId" type="id"><description>明细主键</description></field>
+        <field name="reportLogId" type="id"><description>关联 CarpaiMesReport 台账</description></field>
+        <field name="consumptionId" type="id"><description>契约消耗单号</description></field>
+        <field name="workEffortId" type="id"/>
+        <field name="productId" type="id"/>
+        <field name="lotId" type="id"/>
+        <field name="facilityId" type="id"/>
+        <field name="quantity" type="fixed-point"><description>实际消耗数（正数）</description></field>
+        <field name="unitId" type="id"/>
+        <field name="issueDate" type="date-time"/>
+        <field name="inventoryItemId" type="id"><description>扣减的 InventoryItem</description></field>
+        <field name="quantityOnHandBefore" type="fixed-point"/>
+        <field name="quantityOnHandAfter" type="fixed-point"/>
+        <field name="postStatus" type="id"><description>POSTED/SKIPPED/FAILED</description></field>
+        <field name="postMessage" type="long-varchar"/>
+        <prim-key field="issueId"/>
+        <index name="CARPAI_MES_BI_RPT" unique="false">
+            <index-field name="reportLogId"/>
+        </index>
+        <index name="CARPAI_MES_BI_LOT" unique="false">
+            <index-field name="productId"/>
+            <index-field name="lotId"/>
+        </index>
+    </entity>
+</entitymodel>
