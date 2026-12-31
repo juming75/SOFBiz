@@ -122,6 +122,7 @@ const MesPage = () => {
   const [reportPage, setReportPage] = useState(1)
   const [reportData, setReportData] = useState<MesReportsData | null>(null)
   const [reportLoading, setReportLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   // SPC 控制图状态
   const [spcMetric, setSpcMetric] = useState("MEASURE")
@@ -198,6 +199,75 @@ const MesPage = () => {
       setSpcLoading(false)
     }
   }, [appliedFacility, spcMetric, spcSubgroup])
+
+  // 台账导出 CSV（带 BOM，Excel 直接打开不乱码）：按当前过滤条件拉全量分页后组装
+  const exportReportsCsv = useCallback(async () => {
+    setExporting(true)
+    setError(null)
+    try {
+      const allItems: MesReportsData["items"] = []
+      let pageIndex = 1
+      // 逐页拉取（服务端单页上限 200），total 封顶防失控；最多 50 页 = 1 万条
+      for (; pageIndex <= 50; pageIndex += 1) {
+        const page = await getMesReports({
+          reportType: reportTypeFilter || undefined,
+          processedStatus: reportStatusFilter || undefined,
+          facilityId: appliedFacility || undefined,
+          pageIndex,
+          pageSize: 200,
+        })
+        allItems.push(...page.items)
+        if (allItems.length >= page.total || page.items.length === 0) {
+          break
+        }
+      }
+      const header = [
+        "台账ID", "回传类型", "OFBiz工单", "MES工单号", "外部引用", "工厂",
+        "回报时间", "处理状态", "守恒对账", "守恒说明", "完工数", "报废数",
+        "返工数", "工时", "质量结果", "不良代码", "重放次数",
+      ]
+      const escape = (value: unknown): string => {
+        const text = value === null || value === undefined ? "" : String(value)
+        return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+      }
+      const lines = [header.join(",")]
+      for (const item of allItems) {
+        lines.push([
+          item.reportLogId,
+          REPORT_TYPE_LABEL[item.reportType ?? ""] ?? item.reportType ?? "",
+          item.workEffortId ?? "",
+          item.woId ?? "",
+          item.externalRefId ?? "",
+          item.facilityId ?? "",
+          formatDateTime(item.reportTs),
+          PROCESSED_STATUS_LABEL[item.processedStatus ?? ""] ?? item.processedStatus ?? "",
+          CONSERVATION_STATUS_LABEL[item.conservationStatus ?? ""] ?? item.conservationStatus ?? "",
+          item.conservationMessage ?? "",
+          formatQty(item.finishedGoodQty),
+          formatQty(item.scrapQty),
+          formatQty(item.reworkQty),
+          formatQty(item.laborHours),
+          QUALITY_RESULT_LABEL[item.qualityResult ?? ""] ?? item.qualityResult ?? "",
+          item.defectCode ?? "",
+          item.replayCount ?? "",
+        ].map(escape).join(","))
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+        type: "text/csv;charset=utf-8",
+      })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")
+      anchor.href = url
+      anchor.download = `mes-台账导出-${stamp}.csv`
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setExporting(false)
+    }
+  }, [appliedFacility, reportTypeFilter, reportStatusFilter])
 
   useEffect(() => {
     void loadMes()
@@ -752,6 +822,14 @@ const MesPage = () => {
                   共 {reportData.total} 条台账
                 </Text>
               )}
+              <Button
+                size="small"
+                variant="secondary"
+                disabled={exporting || reportLoading}
+                onClick={() => void exportReportsCsv()}
+              >
+                {exporting ? "导出中…" : "导出 CSV"}
+              </Button>
             </div>
 
             {reportLoading && !reportData && <Skeleton className="h-24 w-full" />}
