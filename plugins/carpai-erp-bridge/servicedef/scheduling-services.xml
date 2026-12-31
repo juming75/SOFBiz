@@ -70,9 +70,13 @@
              location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
              invoke="carpaiSchedulingRisk" auth="true" validate-login="true" validate-token="false" require-openapi="false"
              description="交期风险：在制工单交期对齐负荷窗口，标注 HIGH/MEDIUM/LOW/UNKNOWN">
-        <attribute name="facilityId" mode="IN" type="String"/>
-        <attribute name="dateFrom" mode="IN" type="String"/>
-        <attribute name="dateTo" mode="IN" type="String"/>
+        <attribute name="facilityId" mode="IN" type="String" optional="true"/>
+        <attribute name="dateFrom" mode="IN" type="String" optional="true"/>
+        <attribute name="dateTo" mode="IN" type="String" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
     <!-- 工位主数据维护（workstationCode 幂等 upsert；状态 ACTIVE/DISABLED） -->
@@ -89,8 +93,10 @@
         <attribute name="machineCapacityHours" mode="IN" type="BigDecimal"/>
         <attribute name="statusId" mode="IN" type="String"/>
         <attribute name="remarks" mode="IN" type="String"/>
-        <attribute name="workstationId" mode="OUT" type="String"/>
-        <attribute name="updated" mode="OUT" type="Boolean"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
     <!-- 班次模板维护（shiftCode 幂等 upsert；状态 ACTIVE/DISABLED） -->
@@ -106,8 +112,10 @@
         <attribute name="hoursPerShift" mode="IN" type="BigDecimal"/>
         <attribute name="statusId" mode="IN" type="String"/>
         <attribute name="remarks" mode="IN" type="String"/>
-        <attribute name="shiftTemplateId" mode="OUT" type="String"/>
-        <attribute name="updated" mode="OUT" type="Boolean"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
 </services>
