@@ -897,6 +897,62 @@ export interface QcAqlLookupResult {
   }
 }
 
+// ── BOM 可视化（OFBiz /carpai/mes/v1/bom/*） ──
+
+export interface BomNode {
+  productId: string
+  productName?: string | null
+  internalName?: string | null
+  productTypeId?: string | null
+  depth: number
+  isProduction?: boolean
+  cycle?: boolean
+}
+
+export interface BomEdge {
+  fromProductId: string
+  toProductId: string
+  quantity?: number | null
+  scrapFactor?: number | null
+  sequenceNum?: number | null
+  routingWorkEffortId?: string | null
+}
+
+export interface BomExplodeResult {
+  productId: string
+  productName?: string | null
+  productAssocTypeId?: string
+  maxDepth?: number
+  truncated?: boolean
+  nodes: BomNode[]
+  edges: BomEdge[]
+}
+
+export interface BomWhereUsedResult {
+  productId: string
+  productName?: string | null
+  productAssocTypeId?: string
+  maxDepth?: number
+  nodes: BomNode[]
+  edges: BomEdge[]
+}
+
+export interface BomRoutingStep {
+  sequenceNum?: number | null
+  workEffortId: string
+  workEffortName?: string | null
+  statusId?: string | null
+  workEffortTypeId?: string | null
+}
+
+export interface BomRoutingResult {
+  routingWorkEffortId?: string | null
+  routingName?: string | null
+  workEffortTypeId?: string | null
+  steps: BomRoutingStep[]
+  reason?: string | null
+}
+
 // ── QC SPC 控制图（OFBiz /carpai/qc/v1/analysis/control-chart） ──
 
 export type QcChartType = 'XBAR_R' | 'XBAR_S' | 'I_MR' | 'P' | 'C' | 'U'

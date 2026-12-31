@@ -51,6 +51,9 @@ import type {
   MesReportsData,
   MesSpcData,
   MesSpcQuery,
+  BomExplodeResult,
+  BomRoutingResult,
+  BomWhereUsedResult,
   QcAqlLookupResult,
   QcCapabilityData,
   QcCapabilityQuery,
@@ -1333,6 +1336,35 @@ export class OfbizClient {
   ): Promise<QcAqlLookupResult> {
     return this.request<QcAqlLookupResult>({
       path: `/carpai/qc/v1/analysis/aql-lookup${buildQuery(query)}`,
+    })
+  }
+
+  // ── BOM 可视化（追赶1）：多层展开 / Where-used / 工艺路线 ──
+
+  getBomExplode(query: {
+    productId: string
+    maxDepth?: number
+  }): Promise<BomExplodeResult> {
+    return this.request<BomExplodeResult>({
+      path: `/carpai/mes/v1/bom/explode${buildQuery(query)}`,
+    })
+  }
+
+  getBomWhereUsed(query: {
+    productId: string
+    maxDepth?: number
+  }): Promise<BomWhereUsedResult> {
+    return this.request<BomWhereUsedResult>({
+      path: `/carpai/mes/v1/bom/where-used${buildQuery(query)}`,
+    })
+  }
+
+  getBomRouting(query: {
+    routingWorkEffortId?: string
+    productId?: string
+  }): Promise<BomRoutingResult> {
+    return this.request<BomRoutingResult>({
+      path: `/carpai/mes/v1/bom/routing${buildQuery(query)}`,
     })
   }
 

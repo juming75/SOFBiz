@@ -46,6 +46,9 @@ import type {
   QcPlanSaveResult,
   QcPlanView,
   QcCheckSheetResult,
+  BomExplodeResult,
+  BomRoutingResult,
+  BomWhereUsedResult,
   QcHistogramQuery,
   QcHistogramResult,
   QcParetoQuery,
@@ -125,6 +128,18 @@ export interface OrgAdapter {
   getQcPareto(query?: QcParetoQuery): Promise<QcParetoResult>
   getQcStratify(query?: QcStratifyQuery): Promise<QcStratifResult>
   getQcHistogram(query?: QcHistogramQuery): Promise<QcHistogramResult>
+  getBomExplode(query: {
+    productId: string
+    maxDepth?: number
+  }): Promise<BomExplodeResult>
+  getBomWhereUsed(query: {
+    productId: string
+    maxDepth?: number
+  }): Promise<BomWhereUsedResult>
+  getBomRouting(query: {
+    routingWorkEffortId?: string
+    productId?: string
+  }): Promise<BomRoutingResult>
 }
 
 export function resolveOrgAdapter(req: MedusaRequest): OrgAdapter {

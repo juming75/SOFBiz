@@ -38,6 +38,9 @@ import type {
   ErpSalesDeductionReversalDocument,
   ErpSalesDeductionReversalList,
   ErpSalesDeductionReversalListQuery,
+  BomExplodeResult,
+  BomRoutingResult,
+  BomWhereUsedResult,
   OrgCreatePartyRequest,
   OrgCreateUserLoginRequest,
   OrgPartyDetail,
@@ -302,6 +305,27 @@ class OfbizAdapterModuleService extends MedusaService({
     severity?: string
   }): Promise<QcAqlLookupResult> {
     return this.client.lookupQcAql(query)
+  }
+
+  getBomExplode(query: {
+    productId: string
+    maxDepth?: number
+  }): Promise<BomExplodeResult> {
+    return this.client.getBomExplode(query)
+  }
+
+  getBomWhereUsed(query: {
+    productId: string
+    maxDepth?: number
+  }): Promise<BomWhereUsedResult> {
+    return this.client.getBomWhereUsed(query)
+  }
+
+  getBomRouting(query: {
+    routingWorkEffortId?: string
+    productId?: string
+  }): Promise<BomRoutingResult> {
+    return this.client.getBomRouting(query)
   }
 
   getQcControlChart(query?: QcControlChartQuery): Promise<QcControlChartData> {
