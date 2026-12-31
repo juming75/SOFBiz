@@ -11,8 +11,11 @@ package org.apache.carpai.bridge
 
 import org.apache.ofbiz.base.util.UtilDateTime
 import org.apache.ofbiz.entity.GenericValue
+import org.apache.ofbiz.entity.condition.EntityCondition
+import org.apache.ofbiz.entity.condition.EntityOperator
 import org.apache.ofbiz.entity.util.EntityQuery
 
+import java.math.RoundingMode
 import java.sql.Timestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -36,6 +39,12 @@ class CarpaiIecSupport {
     static final Set<String> CHECK_RESULTS = ['CHECK_RESULT_PASS', 'CHECK_RESULT_FAIL'] as Set
     static final Set<String> INSPECT_PERIODS = ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'] as Set
     static final Set<String> INSPECT_RESULTS = ['INSPECT_RESULT_OK', 'INSPECT_RESULT_ABNORMAL', 'INSPECT_RESULT_REPAIR'] as Set
+
+    // ── IE-COST-3 枚举常量（字符串，不建字典表） ──
+    static final Set<String> WS_SAMPLE_STATUSES =
+            ['WS_SAMPLE_WORKING', 'WS_SAMPLE_IDLE_WAIT', 'WS_SAMPLE_OFF_TASK', 'WS_SAMPLE_REPAIR', 'WS_SAMPLE_OTHER'] as Set
+    static final Set<String> SAMPLE_TYPES = ['WS_SAMPLE_MANUAL', 'WS_SAMPLE_AUTO'] as Set
+    static final Set<String> ACTION_STD_STATUSES = ['ACTION_STD_ACTIVE', 'ACTION_STD_DISABLED'] as Set
 
     private static final long MS_PER_MINUTE = 60L * 1000L
 
@@ -247,6 +256,70 @@ class CarpaiIecSupport {
         return BigDecimal.valueOf(totalMs / MS_PER_MINUTE)
     }
 
+    /**
+     * 日历化可用分钟（TechDataCalendar 周容量逐日折算）。
+     * 返回 [minutes: BigDecimal, configured: Boolean]：
+     *   - 有 FacilityCalendar → TechDataCalendar → TechDataCalendarWeek 且周容量非全空：
+     *     逐日历日取其星期容量（小时/天）×60 分钟，首/末日按窗口覆盖当日比例折算；configured=true。
+     *   - 无日历配置 / 容量全空：回退窗口自然分钟；configured=false。
+     * 周容量单位按 OFBiz TechDataCalendarWeek capacity 约定为「小时/天」。
+     */
+    static Map calendarAvailableMinutes(org.apache.ofbiz.entity.Delegator delegator, String facilityId,
+            Timestamp windowFrom, Timestamp windowThru) {
+        BigDecimal natural = minutesBetween(windowFrom, windowThru)
+        if (!facilityId || windowFrom == null || windowThru == null) {
+            return [minutes: natural, configured: false]
+        }
+        List conditions = [
+                EntityCondition.makeCondition('facilityId', facilityId),
+                EntityCondition.makeCondition('fromDate', EntityOperator.LESS_THAN_EQUAL_TO, windowThru),
+                EntityCondition.makeCondition('thruDate', EntityOperator.GREATER_THAN_EQUAL_TO, windowFrom),
+        ]
+        // 窗口与日历生效区间 [fromDate,thruDate] 重叠的 FacilityCalendar；取第一条（缺省/最新）
+        List<GenericValue> calLinks = EntityQuery.use(delegator).from('FacilityCalendar')
+                .where(EntityCondition.makeCondition(conditions, EntityOperator.AND))
+                .orderBy('fromDate').queryList()
+        if (calLinks.isEmpty()) {
+            return [minutes: natural, configured: false]
+        }
+        GenericValue calLink = calLinks.first()
+        GenericValue week = EntityQuery.use(delegator).from('TechDataCalendarWeek')
+                .where('calendarWeekId', calLink.get('calendarWeekId')).queryOne()
+        if (week == null) {
+            return [minutes: natural, configured: false]
+        }
+        // 星期容量（小时/天）：周一..周日
+        List<BigDecimal> capacities = [
+                week.getBigDecimal('mondayCapacity'), week.getBigDecimal('tuesdayCapacity'),
+                week.getBigDecimal('wednesdayCapacity'), week.getBigDecimal('thursdayCapacity'),
+                week.getBigDecimal('fridayCapacity'), week.getBigDecimal('saturdayCapacity'),
+                week.getBigDecimal('sundayCapacity'),
+        ]
+        if (capacities.every { it == null || it.compareTo(BigDecimal.ZERO) == 0 }) {
+            return [minutes: natural, configured: false]
+        }
+        // 逐日历日折算：周一=0 .. 周日=6；当日覆盖比例 = 窗口∩当日毫秒 / 当日24h（整日=1.0）
+        BigDecimal total = BigDecimal.ZERO
+        java.time.ZoneId zone = java.time.ZoneId.of('Asia/Shanghai')
+        java.time.LocalDate cursor = windowFrom.toInstant().atZone(zone).toLocalDate()
+        java.time.LocalDate end = windowThru.toInstant().atZone(zone).toLocalDate()
+        long dayMs = 24L * 60 * 60 * 1000
+        while (!cursor.isAfter(end)) {
+            long dayStartMs = cursor.atStartOfDay(zone).toInstant().toEpochMilli()
+            long overlapStart = Math.max(windowFrom.getTime(), dayStartMs)
+            long overlapEnd = Math.min(windowThru.getTime(), dayStartMs + dayMs)
+            if (overlapEnd > overlapStart) {
+                BigDecimal capacityHr = capacities.get(cursor.dayOfWeek.value - 1) ?: BigDecimal.ZERO
+                BigDecimal dayMinutes = capacityHr.multiply(new BigDecimal('60'))
+                BigDecimal fraction = BigDecimal.valueOf(overlapEnd - overlapStart)
+                        .divide(BigDecimal.valueOf(dayMs), 6, RoundingMode.HALF_UP)
+                total = total.add(dayMinutes.multiply(fraction).setScale(2, RoundingMode.HALF_UP))
+            }
+            cursor = cursor.plusDays(1)
+        }
+        return [minutes: total, configured: true]
+    }
+
     /** 标准工时视图。 */
     static Map stdRouteView(GenericValue row) {
         if (row == null) {
@@ -289,6 +362,46 @@ class CarpaiIecSupport {
                 remarks              : row.remarks,
                 createdByUserLogin   : row.createdByUserLogin,
                 createdDate          : row.createdDate,
+        ]
+    }
+
+    /** 工位抽样事件视图。 */
+    static Map sampleView(GenericValue row) {
+        if (row == null) {
+            return null
+        }
+        return [
+                sampleId           : row.sampleId,
+                facilityId         : row.facilityId,
+                lineId             : row.lineId,
+                workEffortId       : row.workEffortId,
+                workerUserLogin    : row.workerUserLogin,
+                sampleStatus       : row.sampleStatus,
+                sampleType         : row.sampleType,
+                sampleTime         : row.sampleTime,
+                operatorUserLogin  : row.operatorUserLogin,
+                remarks            : row.remarks,
+                createdByUserLogin : row.createdByUserLogin,
+                createdDate        : row.createdDate,
+        ]
+    }
+
+    /** 动作时间库视图。 */
+    static Map actionStdView(GenericValue row) {
+        if (row == null) {
+            return null
+        }
+        return [
+                actionStdId        : row.actionStdId,
+                actionCode         : row.actionCode,
+                actionName         : row.actionName,
+                standardTime       : row.standardTime,
+                unitCount          : row.unitCount,
+                actionGroup        : row.actionGroup,
+                statusId           : row.statusId,
+                remarks            : row.remarks,
+                createdByUserLogin : row.createdByUserLogin,
+                createdDate        : row.createdDate,
         ]
     }
 }

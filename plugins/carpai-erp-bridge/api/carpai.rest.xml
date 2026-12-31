@@ -1137,6 +1137,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- APS 有限产能排程联调：抽取 PS 工单/工位 → 调独立 APS 求解服务 -->
+    <resource name="scheduling-aps-solve" path="/mes/v1/scheduling/aps/solve">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiApsSolve"/>
+        </operation>
+    </resource>
+
     <!-- ============ QC 统计分析（切片 1：检查表/帕累托/层别/直方图；AQL 查表） ============ -->
 
     <resource name="qc-check-sheet" path="/qc/v1/analysis/check-sheet">

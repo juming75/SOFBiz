@@ -254,6 +254,7 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 | 422 | `42260` | MES 回传参数非法（完工/工时/质量/物料消耗必填字段缺失、数量非正、`inspectionType` 不在 IQC/IPQC/OQC/FCT、`result` 不在 PASS/FAIL/REWORK、日期不可解析、事件信封缺 `eventId`/`eventType`/`payload`） | OFBiz | 不重试；按 `message` 修正回报体 |
 | 422 | `42261` | MES 物料消耗批次不存在或消耗后库存不足（`items[].productId` 无 `lotId` 批次档案，或 `quantity` 超过批次可用量） | OFBiz | 不重试；核对批次发料单与批次库存 |
 | 502 | `50205` | OFBiz→MES 下发被拒或不可达（MES 服务未配置真实基址保持 fail-closed、非 2xx、连接超时；`message` 带原因与 MES 响应） | OFBiz | 可重试；配置 `carpai.mes.endpoint` 后重试，持续失败检查 MES 可用性 |
+| 502 | `50206` | OFBiz→独立 APS 求解服务（Timefold）调用失败（服务未启动、非 2xx、连接/求解超时；`message` 带异常类与原因） | OFBiz | 可重试；确认 `carpai.aps.endpoint` 可达后重试，持续失败检查 APS 求解服务（端口 8099） |
 
 守恒对账（`finishedGoodQty + scrapQty + reworkQty` 与 `qtyPlanned` 偏差超阈值）不返回错误码，按契约在响应 `data.conservationCheck` 内标注 `OK/DEVIATION` 与偏差值，并写告警台账（message 前缀 `MES-CONSERVATION`）。
 

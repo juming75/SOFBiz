@@ -118,4 +118,19 @@
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
+    <!-- APS 联调：从 PS 工单/工位实体抽取并组装 /aps/v1/solve 输入，调用独立 Timefold 求解服务 -->
+    <service name="carpaiApsSolve" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+            invoke="carpaiApsSolve">
+        <description>APS 有限产能排程联调：抽取工位(CarpaiWorkstation)、在制工单(CarpaiMesWorkOrderSync)、标准工艺(CarpaiStdRoute)并组装工序级输入，调用独立 APS 求解服务(Timefold /aps/v1/solve)，返回排程结果与利用率。</description>
+        <attribute name="dateFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="dateTo" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="timeLimitSeconds" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
 </services>

@@ -16,14 +16,20 @@
  */
 package org.apache.carpai.bridge
 
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import org.apache.ofbiz.base.util.Debug
+import org.apache.ofbiz.base.util.UtilProperties
 import org.apache.ofbiz.entity.GenericValue
 import org.apache.ofbiz.entity.condition.EntityCondition
 import org.apache.ofbiz.entity.condition.EntityOperator
 import org.apache.ofbiz.entity.util.EntityQuery
 
 import java.math.RoundingMode
+import java.nio.charset.StandardCharsets
 import java.sql.Timestamp
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 // ──────────────────────────────────────────────────────────────────────
 // 有限产能负荷总览：按工位汇总人/机负荷与容量
@@ -601,4 +607,191 @@ private Map ok(Object data, int httpStatus = 200) {
 
 private Map fail(int httpStatus, int code, String message) {
     return [data: null, code: code, message: message, httpResponseStatus: httpStatus]
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// APS 联调（WP11/12 第一刀）：从 OFBiz PS 工单/工位实体抽取 → 组装
+// /aps/v1/solve 输入 → 调用独立 APS 求解服务（Timefold 2.9，端口 8099）
+//   数据源：
+//     工位 = CarpaiWorkstation(statusId=PS_WS_ACTIVE[, facilityId])
+//            laborCountStd / machineCapacityHours → APS 工位三态
+//     工单 = CarpaiMesWorkOrderSync(mesStatus∈RELEASED/IN_PROGRESS[, facilityId])
+//            + WorkEffort.estimatedCompletionDate（交期槽位）
+//     工序 = CarpaiStdRoute(productId, version=max, statusId=IEC_STD_ACTIVE)
+//            stdMinutes×quantityToProduce → laborHours（向上取整到 1h，最小 1h）
+//   口径：
+//     slotCount = dateTo − dateFrom 的工作日数（默认今起 14 天）；
+//     dueSlotIndex = 工单交期距 dateFrom 的工作日偏移（夹在 [0, slotCount-1]）；
+//     eligibleWorkstationIds：承接工序号匹配的工位 + 同资源类型工位池（防无资格硬约束）。
+//   错误码：42260/42263/40434/50001 复用；外部 APS 不可达/非 2xx → 502 50002。
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiApsSolve() {
+    try {
+        Timestamp dateFrom = parameters.dateFrom ? CarpaiMesSupport.parseMesTimestamp(parameters.dateFrom) : null
+        Timestamp dateTo = parameters.dateTo ? CarpaiMesSupport.parseMesTimestamp(parameters.dateTo) : null
+        String facilityId = text(parameters.facilityId)
+        if (dateFrom && dateTo && dateFrom.after(dateTo)) {
+            return fail(422, 42260, 'dateFrom 不能晚于 dateTo')
+        }
+        // 缺省窗口：今起 14 天
+        if (!dateFrom) dateFrom = truncateDay(new Timestamp(System.currentTimeMillis()))
+        if (!dateTo) {
+            dateTo = truncateDay(Timestamp.valueOf(dateFrom.toLocalDateTime().plusDays(13)))
+        }
+        int slotCount = Math.max(1, (int) ChronoUnit.DAYS.between(
+                dayOf(dateFrom), dayOf(dateTo)) + 1)
+        int timeLimitSeconds = parameters.timeLimitSeconds != null ?
+                CarpaiMesSupport.toBigDecimal(parameters.timeLimitSeconds).intValue() : 5
+
+        // 1) 工位 → ApsWorkstation
+        List wsCond = [EntityCondition.makeCondition('statusId', EntityOperator.EQUALS, 'PS_WS_ACTIVE')]
+        if (facilityId) wsCond.add(EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, facilityId))
+        List<GenericValue> stations = EntityQuery.use(delegator).from('CarpaiWorkstation')
+                .where(EntityCondition.makeCondition(wsCond, EntityOperator.AND))
+                .orderBy('workstationCode').maxRows(500).queryList()
+        if (stations.isEmpty()) {
+            return fail(422, 42263, '窗口内无可用工位（CarpaiWorkstation 无 PS_WS_ACTIVE 记录）')
+        }
+        List<Map> wsList = stations.collect { GenericValue ws ->
+            String rt = ws.getString('resourceType') ?: 'MANUAL'
+            int laborStd = ws.getBigDecimal('laborCountStd')?.intValue() ?: (rt == 'MACHINE' ? 0 : 1)
+            int machineCap = ws.getBigDecimal('machineCapacityHours')?.intValue() ?: 8
+            [id: ws.getString('workstationId'),
+             code: ws.getString('workstationCode'),
+             resourceType: rt,
+             laborCountStd: laborStd,
+             machineCapacityHours: machineCap,
+             shiftHours: 8]
+        }
+        // 工位索引：工序号 → 承接工位；资源类型 → 工位池（eligible 兜底）
+        Map<BigDecimal, List<String>> wsByOpSeq = [:].withDefault { [] }
+        Map<String, List<String>> wsByType = [:].withDefault { [] }
+        for (Map w in wsList) {
+            GenericValue gv = stations.find { it.getString('workstationId') == w.id }
+            BigDecimal opSeq = gv?.getBigDecimal('opSeqId')
+            if (opSeq != null) wsByOpSeq.put(opSeq, wsByOpSeq.get(opSeq) + [w.id])
+            wsByType.put(w.resourceType, wsByType.get(w.resourceType) + [w.id])
+        }
+
+        // 2) 工单 + 标准工艺 → OperationInput
+        List woCond = [EntityCondition.makeCondition('mesStatus', EntityOperator.IN, ['RELEASED', 'IN_PROGRESS'])]
+        if (facilityId) woCond.add(EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, facilityId))
+        List<GenericValue> syncs = EntityQuery.use(delegator).from('CarpaiMesWorkOrderSync')
+                .where(EntityCondition.makeCondition(woCond, EntityOperator.AND))
+                .orderBy('priority', 'lastReportTs').maxRows(500).queryList()
+        if (syncs.isEmpty()) {
+            return fail(422, 42263, '窗口内在制工单为空（CarpaiMesWorkOrderSync 无 RELEASED/IN_PROGRESS 记录）')
+        }
+        List<Map> opList = []
+        List<String> skippedOrders = []
+        LocalDate fromDay = dateFrom.toLocalDateTime().toLocalDate()
+        for (GenericValue s in syncs) {
+            String productId = s.getString('productId')
+            String workEffortId = s.getString('workEffortId')
+            // 取该产品 ACTIVE 工艺的最大版本
+            List<GenericValue> routes = EntityQuery.use(delegator).from('CarpaiStdRoute')
+                    .where(EntityCondition.makeCondition([
+                            EntityCondition.makeCondition('productId', EntityOperator.EQUALS, productId),
+                            EntityCondition.makeCondition('statusId', EntityOperator.EQUALS, 'IEC_STD_ACTIVE')
+                    ])).orderBy('-version', 'opSeqId').maxRows(200).queryList()
+            if (routes.isEmpty()) {
+                skippedOrders.add("${workEffortId}/${productId}(无 ACTIVE 工艺路线)")
+                continue
+            }
+            BigDecimal version = routes[0].getBigDecimal('version')
+            List<GenericValue> ops = routes.findAll { it.getBigDecimal('version') == version }
+                    .sort { it.getBigDecimal('opSeqId') }
+            BigDecimal qty = s.getBigDecimal('quantityToProduce') ?: BigDecimal.ONE
+            GenericValue we = EntityQuery.use(delegator).from('WorkEffort')
+                    .where('workEffortId', workEffortId).queryOne()
+            Timestamp due = we?.getTimestamp('estimatedCompletionDate')
+            int dueSlot = due == null ? slotCount - 1 : clampDayIndex(fromDay, due.toLocalDateTime().toLocalDate(), slotCount)
+
+            String previousId = null
+            for (GenericValue r in ops) {
+                BigDecimal stdMin = r.getBigDecimal('stdMinutes') ?: BigDecimal.ZERO
+                BigDecimal laborH = stdMin.multiply(qty).divide(new BigDecimal('60'), 0, RoundingMode.UP)
+                int laborHours = Math.max(1, laborH.intValue())
+                String opId = "${workEffortId}-OP${r.getBigDecimal('opSeqId')}"
+                Set<String> eligible = new LinkedHashSet<>()
+                BigDecimal opSeq = r.getBigDecimal('opSeqId')
+                if (wsByOpSeq.containsKey(opSeq)) eligible.addAll(wsByOpSeq.get(opSeq))
+                // 兜底：MANUAL/HYBRID 工位池（该工序有人工时）；避免全部工位无资格导致硬约束无解
+                eligible.addAll(wsByType.get('MANUAL'))
+                eligible.addAll(wsByType.get('HYBRID'))
+                if (eligible.isEmpty()) eligible.addAll(wsList*.id)
+                opList.add([id                     : opId,
+                            workOrderId             : workEffortId,
+                            opSeq                   : opSeq.intValue(),
+                            previousOperationId     : previousId,
+                            eligibleWorkstationIds  : eligible,
+                            laborHours              : laborHours,
+                            machineHours            : 0,
+                            dueSlotIndex            : dueSlot])
+                previousId = opId
+            }
+        }
+        if (opList.isEmpty()) {
+            return fail(422, 42263, "所有工单均无可用工艺路线：${skippedOrders.join('; ')}")
+        }
+
+        // 3) 调 /aps/v1/solve
+        String endpoint = UtilProperties.getPropertyValue('carpai-bridge', 'carpai.aps.endpoint',
+                'http://localhost:8099/aps/v1/solve')
+        int timeoutMs = UtilProperties.getPropertyAsInteger('carpai-bridge', 'carpai.aps.timeout-ms', 15000)
+        Map reqBody = [workstations: wsList, operations: opList,
+                      slotCount: slotCount, timeLimitSeconds: timeLimitSeconds]
+        String bodyJson = JsonOutput.toJson(reqBody)
+        Map resp = postApsSolve(endpoint, bodyJson, timeoutMs)
+        if (resp.error) return fail(502, 50206, "APS 求解服务调用失败: ${resp.error}")
+
+        return ok([window           : [dateFrom: CarpaiMesSupport.formatMesTimestamp(dateFrom),
+                                      dateTo  : CarpaiMesSupport.formatMesTimestamp(dateTo), facilityId: facilityId],
+                   workstationCount : wsList.size(),
+                   workOrderCount    : syncs.size(),
+                   operationCount    : opList.size(),
+                   skippedOrderCount : skippedOrders.size(),
+                   skippedOrders     : skippedOrders,
+                   slotCount         : slotCount,
+                   aps               : resp.json])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "APS 联调失败: ${e.message}")
+    }
+}
+
+private static LocalDate dayOf(Timestamp ts) {
+    return ts.toLocalDateTime().toLocalDate()
+}
+
+private static int clampDayIndex(LocalDate fromDay, LocalDate dueDay, int slotCount) {
+    long days = ChronoUnit.DAYS.between(fromDay, dueDay)
+    if (days < 0) days = 0
+    if (days >= slotCount) days = slotCount - 1
+    return (int) days
+}
+
+/** 调用独立 APS 求解服务（POST /aps/v1/solve）。返回 [json: 解析后响应] 或 [error: ...]。 */
+private Map postApsSolve(String endpoint, String bodyJson, int timeoutMs) {
+    try {
+        java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofMillis(timeoutMs)).build()
+        java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder(URI.create(endpoint))
+                .timeout(java.time.Duration.ofMillis(timeoutMs))
+                .header('Content-Type', 'application/json')
+                .header('Accept', 'application/json')
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(bodyJson, StandardCharsets.UTF_8))
+                .build()
+        java.net.http.HttpResponse<String> response = client.send(
+                request, java.net.http.HttpResponse.BodyHandlers.ofString())
+        int status = response.statusCode()
+        if (status < 200 || status >= 300) {
+            return [error: "HTTP ${status}: ${response.body()?.take(300)}"]
+        }
+        return [json: new JsonSlurper().parseText(response.body())]
+    } catch (Exception e) {
+        return [error: "${e.getClass().simpleName}: ${e.message}"]
+    }
 }
