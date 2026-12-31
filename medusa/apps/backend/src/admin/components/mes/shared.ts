@@ -429,6 +429,147 @@ export function publishQcPlanRevision(
   })
 }
 
+// ── 工效分析（/admin/mes/efficiency/* 代理 → OFBiz /carpai/mes/v1/efficiency/*，订阅版 v1 内容） ──
+
+export interface EfficiencyOperationView {
+  opSeqId: number
+  operationName?: string | null
+  laborHours: number
+  machineHours: number
+  reportCount: number
+  operatorCount: number
+  stdMinutesPerPc?: number | null
+  stdTotalHours?: number | null
+  efficiencyPct?: number | null
+}
+
+export interface EfficiencyDailyPoint {
+  day: string
+  goodQty: number
+  laborHours: number
+  efficiencyPct?: number | null
+}
+
+export interface EfficiencyStationData {
+  workEffortId: string
+  woId?: string | null
+  productId?: string | null
+  facilityId?: string | null
+  goodQtyTotal: number
+  laborHoursTotal: number
+  machineHoursTotal: number
+  operatorCount: number
+  stdTotalHours?: number | null
+  efficiencyPct?: number | null
+  downtimeMinutes: number
+  hasStdRoute: boolean
+  operations: EfficiencyOperationView[]
+  daily: EfficiencyDailyPoint[]
+}
+
+export interface EfficiencyOverviewData {
+  laborHoursTotal: number
+  machineHoursTotal: number
+  reportCount: number
+  workOrderCount: number
+  downtimeMinutes: number
+  filters?: Record<string, unknown>
+  byParty: Array<{ partyId: string; laborHours: number; reportCount: number; workOrderCount: number }>
+  byShift: Array<{ shiftId: string; laborHours: number; reportCount: number; workOrderCount: number }>
+}
+
+// ── 高级报表 v1（/admin/mes/reports/{efficiency,quality,cost} → 三张固定模板） ──
+
+export interface ReportEfficiencyData {
+  template: string
+  rows: Array<{
+    workEffortId: string
+    woId?: string | null
+    productId?: string | null
+    facilityId?: string | null
+    mesStatus?: string | null
+    goodQty: number
+    scrapQty?: number | null
+    laborHours: number
+    stdHours?: number | null
+    efficiencyPct?: number | null
+    lastReportTs?: string | null
+  }>
+  total: number
+  summary: {
+    laborHoursTotal: number
+    goodQtyTotal: number
+    unitLaborHoursHint?: number | null
+  }
+  filters?: Record<string, unknown>
+}
+
+export interface ReportQualityData {
+  template: string
+  total: number
+  passCount: number
+  failCount: number
+  reworkCount: number
+  firstPassYieldPct?: number | null
+  defectPareto: Array<{ defectCode: string; count: number; cumulativePct?: number | null }>
+  byInspectionType: Record<string, number>
+  filters?: Record<string, unknown>
+}
+
+export interface ReportCostData {
+  template: string
+  consumptionCount: number
+  totalQuantity: number
+  rows: Array<{ productId: string; quantity: number }>
+  filters?: Record<string, unknown>
+}
+
+function buildMesQuery(query: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(key, String(value))
+    }
+  }
+  const qs = search.toString()
+  return qs ? `?${qs}` : ""
+}
+
+export function getEfficiencyStation(workEffortId: string): Promise<EfficiencyStationData> {
+  return mesFetch(
+    `/admin/mes/efficiency/station${buildMesQuery({ workEffortId })}`
+  )
+}
+
+export function getEfficiencyOverview(
+  query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+): Promise<EfficiencyOverviewData> {
+  return mesFetch(`/admin/mes/efficiency/overview${buildMesQuery(query)}`)
+}
+
+export function getReportEfficiency(
+  query: {
+    dateFrom?: string
+    dateTo?: string
+    facilityId?: string
+    limit?: number
+  } = {}
+): Promise<ReportEfficiencyData> {
+  return mesFetch(`/admin/mes/reports/efficiency${buildMesQuery(query)}`)
+}
+
+export function getReportQuality(
+  query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+): Promise<ReportQualityData> {
+  return mesFetch(`/admin/mes/reports/quality${buildMesQuery(query)}`)
+}
+
+export function getReportCost(
+  query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+): Promise<ReportCostData> {
+  return mesFetch(`/admin/mes/reports/cost${buildMesQuery(query)}`)
+}
+
 export function formatDateTime(value?: string | null): string {
   if (!value) {
     return "-"

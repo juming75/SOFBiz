@@ -49,6 +49,11 @@ import type {
   BomExplodeResult,
   BomRoutingResult,
   BomWhereUsedResult,
+  EfficiencyStationResult,
+  EfficiencyOverviewResult,
+  ReportEfficiencyResult,
+  ReportQualityResult,
+  ReportCostResult,
   QcHistogramQuery,
   QcHistogramResult,
   QcParetoQuery,
@@ -140,6 +145,26 @@ export interface OrgAdapter {
     routingWorkEffortId?: string
     productId?: string
   }): Promise<BomRoutingResult>
+  getEfficiencyStation(query: {
+    workEffortId: string
+  }): Promise<EfficiencyStationResult>
+  getEfficiencyOverview(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string }
+  ): Promise<EfficiencyOverviewResult>
+  getReportEfficiency(
+    query: {
+      dateFrom?: string
+      dateTo?: string
+      facilityId?: string
+      limit?: number
+    }
+  ): Promise<ReportEfficiencyResult>
+  getReportQuality(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string }
+  ): Promise<ReportQualityResult>
+  getReportCost(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string }
+  ): Promise<ReportCostResult>
 }
 
 export function resolveOrgAdapter(req: MedusaRequest): OrgAdapter {

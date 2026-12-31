@@ -54,6 +54,11 @@ import type {
   BomExplodeResult,
   BomRoutingResult,
   BomWhereUsedResult,
+  EfficiencyStationResult,
+  EfficiencyOverviewResult,
+  ReportEfficiencyResult,
+  ReportQualityResult,
+  ReportCostResult,
   QcAqlLookupResult,
   QcCapabilityData,
   QcCapabilityQuery,
@@ -1365,6 +1370,53 @@ export class OfbizClient {
   }): Promise<BomRoutingResult> {
     return this.request<BomRoutingResult>({
       path: `/carpai/mes/v1/bom/routing${buildQuery(query)}`,
+    })
+  }
+
+  // ── 工效分析（订阅版 v1）与高级报表 v1（三张固定模板） ──
+
+  getEfficiencyStation(query: {
+    workEffortId: string
+  }): Promise<EfficiencyStationResult> {
+    return this.request<EfficiencyStationResult>({
+      path: `/carpai/mes/v1/efficiency/station${buildQuery(query)}`,
+    })
+  }
+
+  getEfficiencyOverview(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+  ): Promise<EfficiencyOverviewResult> {
+    return this.request<EfficiencyOverviewResult>({
+      path: `/carpai/mes/v1/efficiency/overview${buildQuery(query)}`,
+    })
+  }
+
+  getReportEfficiency(
+    query: {
+      dateFrom?: string
+      dateTo?: string
+      facilityId?: string
+      limit?: number
+    } = {}
+  ): Promise<ReportEfficiencyResult> {
+    return this.request<ReportEfficiencyResult>({
+      path: `/carpai/mes/v1/reports/efficiency${buildQuery(query)}`,
+    })
+  }
+
+  getReportQuality(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+  ): Promise<ReportQualityResult> {
+    return this.request<ReportQualityResult>({
+      path: `/carpai/mes/v1/reports/quality${buildQuery(query)}`,
+    })
+  }
+
+  getReportCost(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+  ): Promise<ReportCostResult> {
+    return this.request<ReportCostResult>({
+      path: `/carpai/mes/v1/reports/cost${buildQuery(query)}`,
     })
   }
 

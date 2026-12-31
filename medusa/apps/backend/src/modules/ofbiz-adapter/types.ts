@@ -953,6 +953,128 @@ export interface BomRoutingResult {
   reason?: string | null
 }
 
+// ── 工效分析（OFBiz /carpai/mes/v1/efficiency/*，订阅版 v1 内容） ──
+
+export interface EfficiencyOperationView {
+  opSeqId: number
+  operationName?: string | null
+  laborHours: number
+  machineHours: number
+  reportCount: number
+  operatorCount: number
+  stdMinutesPerPc?: number | null
+  stdTotalHours?: number | null
+  efficiencyPct?: number | null
+}
+
+export interface EfficiencyDailyPoint {
+  day: string
+  goodQty: number
+  laborHours: number
+  efficiencyPct?: number | null
+}
+
+export interface EfficiencyStationResult {
+  workEffortId: string
+  woId?: string | null
+  productId?: string | null
+  facilityId?: string | null
+  goodQtyTotal: number
+  laborHoursTotal: number
+  machineHoursTotal: number
+  operatorCount: number
+  stdTotalHours?: number | null
+  efficiencyPct?: number | null
+  downtimeMinutes: number
+  hasStdRoute: boolean
+  operations: EfficiencyOperationView[]
+  daily: EfficiencyDailyPoint[]
+}
+
+export interface EfficiencyPartyRow {
+  partyId: string
+  laborHours: number
+  reportCount: number
+  workOrderCount: number
+}
+
+export interface EfficiencyShiftRow {
+  shiftId: string
+  laborHours: number
+  reportCount: number
+  workOrderCount: number
+}
+
+export interface EfficiencyOverviewResult {
+  laborHoursTotal: number
+  machineHoursTotal: number
+  reportCount: number
+  workOrderCount: number
+  downtimeMinutes: number
+  filters?: Record<string, unknown>
+  byParty: EfficiencyPartyRow[]
+  byShift: EfficiencyShiftRow[]
+}
+
+// ── 高级报表 v1（OFBiz /carpai/mes/v1/reports/{efficiency,quality,cost} 三张固定模板） ──
+
+export interface ReportEfficiencyRow {
+  workEffortId: string
+  woId?: string | null
+  productId?: string | null
+  facilityId?: string | null
+  mesStatus?: string | null
+  goodQty: number
+  scrapQty?: number | null
+  laborHours: number
+  stdHours?: number | null
+  efficiencyPct?: number | null
+  lastReportTs?: string | null
+}
+
+export interface ReportEfficiencyResult {
+  template: string
+  rows: ReportEfficiencyRow[]
+  total: number
+  summary: {
+    laborHoursTotal: number
+    goodQtyTotal: number
+    unitLaborHoursHint?: number | null
+  }
+  filters?: Record<string, unknown>
+}
+
+export interface ReportDefectParetoRow {
+  defectCode: string
+  count: number
+  cumulativePct?: number | null
+}
+
+export interface ReportQualityResult {
+  template: string
+  total: number
+  passCount: number
+  failCount: number
+  reworkCount: number
+  firstPassYieldPct?: number | null
+  defectPareto: ReportDefectParetoRow[]
+  byInspectionType: Record<string, number>
+  filters?: Record<string, unknown>
+}
+
+export interface ReportCostRow {
+  productId: string
+  quantity: number
+}
+
+export interface ReportCostResult {
+  template: string
+  consumptionCount: number
+  totalQuantity: number
+  rows: ReportCostRow[]
+  filters?: Record<string, unknown>
+}
+
 // ── QC SPC 控制图（OFBiz /carpai/qc/v1/analysis/control-chart） ──
 
 export type QcChartType = 'XBAR_R' | 'XBAR_S' | 'I_MR' | 'P' | 'C' | 'U'

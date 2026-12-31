@@ -41,6 +41,11 @@ import type {
   BomExplodeResult,
   BomRoutingResult,
   BomWhereUsedResult,
+  EfficiencyStationResult,
+  EfficiencyOverviewResult,
+  ReportEfficiencyResult,
+  ReportQualityResult,
+  ReportCostResult,
   OrgCreatePartyRequest,
   OrgCreateUserLoginRequest,
   OrgPartyDetail,
@@ -326,6 +331,41 @@ class OfbizAdapterModuleService extends MedusaService({
     productId?: string
   }): Promise<BomRoutingResult> {
     return this.client.getBomRouting(query)
+  }
+
+  getEfficiencyStation(query: {
+    workEffortId: string
+  }): Promise<EfficiencyStationResult> {
+    return this.client.getEfficiencyStation(query)
+  }
+
+  getEfficiencyOverview(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+  ): Promise<EfficiencyOverviewResult> {
+    return this.client.getEfficiencyOverview(query)
+  }
+
+  getReportEfficiency(
+    query: {
+      dateFrom?: string
+      dateTo?: string
+      facilityId?: string
+      limit?: number
+    } = {}
+  ): Promise<ReportEfficiencyResult> {
+    return this.client.getReportEfficiency(query)
+  }
+
+  getReportQuality(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+  ): Promise<ReportQualityResult> {
+    return this.client.getReportQuality(query)
+  }
+
+  getReportCost(
+    query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
+  ): Promise<ReportCostResult> {
+    return this.client.getReportCost(query)
   }
 
   getQcControlChart(query?: QcControlChartQuery): Promise<QcControlChartData> {
