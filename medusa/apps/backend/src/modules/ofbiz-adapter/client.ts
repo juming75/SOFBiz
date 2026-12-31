@@ -66,6 +66,7 @@ import type {
   QcDispositionCreateResult,
   QcDispositionDecideRequest,
   QcDispositionExecuteRequest,
+  QcDispositionList,
   QcDispositionResult,
   QcPlanDetail,
   QcPlanList,
@@ -1454,6 +1455,12 @@ export class OfbizClient {
   }
 
   // ── QC 处置单（写操作） ──
+
+  listQcDispositions(query: Record<string, unknown> = {}): Promise<QcDispositionList> {
+    return this.request<QcDispositionList>({
+      path: `/carpai/qc/v1/dispositions${buildQuery(toBakendQcParams(query))}`,
+    })
+  }
 
   createQcDisposition(
     inspectionId: string | number,

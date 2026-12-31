@@ -1014,6 +1014,12 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <resource name="qc-disposition-list" path="/qc/v1/dispositions">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiQcListDispositions"/>
+        </operation>
+    </resource>
+
     <resource name="qc-disposition-decide" path="/qc/v1/dispositions/{dispositionId}/decide">
         <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiQcDecideDisposition"/>

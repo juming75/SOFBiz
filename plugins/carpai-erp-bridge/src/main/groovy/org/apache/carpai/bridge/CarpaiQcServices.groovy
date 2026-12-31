@@ -512,6 +512,53 @@ Map carpaiQcGetOrder() {
     }
 }
 
+Map carpaiQcListDispositions() {
+    try {
+        List conditions = []
+        if (parameters.statusId?.toString()?.trim()) {
+            String statusId = CarpaiQcSupport.normalizeUpper(parameters.statusId)
+            if (!(statusId in CarpaiQcSupport.DISPOSITION_STATUSES)) {
+                return fail(422, 42263, "statusId 非法: ${statusId}")
+            }
+            conditions.add(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('statusId', statusId))
+        }
+        if (parameters.dispositionType?.toString()?.trim()) {
+            String dispositionType = CarpaiQcSupport.normalizeUpper(parameters.dispositionType)
+            if (!(dispositionType in CarpaiQcSupport.DISPOSITION_TYPES)) {
+                return fail(422, 42263, "dispositionType 非法: ${dispositionType}")
+            }
+            conditions.add(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('dispositionType', dispositionType))
+        }
+        if (parameters.inspectionId?.toString()?.trim()) {
+            conditions.add(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('inspectionId', parameters.inspectionId.toString().trim()))
+        }
+        Timestamp dateFrom = CarpaiQcSupport.parseDate(parameters.dateFrom, 'dateFrom')
+        if (dateFrom) {
+            conditions.add(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('createdDate',
+                    org.apache.ofbiz.entity.condition.EntityOperator.GREATER_THAN_EQUAL_TO, dateFrom))
+        }
+        Timestamp dateTo = CarpaiQcSupport.parseDate(parameters.dateTo, 'dateTo')
+        if (dateTo) {
+            Timestamp endOfDay = new Timestamp(dateTo.getTime() + 24L * 3600L * 1000L - 1L)
+            conditions.add(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition('createdDate',
+                    org.apache.ofbiz.entity.condition.EntityOperator.LESS_THAN_EQUAL_TO, endOfDay))
+        }
+        EntityQuery query = EntityQuery.use(delegator).from('CarpaiQcDisposition')
+        if (conditions) {
+            query = query.where(org.apache.ofbiz.entity.condition.EntityCondition.makeCondition(conditions,
+                    org.apache.ofbiz.entity.condition.EntityOperator.AND))
+        }
+        int limit = parseLimit(parameters.limit, 50)
+        List<GenericValue> rows = query.orderBy('-proposedTs').maxRows(limit).queryList()
+        return ok([items: rows.collect { CarpaiQcSupport.dispositionView(it) }, count: rows.size()])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42263, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiQcSupport.MODULE)
+        return fail(500, 50001, "处置单查询失败: ${e.message}")
+    }
+}
+
 Map carpaiQcStartOrder() {
     String userLoginId = CarpaiQcSupport.currentUserLoginId(parameters)
     if (!CarpaiQcSupport.isInspector(delegator, userLoginId)) {

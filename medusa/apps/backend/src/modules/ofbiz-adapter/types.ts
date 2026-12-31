@@ -1303,6 +1303,11 @@ export interface QcDispositionView {
   createdDate?: string | null
 }
 
+export interface QcDispositionList {
+  items: QcDispositionView[]
+  count: number
+}
+
 export interface QcDispositionCreateRequest {
   dispositionType: string
   qtyConceded?: number | string

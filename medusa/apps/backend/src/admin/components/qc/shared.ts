@@ -19,6 +19,7 @@ import type {
   QcOrderSubmitResult,
   QcDispositionCreateRequest,
   QcDispositionCreateResult,
+  QcDispositionList,
   QcDispositionResult,
   QcCheckSheetResult,
   QcHistogramQuery,
@@ -303,6 +304,12 @@ export function cancelQcOrder(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ remarks }),
   })
+}
+
+export function listQcDispositions(
+  query: Record<string, unknown> = {}
+): Promise<QcDispositionList> {
+  return mesFetch(`/admin/qc/dispositions${queryString(query)}`)
 }
 
 export function createQcDisposition(

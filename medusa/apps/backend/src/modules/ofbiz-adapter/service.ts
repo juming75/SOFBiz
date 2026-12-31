@@ -67,6 +67,7 @@ import type {
   QcDispositionCreateResult,
   QcDispositionDecideRequest,
   QcDispositionExecuteRequest,
+  QcDispositionList,
   QcDispositionResult,
   QcOrderActionResult,
   QcOrderCreateRequest,
@@ -367,6 +368,10 @@ class OfbizAdapterModuleService extends MedusaService({
     remarks?: string
   ): Promise<QcOrderActionResult> {
     return this.client.cancelQcOrder(inspectionId, remarks)
+  }
+
+  listQcDispositions(query: Record<string, unknown> = {}): Promise<QcDispositionList> {
+    return this.client.listQcDispositions(query)
   }
 
   createQcDisposition(

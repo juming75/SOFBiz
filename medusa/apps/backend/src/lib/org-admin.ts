@@ -31,6 +31,7 @@ import type {
   QcDispositionCreateResult,
   QcDispositionDecideRequest,
   QcDispositionExecuteRequest,
+  QcDispositionList,
   QcDispositionResult,
   QcOrderActionResult,
   QcOrderCreateRequest,
@@ -107,6 +108,7 @@ export interface OrgAdapter {
     payload: QcOrderSubmitRequest
   ): Promise<QcOrderSubmitResult>
   cancelQcOrder(inspectionId: string | number, remarks?: string): Promise<QcOrderActionResult>
+  listQcDispositions(query?: Record<string, unknown>): Promise<QcDispositionList>
   createQcDisposition(
     inspectionId: string | number,
     payload: QcDispositionCreateRequest
