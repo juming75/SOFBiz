@@ -15,4 +15,7 @@
     <test-case case-name="bomServices">
         <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiBomServicesTests"/>
     </test-case>
+    <test-case case-name="efficiencyReports">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiEfficiencyReportTests"/>
+    </test-case>
 </test-suite>
