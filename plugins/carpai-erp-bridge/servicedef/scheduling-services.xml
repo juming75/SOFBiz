@@ -65,4 +65,49 @@
         <attribute name="message" type="String" mode="OUT" optional="true"/>
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
+    <!-- 交期风险维度：订单交期 vs 负荷窗口提示（只读，不做优化求解） -->
+    <service name="carpaiSchedulingRisk" engine="groovy"
+             location="component://carpai-erp-bridge/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+             invoke="carpaiSchedulingRisk" auth="true" validate-login="true" validate-token="false" require-openapi="false"
+             description="交期风险：在制工单交期对齐负荷窗口，标注 HIGH/MEDIUM/LOW/UNKNOWN">
+        <attribute name="facilityId" mode="IN" type="String"/>
+        <attribute name="dateFrom" mode="IN" type="String"/>
+        <attribute name="dateTo" mode="IN" type="String"/>
+    </service>
+
+    <!-- 工位主数据维护（workstationCode 幂等 upsert；状态 ACTIVE/DISABLED） -->
+    <service name="carpaiSchedulingWorkstationSave" engine="groovy"
+             location="component://carpai-erp-bridge/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+             invoke="carpaiSchedulingWorkstationSave" auth="true" validate-login="true" validate-token="false" require-openapi="false"
+             description="工位保存：按 workstationCode 幂等 upsert（维护页）">
+        <attribute name="workstationId" mode="IN" type="String"/>
+        <attribute name="workstationCode" mode="IN" type="String"/>
+        <attribute name="workstationName" mode="IN" type="String"/>
+        <attribute name="facilityId" mode="IN" type="String"/>
+        <attribute name="resourceType" mode="IN" type="String"/>
+        <attribute name="laborCountStd" mode="IN" type="BigDecimal"/>
+        <attribute name="machineCapacityHours" mode="IN" type="BigDecimal"/>
+        <attribute name="statusId" mode="IN" type="String"/>
+        <attribute name="remarks" mode="IN" type="String"/>
+        <attribute name="workstationId" mode="OUT" type="String"/>
+        <attribute name="updated" mode="OUT" type="Boolean"/>
+    </service>
+
+    <!-- 班次模板维护（shiftCode 幂等 upsert；状态 ACTIVE/DISABLED） -->
+    <service name="carpaiSchedulingShiftSave" engine="groovy"
+             location="component://carpai-erp-bridge/groovy/org/apache/carpai/bridge/CarpaiSchedulingServices.groovy"
+             invoke="carpaiSchedulingShiftSave" auth="true" validate-login="true" validate-token="false" require-openapi="false"
+             description="班次模板保存：按 shiftCode 幂等 upsert（维护页）">
+        <attribute name="shiftTemplateId" mode="IN" type="String"/>
+        <attribute name="shiftCode" mode="IN" type="String"/>
+        <attribute name="shiftName" mode="IN" type="String"/>
+        <attribute name="startHhmm" mode="IN" type="String"/>
+        <attribute name="endHhmm" mode="IN" type="String"/>
+        <attribute name="hoursPerShift" mode="IN" type="BigDecimal"/>
+        <attribute name="statusId" mode="IN" type="String"/>
+        <attribute name="remarks" mode="IN" type="String"/>
+        <attribute name="shiftTemplateId" mode="OUT" type="String"/>
+        <attribute name="updated" mode="OUT" type="Boolean"/>
+    </service>
+
 </services>

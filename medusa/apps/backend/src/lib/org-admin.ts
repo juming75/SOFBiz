@@ -54,6 +54,17 @@ import type {
   ReportEfficiencyResult,
   ReportQualityResult,
   ReportCostResult,
+  SchedulingWindow,
+  SchedulingLoadResult,
+  SchedulingWarningsResult,
+  SchedulingBoardResult,
+  SchedulingRiskResult,
+  SchedulingAssignSaveRequest,
+  SchedulingAssignSaveResult,
+  SchedulingWorkstationSaveRequest,
+  SchedulingWorkstationSaveResult,
+  SchedulingShiftSaveRequest,
+  SchedulingShiftSaveResult,
   QcHistogramQuery,
   QcHistogramResult,
   IeLineList,
@@ -184,6 +195,13 @@ export interface OrgAdapter {
   getReportCost(
     query: { dateFrom?: string; dateTo?: string; facilityId?: string }
   ): Promise<ReportCostResult>
+  getSchedulingLoad(query: SchedulingWindow): Promise<SchedulingLoadResult>
+  getSchedulingWarnings(query: SchedulingWindow): Promise<SchedulingWarningsResult>
+  getSchedulingBoard(query: SchedulingWindow): Promise<SchedulingBoardResult>
+  getSchedulingRisk(query: SchedulingWindow): Promise<SchedulingRiskResult>
+  saveSchedulingAssign(payload: SchedulingAssignSaveRequest): Promise<SchedulingAssignSaveResult>
+  saveSchedulingWorkstation(payload: SchedulingWorkstationSaveRequest): Promise<SchedulingWorkstationSaveResult>
+  saveSchedulingShift(payload: SchedulingShiftSaveRequest): Promise<SchedulingShiftSaveResult>
   listIeLines(query?: IeLineListQuery): Promise<IeLineList>
   getIeLine(lineId: string): Promise<IeLineDetail>
   saveIeLine(payload: IeLineSaveRequest): Promise<IeLineSaveResult>
@@ -234,4 +252,8 @@ export function queryScalar(value: unknown): string | undefined {
   if (typeof value === "string" && value.trim()) return value.trim()
   if (typeof value === "number" && Number.isFinite(value)) return String(value)
   return undefined
+}
+
+export function bodyScalar(value: unknown): string | undefined {
+  return queryScalar(value)
 }

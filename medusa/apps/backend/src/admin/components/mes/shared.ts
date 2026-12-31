@@ -570,6 +570,178 @@ export function getReportCost(
   return mesFetch(`/admin/mes/reports/cost${buildMesQuery(query)}`)
 }
 
+// ── 排产（PS）基础排班（/admin/mes/scheduling/* 代理 → OFBiz /carpai/mes/v1/scheduling/*） ──
+
+export interface SchedulingWindow {
+  dateFrom?: string
+  dateTo?: string
+  facilityId?: string
+  [key: string]: string | undefined
+}
+
+export interface SchedulingStationLoad {
+  workstationId: string
+  workstationCode: string
+  workstationName?: string | null
+  resourceType: "MACHINE" | "MANUAL" | "HYBRID"
+  capacityHours: number
+  loadHours: number
+  utilizationPct: number
+  status: "OK" | "OVERLOAD" | "UNDERSTAFF" | "NO_ASSIGN"
+  assignedHeadcount?: number
+  stdHeadcount?: number | null
+}
+
+export interface SchedulingLoadData {
+  window: { dateFrom?: string | null; dateTo?: string | null; facilityId?: string | null }
+  stationCount: number
+  overloadCount: number
+  understaffCount: number
+  stations: SchedulingStationLoad[]
+}
+
+export interface SchedulingWarningRow {
+  type: "OVERLOAD" | "UNDERSTAFF" | "NO_ASSIGN"
+  severity: "HIGH" | "MEDIUM" | "LOW"
+  workstationId: string
+  workstationCode: string
+  message: string
+  utilizationPct?: number
+  assignedHeadcount?: number
+  stdHeadcount?: number
+}
+
+export interface SchedulingWarningsData {
+  warningCount: number
+  warnings: SchedulingWarningRow[]
+}
+
+export interface SchedulingBoardCell {
+  assignId: string
+  workstationId: string
+  workstationCode: string
+  shiftTemplateId: string
+  assignDate?: string | null
+  partyId?: string | null
+  teamLabel?: string | null
+  equipmentId?: string | null
+  plannedHours: number
+  statusId: string
+}
+
+export interface SchedulingBoardData {
+  window: { dateFrom?: string | null; dateTo?: string | null; facilityId?: string | null }
+  stations: Array<{
+    workstationId: string
+    workstationCode: string
+    workstationName?: string | null
+    resourceType: string
+  }>
+  shifts: Array<{
+    shiftTemplateId: string
+    shiftCode: string
+    shiftName?: string | null
+    hoursPerShift: number
+  }>
+  assignCount: number
+  byDay: Array<{ day: string; cells: SchedulingBoardCell[] }>
+}
+
+export interface SchedulingRiskOrder {
+  workEffortId: string
+  woId?: string | null
+  productId?: string | null
+  mesStatus?: string | null
+  dueDate?: string | null
+  riskLevel: "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN"
+  riskMessage?: string | null
+}
+
+export interface SchedulingRiskData {
+  window: { dateFrom?: string | null; dateTo?: string | null; facilityId?: string | null }
+  orderCount: number
+  highCount: number
+  mediumCount: number
+  lowCount: number
+  unknownCount: number
+  riskyStationCount: number
+  orders: SchedulingRiskOrder[]
+}
+
+export function getSchedulingLoad(query: SchedulingWindow = {}): Promise<SchedulingLoadData> {
+  return mesFetch(`/admin/mes/scheduling/load${buildMesQuery(query)}`)
+}
+
+export function getSchedulingWarnings(query: SchedulingWindow = {}): Promise<SchedulingWarningsData> {
+  return mesFetch(`/admin/mes/scheduling/warnings${buildMesQuery(query)}`)
+}
+
+export function getSchedulingBoard(query: SchedulingWindow = {}): Promise<SchedulingBoardData> {
+  return mesFetch(`/admin/mes/scheduling/board${buildMesQuery(query)}`)
+}
+
+export function getSchedulingRisk(query: SchedulingWindow = {}): Promise<SchedulingRiskData> {
+  return mesFetch(`/admin/mes/scheduling/risk${buildMesQuery(query)}`)
+}
+
+export async function saveSchedulingAssign(payload: {
+  workstationId: string
+  shiftTemplateId?: string
+  assignDate?: string
+  partyId?: string
+  teamLabel?: string
+  equipmentId?: string
+  plannedHours?: number
+}): Promise<{ assignId: string; updated: boolean; plannedHours?: number | null }> {
+  const res = await fetch("/admin/mes/scheduling/assign", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json?.message || `排班保存失败（${res.status}）`)
+  return json.data
+}
+
+export async function saveSchedulingWorkstation(payload: {
+  workstationCode: string
+  workstationName?: string
+  facilityId?: string
+  resourceType?: string
+  laborCountStd?: number
+  machineCapacityHours?: number
+  statusId?: string
+  remarks?: string
+}): Promise<{ workstationId: string; workstationCode: string; resourceType: string; statusId: string; updated: boolean }> {
+  const res = await fetch("/admin/mes/scheduling/workstation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json?.message || `工位保存失败（${res.status}）`)
+  return json.data
+}
+
+export async function saveSchedulingShift(payload: {
+  shiftCode: string
+  shiftName?: string
+  startHhmm?: string
+  endHhmm?: string
+  hoursPerShift?: number
+  statusId?: string
+  remarks?: string
+}): Promise<{ shiftTemplateId: string; shiftCode: string; statusId: string; updated: boolean }> {
+  const res = await fetch("/admin/mes/scheduling/shift", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json?.message || `班次保存失败（${res.status}）`)
+  return json.data
+}
+
 export function formatDateTime(value?: string | null): string {
   if (!value) {
     return "-"

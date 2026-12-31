@@ -118,5 +118,25 @@ HYBRID ：人侧/机侧分别评估，任一超载 → OVERLOAD；人数不足 �
 - 回归：carpaiqc 套件新增 `scheduling` 用例（保存/幂等/错误分支/看板/负荷/预警）；
 - 门禁：check_consistency.py CONSISTENCY OK（servicedef↔Groovy↔REST↔错误码）；
 - 端到端：8443 实例四端点 200/404/422 契约验证；
-- 遗留（下轮）：Medusa Admin 排班表页与负荷看板页（复用 qc 页惯例）、
-  工位/班次维护页、交期风险维度（订单交期 vs 负荷窗口的对齐提示）。
+- 遗留（下轮）：~~Medusa Admin 排班表页与负荷看板页、工位/班次维护页、交期风险维度~~
+  **已交付（本轮）**：Admin「排产排班」页（负荷看板/排班表+分配保存/交期风险三 Tab，
+  /admin/mes/scheduling/{load,warnings,board,risk,assign}）+「排产维护」页（工位/班次幂等 upsert，
+  /admin/mes/scheduling/{workstation,shift}）；OFBiz 侧新增 carpaiSchedulingRisk
+  （交期 HIGH/MEDIUM/LOW/UNKNOWN 提示）与 carpaiSchedulingWorkstationSave/ShiftSave；
+  仍遗留：交期风险维度的订单交期回写联动（排产方案发布后回写 WorkEffort 承诺交期）。
+
+---
+
+## 5. 与 OrderMOM 研发计划的映射（治理对齐，2026-12-31）
+
+关联：[OrderMOM_研发计划_V1.2.md](../OrderMOM_研发计划_V1.2.md) §3.1/§3.2（V1.3 存量抵扣）、[OrderMOM_产品规格书_V1.4.md](../OrderMOM_产品规格书_V1.4.md) §4.7（V1.5）。
+
+| 本切片内容 | OrderMOM 对应项 | 关系 |
+|---|---|---|
+| CarpaiWorkstation 三态（MACHINE/MANUAL/HYBRID） | PRD APS-02 资源建模（人机混合约束） | **本模型 = APS-02 的人机混合落地形态**；APS 独立子系统立项时资源模型必须直接对齐三态，不得另建不兼容模型 |
+| 有限产能负荷提示（load/warnings） | 研发计划无独立 WP（对标文档 §2「APS 排产 v0」） | 保持插件形态交付，不进入 WP11-WP13 排期 |
+| 第三阶段预留（工序级排程/方案版本/启发式） | WP11 Timefold 建模 / WP12 求解服务 | 本切片抵扣 WP11 建模 0.5 人月（研发计划 §3.1）；工序级语义预留不建实体，迁移时以 CarpaiWorkstationAssign 为资源投放基线 |
+| 工效数据链路（CarpaiStdRoute 标准 vs 实测） | PRD APS-04 工时参数 | 求解服务立项时作为工时/效率修正参数源 |
+| 错误码复用纪律（42260/42263/40434/50001） | 研发计划 §5 质量门禁 | 迁移到独立服务时错误码注册表随契约门禁一并迁移 |
+
+**口径约束**：本切片在 OFBiz 18.12 系底座上以插件形态交付（服务增强版客户）；Java 25 / OFBiz 24.09+ 迁移以研发计划 WP26 评审为前置，迁移后 carpaiqc 套件全绿方可声明「迁移复用」抵扣兑现。

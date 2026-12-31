@@ -264,6 +264,234 @@ Map carpaiSchedulingAssignSave() {
 }
 
 // ──────────────────────────────────────────────────────────────────────
+// 交期风险维度：订单交期（WorkEffort.estimatedCompletionDate）vs 负荷窗口提示
+//   提示性口径：窗口内 OVERLOAD/UNDERSTAFF 工位 → HIGH；
+//               窗口内全部 NO_ASSIGN（无产能投放）→ MEDIUM；
+//               窗口未覆盖交期 → LOW（未排提示）；其余 LOW。
+//   不做优化求解；交期缺失的工单记 dueDate=null 归入 UNKNOWN 提示。
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiSchedulingRisk() {
+    try {
+        Timestamp dateFrom = parameters.dateFrom ? CarpaiMesSupport.parseMesTimestamp(parameters.dateFrom) : null
+        Timestamp dateTo = parameters.dateTo ? CarpaiMesSupport.parseMesTimestamp(parameters.dateTo) : null
+        String facilityId = parameters.facilityId?.toString()?.trim()
+        if (dateFrom && dateTo && dateFrom.after(dateTo)) {
+            return fail(422, 42260, 'dateFrom 不能晚于 dateTo')
+        }
+
+        // 窗口缺省：今起 7 天（与 board 一致）
+        if (!dateFrom) dateFrom = truncateDay(new Timestamp(System.currentTimeMillis()))
+        if (!dateTo) {
+            java.util.Calendar cal = java.util.Calendar.getInstance()
+            cal.setTime(dateFrom)
+            cal.add(java.util.Calendar.DAY_OF_MONTH, 6)
+            dateTo = truncateDay(cal.getTime())
+        }
+
+        // 只读复用负荷总览（同窗口同设施），取其工位状态做风险标注
+        Map savedFrom = parameters.dateFrom
+        Map savedTo = parameters.dateTo
+        parameters.dateFrom = CarpaiMesSupport.formatMesTimestamp(dateFrom)
+        parameters.dateTo = CarpaiMesSupport.formatMesTimestamp(dateTo)
+        Map overview = carpaiSchedulingLoadOverview()
+        parameters.dateFrom = savedFrom
+        parameters.dateTo = savedTo
+        if (overview.code != 0) return overview
+
+        List<Map> riskyStations = overview.data.stations.findAll { it.status in ['OVERLOAD', 'UNDERSTAFF'] }
+        boolean windowHasCapacity = overview.data.stations.any { it.status != 'NO_ASSIGN' }
+
+        // 在制/已下达工单（同步档案 mesStatus RELEASED/IN_PROGRESS）按交期对齐窗口
+        List condList = [EntityCondition.makeCondition('mesStatus', EntityOperator.IN, ['RELEASED', 'IN_PROGRESS'])]
+        if (facilityId) condList.add(EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, facilityId))
+        List<GenericValue> syncs = EntityQuery.use(delegator).from('CarpaiMesWorkOrderSync')
+                .where(EntityCondition.makeCondition(condList, EntityOperator.AND))
+                .orderBy('lastReportTs').maxRows(500).queryList()
+
+        List<Map> orders = syncs.collect { GenericValue s ->
+            GenericValue we = EntityQuery.use(delegator).from('WorkEffort')
+                    .where('workEffortId', s.getString('workEffortId')).queryOne()
+            Timestamp due = we?.getTimestamp('estimatedCompletionDate')
+            String risk
+            if (due == null) {
+                risk = 'UNKNOWN'
+            } else if (due.before(dateFrom)) {
+                risk = windowHasCapacity && !riskyStations.isEmpty() ? 'HIGH' : 'MEDIUM'
+            } else if (due.after(dateTo)) {
+                risk = 'LOW'
+            } else {
+                risk = riskyStations.isEmpty() ? 'LOW' : (riskyStations.any { it.status == 'OVERLOAD' } ? 'HIGH' : 'MEDIUM')
+            }
+            [workEffortId    : s.getString('workEffortId'),
+             woId            : s.getString('woId'),
+             productId       : s.getString('productId'),
+             mesStatus       : s.getString('mesStatus'),
+             dueDate         : CarpaiMesSupport.formatMesTimestamp(due),
+             riskLevel       : risk,
+             riskMessage     : riskMessage(risk, due, riskyStations)]
+        }
+        // HIGH 优先，其次 MEDIUM，再 LOW，最后 UNKNOWN；同级按交期升序
+        List riskOrder = ['HIGH', 'MEDIUM', 'LOW', 'UNKNOWN']
+        orders.sort { Map a, Map b ->
+            int ra = riskOrder.indexOf(a.riskLevel)
+            int rb = riskOrder.indexOf(b.riskLevel)
+            ra != rb ? ra <=> rb : (a.dueDate ?: '') <=> (b.dueDate ?: '')
+        }
+
+        return ok([window      : [dateFrom: CarpaiMesSupport.formatMesTimestamp(dateFrom),
+                                  dateTo  : CarpaiMesSupport.formatMesTimestamp(dateTo), facilityId: facilityId],
+                   orderCount  : orders.size(),
+                   highCount   : orders.count { it.riskLevel == 'HIGH' },
+                   mediumCount : orders.count { it.riskLevel == 'MEDIUM' },
+                   lowCount    : orders.count { it.riskLevel == 'LOW' },
+                   unknownCount: orders.count { it.riskLevel == 'UNKNOWN' },
+                   riskyStationCount: riskyStations.size(),
+                   orders      : orders])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "交期风险查询失败: ${e.message}")
+    }
+}
+
+private static String riskMessage(String risk, Timestamp due, List<Map> riskyStations) {
+    String dueHint = due == null ? '无交期' : "交期 ${due.toString().take(10)}"
+    if (risk == 'HIGH') {
+        return "${dueHint}；窗口内 ${riskyStations.count { it.status == 'OVERLOAD' }} 个超载工位"
+    }
+    if (risk == 'MEDIUM') return "${dueHint}；窗口内产能存在缺口或无投放"
+    if (risk == 'UNKNOWN') return '工单无交期（estimatedCompletionDate 为空），无法对齐窗口'
+    return "${dueHint}；窗口内容能可覆盖"
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 工位主数据维护（PS_WS_ACTIVE/PS_WS_DISABLED；workstationCode 唯一冲突 40919）
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiSchedulingWorkstationSave() {
+    try {
+        String workstationCode = text(parameters.workstationCode)
+        String workstationName = text(parameters.workstationName)
+        String resourceType = text(parameters.resourceType) ?: 'MANUAL'
+        if (!workstationCode) return fail(422, 42263, 'workstationCode 必填')
+        if (!(resourceType in ['MACHINE', 'MANUAL', 'HYBRID'])) {
+            return fail(422, 42260, "resourceType 非法：${resourceType}（应为 MACHINE/MANUAL/HYBRID）")
+        }
+        BigDecimal laborCountStd = parameters.laborCountStd != null ?
+                CarpaiMesSupport.toBigDecimal(parameters.laborCountStd) : null
+        BigDecimal machineCapacityHours = parameters.machineCapacityHours != null ?
+                CarpaiMesSupport.toBigDecimal(parameters.machineCapacityHours) : null
+        if (laborCountStd != null && laborCountStd < BigDecimal.ZERO) {
+            return fail(422, 42260, 'laborCountStd 不能为负')
+        }
+        if (machineCapacityHours != null && machineCapacityHours < BigDecimal.ZERO) {
+            return fail(422, 42260, 'machineCapacityHours 不能为负')
+        }
+        String statusId = text(parameters.statusId) ?: 'PS_WS_ACTIVE'
+        if (!(statusId in ['PS_WS_ACTIVE', 'PS_WS_DISABLED'])) {
+            return fail(422, 42260, "statusId 非法：${statusId}")
+        }
+
+        // 按 workstationCode 定位（幂等 upsert）
+        GenericValue existing = EntityQuery.use(delegator).from('CarpaiWorkstation')
+                .where('workstationCode', workstationCode).queryOne()
+        if (existing != null) {
+            existing.set('workstationName', workstationName ?: existing.getString('workstationName'))
+            existing.set('resourceType', resourceType)
+            if (laborCountStd != null) existing.set('laborCountStd', laborCountStd)
+            if (machineCapacityHours != null) existing.set('machineCapacityHours', machineCapacityHours)
+            existing.set('statusId', statusId)
+            existing.set('remarks', text(parameters.remarks) ?: existing.getString('remarks'))
+            existing.store()
+            return ok([workstationId: existing.getString('workstationId'), workstationCode: workstationCode,
+                       resourceType: resourceType, statusId: statusId, updated: true])
+        }
+        String workstationId = delegator.getNextSeqId('CarpaiWorkstation')
+        delegator.create('CarpaiWorkstation', [
+                workstationId       : workstationId,
+                workstationCode     : workstationCode,
+                workstationName     : workstationName ?: workstationCode,
+                facilityId          : text(parameters.facilityId),
+                resourceType        : resourceType,
+                laborCountStd       : laborCountStd,
+                machineCapacityHours: machineCapacityHours,
+                statusId            : statusId,
+                remarks             : text(parameters.remarks),
+                createdByUserLogin  : parameters.userLogin?.getString('userLoginId'),
+                createdDate         : new Timestamp(System.currentTimeMillis()),
+        ])
+        return ok([workstationId: workstationId, workstationCode: workstationCode,
+                   resourceType: resourceType, statusId: statusId, updated: false])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "工位保存失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 班次模板维护（PS_SHIFT_ACTIVE/PS_SHIFT_DISABLED；shiftCode 唯一冲突 40919）
+// ──────────────────────────────────────────────────────────────────────
+Map carpaiSchedulingShiftSave() {
+    try {
+        String shiftCode = text(parameters.shiftCode)
+        if (!shiftCode) return fail(422, 42263, 'shiftCode 必填')
+        BigDecimal hoursPerShift = parameters.hoursPerShift != null ?
+                CarpaiMesSupport.toBigDecimal(parameters.hoursPerShift) : null
+        if (hoursPerShift != null && hoursPerShift <= BigDecimal.ZERO) {
+            return fail(422, 42260, 'hoursPerShift 必须为正数')
+        }
+        String startHhmm = text(parameters.startHhmm)
+        String endHhmm = text(parameters.endHhmm)
+        if (startHhmm && !startHhmm.matches('\\d{2}:?\\d{2}')) {
+            return fail(422, 42260, "startHhmm 非法：${startHhmm}（应为 HH:mm）")
+        }
+        if (endHhmm && !endHhmm.matches('\\d{2}:?\\d{2}')) {
+            return fail(422, 42260, "endHhmm 非法：${endHhmm}（应为 HH:mm）")
+        }
+        String statusId = text(parameters.statusId) ?: 'PS_SHIFT_ACTIVE'
+        if (!(statusId in ['PS_SHIFT_ACTIVE', 'PS_SHIFT_DISABLED'])) {
+            return fail(422, 42260, "statusId 非法：${statusId}")
+        }
+
+        GenericValue existing = EntityQuery.use(delegator).from('CarpaiShiftTemplate')
+                .where('shiftCode', shiftCode).queryOne()
+        if (existing != null) {
+            existing.set('shiftName', text(parameters.shiftName) ?: existing.getString('shiftName'))
+            if (startHhmm) existing.set('startHhmm', startHhmm)
+            if (endHhmm) existing.set('endHhmm', endHhmm)
+            if (hoursPerShift != null) existing.set('hoursPerShift', hoursPerShift)
+            existing.set('statusId', statusId)
+            existing.set('remarks', text(parameters.remarks) ?: existing.getString('remarks'))
+            existing.store()
+            return ok([shiftTemplateId: existing.getString('shiftTemplateId'), shiftCode: shiftCode,
+                       statusId: statusId, updated: true])
+        }
+        String shiftTemplateId = delegator.getNextSeqId('CarpaiShiftTemplate')
+        delegator.create('CarpaiShiftTemplate', [
+                shiftTemplateId   : shiftTemplateId,
+                shiftCode         : shiftCode,
+                shiftName         : text(parameters.shiftName) ?: shiftCode,
+                startHhmm         : startHhmm,
+                endHhmm           : endHhmm,
+                hoursPerShift     : hoursPerShift,
+                statusId          : statusId,
+                remarks           : text(parameters.remarks),
+                createdByUserLogin: parameters.userLogin?.getString('userLoginId'),
+                createdDate       : new Timestamp(System.currentTimeMillis()),
+        ])
+        return ok([shiftTemplateId: shiftTemplateId, shiftCode: shiftCode,
+                   statusId: statusId, updated: false])
+    } catch (IllegalArgumentException e) {
+        return fail(422, 42260, e.getMessage())
+    } catch (Exception e) {
+        Debug.logError(e, CarpaiMesSupport.MODULE)
+        return fail(500, 50001, "班次保存失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
 // 内部：窗口内有效分配（排除 CANCELLED）
 // ──────────────────────────────────────────────────────────────────────
 private List<GenericValue> queryAssignsInWindow(Timestamp dateFrom, Timestamp dateTo) {

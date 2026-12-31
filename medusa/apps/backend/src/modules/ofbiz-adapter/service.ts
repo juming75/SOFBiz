@@ -46,6 +46,17 @@ import type {
   ReportEfficiencyResult,
   ReportQualityResult,
   ReportCostResult,
+  SchedulingWindow,
+  SchedulingLoadResult,
+  SchedulingWarningsResult,
+  SchedulingBoardResult,
+  SchedulingRiskResult,
+  SchedulingAssignSaveRequest,
+  SchedulingAssignSaveResult,
+  SchedulingWorkstationSaveRequest,
+  SchedulingWorkstationSaveResult,
+  SchedulingShiftSaveRequest,
+  SchedulingShiftSaveResult,
   OrgCreatePartyRequest,
   OrgCreateUserLoginRequest,
   OrgPartyDetail,
@@ -385,6 +396,38 @@ class OfbizAdapterModuleService extends MedusaService({
     query: { dateFrom?: string; dateTo?: string; facilityId?: string } = {}
   ): Promise<ReportCostResult> {
     return this.client.getReportCost(query)
+  }
+
+  getSchedulingLoad(query: SchedulingWindow = {}): Promise<SchedulingLoadResult> {
+    return this.client.getSchedulingLoad(query)
+  }
+
+  getSchedulingWarnings(query: SchedulingWindow = {}): Promise<SchedulingWarningsResult> {
+    return this.client.getSchedulingWarnings(query)
+  }
+
+  getSchedulingBoard(query: SchedulingWindow = {}): Promise<SchedulingBoardResult> {
+    return this.client.getSchedulingBoard(query)
+  }
+
+  getSchedulingRisk(query: SchedulingWindow = {}): Promise<SchedulingRiskResult> {
+    return this.client.getSchedulingRisk(query)
+  }
+
+  saveSchedulingAssign(payload: SchedulingAssignSaveRequest): Promise<SchedulingAssignSaveResult> {
+    return this.client.saveSchedulingAssign(payload)
+  }
+
+  saveSchedulingWorkstation(
+    payload: SchedulingWorkstationSaveRequest
+  ): Promise<SchedulingWorkstationSaveResult> {
+    return this.client.saveSchedulingWorkstation(payload)
+  }
+
+  saveSchedulingShift(
+    payload: SchedulingShiftSaveRequest
+  ): Promise<SchedulingShiftSaveResult> {
+    return this.client.saveSchedulingShift(payload)
   }
 
   getQcControlChart(query?: QcControlChartQuery): Promise<QcControlChartData> {

@@ -59,6 +59,17 @@ import type {
   ReportEfficiencyResult,
   ReportQualityResult,
   ReportCostResult,
+  SchedulingWindow,
+  SchedulingLoadResult,
+  SchedulingWarningsResult,
+  SchedulingBoardResult,
+  SchedulingRiskResult,
+  SchedulingAssignSaveRequest,
+  SchedulingAssignSaveResult,
+  SchedulingWorkstationSaveRequest,
+  SchedulingWorkstationSaveResult,
+  SchedulingShiftSaveRequest,
+  SchedulingShiftSaveResult,
   QcAqlLookupResult,
   QcCapabilityData,
   QcCapabilityQuery,
@@ -1436,6 +1447,83 @@ export class OfbizClient {
   ): Promise<ReportCostResult> {
     return this.request<ReportCostResult>({
       path: `/carpai/mes/v1/reports/cost${buildQuery(query)}`,
+    })
+  }
+
+  // ── 排产（PS）基础排班：/carpai/mes/v1/scheduling/* ──
+
+  getSchedulingLoad(query: SchedulingWindow = {}): Promise<SchedulingLoadResult> {
+    return this.request<SchedulingLoadResult>({
+      path: `/carpai/mes/v1/scheduling/load${buildQuery(query as Record<string, string | undefined>)}`,
+    })
+  }
+
+  getSchedulingWarnings(query: SchedulingWindow = {}): Promise<SchedulingWarningsResult> {
+    return this.request<SchedulingWarningsResult>({
+      path: `/carpai/mes/v1/scheduling/warnings${buildQuery(query as Record<string, string | undefined>)}`,
+    })
+  }
+
+  getSchedulingBoard(query: SchedulingWindow = {}): Promise<SchedulingBoardResult> {
+    return this.request<SchedulingBoardResult>({
+      path: `/carpai/mes/v1/scheduling/board${buildQuery(query as Record<string, string | undefined>)}`,
+    })
+  }
+
+  getSchedulingRisk(query: SchedulingWindow = {}): Promise<SchedulingRiskResult> {
+    return this.request<SchedulingRiskResult>({
+      path: `/carpai/mes/v1/scheduling/risk${buildQuery(query as Record<string, string | undefined>)}`,
+    })
+  }
+
+  saveSchedulingAssign(payload: SchedulingAssignSaveRequest): Promise<SchedulingAssignSaveResult> {
+    return this.request<SchedulingAssignSaveResult>({
+      method: 'POST',
+      path: `/carpai/mes/v1/scheduling/assign`,
+      body: {
+        workstationId: payload.workstationId,
+        shiftTemplateId: payload.shiftTemplateId ?? undefined,
+        assignDate: payload.assignDate ?? undefined,
+        partyId: payload.partyId ?? undefined,
+        teamLabel: payload.teamLabel ?? undefined,
+        equipmentId: payload.equipmentId ?? undefined,
+        plannedHours: payload.plannedHours ?? undefined,
+      },
+    })
+  }
+
+  saveSchedulingWorkstation(
+    payload: SchedulingWorkstationSaveRequest
+  ): Promise<SchedulingWorkstationSaveResult> {
+    return this.request<SchedulingWorkstationSaveResult>({
+      method: 'POST',
+      path: `/carpai/mes/v1/scheduling/workstation`,
+      body: {
+        workstationCode: payload.workstationCode ?? undefined,
+        workstationName: payload.workstationName ?? undefined,
+        facilityId: payload.facilityId ?? undefined,
+        resourceType: payload.resourceType ?? undefined,
+        laborCountStd: payload.laborCountStd ?? undefined,
+        machineCapacityHours: payload.machineCapacityHours ?? undefined,
+        statusId: payload.statusId ?? undefined,
+        remarks: payload.remarks ?? undefined,
+      },
+    })
+  }
+
+  saveSchedulingShift(payload: SchedulingShiftSaveRequest): Promise<SchedulingShiftSaveResult> {
+    return this.request<SchedulingShiftSaveResult>({
+      method: 'POST',
+      path: `/carpai/mes/v1/scheduling/shift`,
+      body: {
+        shiftCode: payload.shiftCode ?? undefined,
+        shiftName: payload.shiftName ?? undefined,
+        startHhmm: payload.startHhmm ?? undefined,
+        endHhmm: payload.endHhmm ?? undefined,
+        hoursPerShift: payload.hoursPerShift ?? undefined,
+        statusId: payload.statusId ?? undefined,
+        remarks: payload.remarks ?? undefined,
+      },
     })
   }
 

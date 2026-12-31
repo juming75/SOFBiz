@@ -155,5 +155,68 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
         assert warnings.code == 0: "预警应成功: ${warnings}"
         assert warnings.data.warnings.any { it.type == 'OVERLOAD' && it.workstationId == machineWs.getString('workstationId') }
         assert warnings.data.warnings.any { it.type == 'UNDERSTAFF' && it.workstationId == manualWs.getString('workstationId') }
+
+        // ── 交期风险维度：在制工单交期 vs 负荷窗口 ──
+        String syncId = "UT-PS-RISK-${suffix}"
+        String weId = "UT-PS-WE-${suffix}"
+        getDelegator().create('WorkEffort', [
+                workEffortId            : weId,
+                workEffortTypeId        : 'PROD_ORDER_HEADER',
+                currentStatusId         : 'WEPR_IN_PROGRESS',
+                workEffortName          : "UT PS 风险工单 ${weId}",
+                quantityToProduce       : new BigDecimal('10'),
+                quantityProduced        : BigDecimal.ZERO,
+                quantityRejected        : BigDecimal.ZERO,
+                facilityId              : FACILITY,
+                estimatedStartDate      : org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
+                estimatedCompletionDate : new java.sql.Timestamp(
+                        System.currentTimeMillis() + 24L * 3600 * 1000),
+        ])
+        getDelegator().create('CarpaiMesWorkOrderSync', [
+                syncId            : syncId,
+                woId              : "WO-UT-PS-${suffix}",
+                workEffortId      : weId,
+                productId         : "UT-PS-P-${suffix}",
+                facilityId        : FACILITY,
+                mesStatus         : 'IN_PROGRESS',
+                lastReportTs      : org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
+                createdDate       : org.apache.ofbiz.base.util.UtilDateTime.nowTimestamp(),
+        ])
+        Map risk = call('admin', 'carpaiSchedulingRisk', [dateFrom: today, dateTo: tomorrow, facilityId: FACILITY])
+        assert risk.code == 0: "交期风险应成功: ${risk}"
+        Map riskOrder = risk.data.orders.find { it.workEffortId == weId }
+        assert riskOrder != null: "在制工单应出现在风险清单: ${risk.data.orders}"
+        // 交期落在窗口内且窗口内存在 OVERLOAD 工位 → HIGH
+        assert riskOrder.riskLevel == 'HIGH': "窗口内超载 + 交期在窗口内应 HIGH: ${riskOrder}"
+        assert risk.data.highCount >= 1
+        // 风险清单排序：HIGH 在最前
+        assert risk.data.orders[0].riskLevel == 'HIGH'
+
+        // ── 工位/班次维护（幂等 upsert + 校验）──
+        Map wsSave = call('admin', 'carpaiSchedulingWorkstationSave', [
+                workstationCode: "UT-PS-WSM-${suffix}", workstationName: 'UT 维护工位',
+                facilityId: FACILITY, resourceType: 'HYBRID', laborCountStd: 2, machineCapacityHours: 6])
+        assert wsSave.code == 0 && wsSave.data.updated == false: "工位新建应成功: ${wsSave}"
+        Map wsSave2 = call('admin', 'carpaiSchedulingWorkstationSave', [
+                workstationCode: "UT-PS-WSM-${suffix}", resourceType: 'MANUAL', statusId: 'PS_WS_DISABLED'])
+        assert wsSave2.code == 0 && wsSave2.data.updated == true: "同 code 应覆盖: ${wsSave2}"
+        assert wsSave2.data.workstationId == wsSave.data.workstationId
+        // 校验分支：resourceType 非法 42260、缺 code 42263
+        assert call('admin', 'carpaiSchedulingWorkstationSave', [
+                workstationCode: 'UT-X', resourceType: 'ROBOT']).code == 42260
+        assert call('admin', 'carpaiSchedulingWorkstationSave', [:]).code == 42263
+
+        Map shSave = call('admin', 'carpaiSchedulingShiftSave', [
+                shiftCode: "UT-PS-SHM-${suffix}", shiftName: 'UT 维护班次',
+                startHhmm: '08:00', endHhmm: '17:00', hoursPerShift: 8])
+        assert shSave.code == 0 && shSave.data.updated == false: "班次新建应成功: ${shSave}"
+        Map shSave2 = call('admin', 'carpaiSchedulingShiftSave', [
+                shiftCode: "UT-PS-SHM-${suffix}", statusId: 'PS_SHIFT_DISABLED'])
+        assert shSave2.code == 0 && shSave2.data.updated == true && shSave2.data.shiftTemplateId == shSave.data.shiftTemplateId
+        assert call('admin', 'carpaiSchedulingShiftSave', [
+                shiftCode: 'UT-X', hoursPerShift: 0]).code == 42260
+        assert call('admin', 'carpaiSchedulingShiftSave', [
+                shiftCode: 'UT-X', startHhmm: '8点']).code == 42260
+        assert call('admin', 'carpaiSchedulingShiftSave', [:]).code == 42263
     }
 }

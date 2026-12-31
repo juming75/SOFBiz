@@ -1118,6 +1118,25 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 交期风险维度：在制工单交期 vs 负荷窗口（维护页配套） -->
+    <resource name="scheduling-risk" path="/mes/v1/scheduling/risk">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiSchedulingRisk"/>
+        </operation>
+    </resource>
+
+    <resource name="scheduling-workstation-save" path="/mes/v1/scheduling/workstation">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiSchedulingWorkstationSave"/>
+        </operation>
+    </resource>
+
+    <resource name="scheduling-shift-save" path="/mes/v1/scheduling/shift">
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiSchedulingShiftSave"/>
+        </operation>
+    </resource>
+
     <!-- ============ QC 统计分析（切片 1：检查表/帕累托/层别/直方图；AQL 查表） ============ -->
 
     <resource name="qc-check-sheet" path="/qc/v1/analysis/check-sheet">

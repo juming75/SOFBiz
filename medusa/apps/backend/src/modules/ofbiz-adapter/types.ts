@@ -1016,6 +1016,159 @@ export interface EfficiencyOverviewResult {
   byShift: EfficiencyShiftRow[]
 }
 
+// ── 排产（PS）基础排班：负荷 / 预警 / 排班表 / 分配保存 / 交期风险 / 工位班次维护 ──
+
+export interface SchedulingWindow {
+  dateFrom?: string | null
+  dateTo?: string | null
+  facilityId?: string | null
+}
+
+export interface SchedulingStationLoad {
+  workstationId: string
+  workstationCode: string
+  workstationName?: string | null
+  resourceType: "MACHINE" | "MANUAL" | "HYBRID"
+  capacityHours: number
+  loadHours: number
+  utilizationPct: number
+  status: "OK" | "OVERLOAD" | "UNDERSTAFF" | "NO_ASSIGN"
+  assignedHeadcount?: number
+  stdHeadcount?: number | null
+}
+
+export interface SchedulingLoadResult extends SchedulingWindow {
+  stationCount: number
+  overloadCount: number
+  understaffCount: number
+  stations: SchedulingStationLoad[]
+}
+
+export interface SchedulingWarningRow {
+  type: "OVERLOAD" | "UNDERSTAFF" | "NO_ASSIGN"
+  severity: "HIGH" | "MEDIUM" | "LOW"
+  workstationId: string
+  workstationCode: string
+  message: string
+  utilizationPct?: number
+  assignedHeadcount?: number
+  stdHeadcount?: number
+}
+
+export interface SchedulingWarningsResult {
+  warningCount: number
+  warnings: SchedulingWarningRow[]
+}
+
+export interface SchedulingBoardCell {
+  assignId: string
+  workstationId: string
+  workstationCode: string
+  shiftTemplateId: string
+  assignDate?: string | null
+  partyId?: string | null
+  teamLabel?: string | null
+  equipmentId?: string | null
+  plannedHours: number
+  statusId: string
+}
+
+export interface SchedulingBoardDay {
+  day: string
+  cells: SchedulingBoardCell[]
+}
+
+export interface SchedulingBoardResult extends SchedulingWindow {
+  stations: Array<{
+    workstationId: string
+    workstationCode: string
+    workstationName?: string | null
+    resourceType: string
+  }>
+  shifts: Array<{
+    shiftTemplateId: string
+    shiftCode: string
+    shiftName?: string | null
+    hoursPerShift: number
+  }>
+  assignCount: number
+  byDay: SchedulingBoardDay[]
+}
+
+export interface SchedulingAssignSaveRequest extends SchedulingWindow {
+  workstationId: string
+  shiftTemplateId?: string | null
+  assignDate?: string | null
+  partyId?: string | null
+  teamLabel?: string | null
+  equipmentId?: string | null
+  plannedHours?: number
+}
+
+export interface SchedulingAssignSaveResult {
+  assignId: string
+  updated: boolean
+  plannedHours?: number | null
+}
+
+export interface SchedulingRiskOrder {
+  workEffortId: string
+  woId?: string | null
+  productId?: string | null
+  mesStatus?: string | null
+  dueDate?: string | null
+  riskLevel: "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN"
+  riskMessage?: string | null
+}
+
+export interface SchedulingRiskResult extends SchedulingWindow {
+  orderCount: number
+  highCount: number
+  mediumCount: number
+  lowCount: number
+  unknownCount: number
+  riskyStationCount: number
+  orders: SchedulingRiskOrder[]
+}
+
+export interface SchedulingWorkstationSaveRequest {
+  workstationId?: string | null
+  workstationCode?: string | null
+  workstationName?: string | null
+  facilityId?: string | null
+  resourceType?: string | null
+  laborCountStd?: number | null
+  machineCapacityHours?: number | null
+  statusId?: string | null
+  remarks?: string | null
+}
+
+export interface SchedulingWorkstationSaveResult {
+  workstationId: string
+  workstationCode: string
+  resourceType: string
+  statusId: string
+  updated: boolean
+}
+
+export interface SchedulingShiftSaveRequest {
+  shiftTemplateId?: string | null
+  shiftCode?: string | null
+  shiftName?: string | null
+  startHhmm?: string | null
+  endHhmm?: string | null
+  hoursPerShift?: number | null
+  statusId?: string | null
+  remarks?: string | null
+}
+
+export interface SchedulingShiftSaveResult {
+  shiftTemplateId: string
+  shiftCode: string
+  statusId: string
+  updated: boolean
+}
+
 // ── 高级报表 v1（OFBiz /carpai/mes/v1/reports/{efficiency,quality,cost} 三张固定模板） ──
 
 export interface ReportEfficiencyRow {
