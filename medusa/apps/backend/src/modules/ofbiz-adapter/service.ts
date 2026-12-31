@@ -57,6 +57,9 @@ import type {
   SchedulingWorkstationSaveResult,
   SchedulingShiftSaveRequest,
   SchedulingShiftSaveResult,
+  SchedulePlanList,
+  SchedulePlanDetail,
+  SchedulePlanTransitionResult,
   OrgCreatePartyRequest,
   OrgCreateUserLoginRequest,
   OrgPartyDetail,
@@ -428,6 +431,23 @@ class OfbizAdapterModuleService extends MedusaService({
     payload: SchedulingShiftSaveRequest
   ): Promise<SchedulingShiftSaveResult> {
     return this.client.saveSchedulingShift(payload)
+  }
+
+  listSchedulePlans(
+    query: { facilityId?: string; statusId?: string } = {}
+  ): Promise<SchedulePlanList> {
+    return this.client.listSchedulePlans(query)
+  }
+
+  getSchedulePlanDetail(schedulePlanId: string): Promise<SchedulePlanDetail> {
+    return this.client.getSchedulePlanDetail(schedulePlanId)
+  }
+
+  transitionSchedulePlan(
+    schedulePlanId: string,
+    targetStatus: string
+  ): Promise<SchedulePlanTransitionResult> {
+    return this.client.transitionSchedulePlan(schedulePlanId, targetStatus)
   }
 
   getQcControlChart(query?: QcControlChartQuery): Promise<QcControlChartData> {

@@ -836,6 +836,7 @@ private String persistSchedulePlan(Map aps, List<Map> opList, Timestamp windowFr
                 softScore          : BigDecimal.valueOf((long) (aps.softScore ?: 0)),
                 elapsedMs          : BigDecimal.valueOf((long) (aps.elapsedMs ?: 0)),
                 statusId           : 'PS_PLAN_DRAFT',
+                promisedWrittenCount: BigDecimal.ZERO,
                 createdByUserLogin : 'system',
                 createdDate        : new Timestamp(System.currentTimeMillis())]
     delegator.makeValue('CarpaiSchedulePlan', plan).create()
@@ -878,9 +879,15 @@ Map carpaiSchedulePlanList() {
         List cond = []
         if (facilityId) cond.add(EntityCondition.makeCondition('facilityId', EntityOperator.EQUALS, facilityId))
         if (statusId) cond.add(EntityCondition.makeCondition('statusId', EntityOperator.EQUALS, statusId))
-        List<GenericValue> plans = EntityQuery.use(delegator).from('CarpaiSchedulePlan')
-                .where(cond.isEmpty() ? null : EntityCondition.makeCondition(cond, EntityOperator.AND))
-                .orderBy('-createdDate').maxRows(100).queryList()
+        List<GenericValue> plans
+        def query = EntityQuery.use(delegator).from('CarpaiSchedulePlan')
+        if (cond.isEmpty()) {
+            query = query.orderBy('-createdDate').maxRows(100)
+        } else {
+            query = query.where(EntityCondition.makeCondition(cond, EntityOperator.AND))
+                    .orderBy('-createdDate').maxRows(100)
+        }
+        plans = query.queryList()
         return ok([total: plans.size(),
                    plans: plans.collect { [schedulePlanId        : it.getString('schedulePlanId'),
                                           planCode              : it.getString('planCode'),
@@ -895,6 +902,8 @@ Map carpaiSchedulePlanList() {
                                           softScore             : it.getBigDecimal('softScore'),
                                           elapsedMs             : it.getBigDecimal('elapsedMs'),
                                           statusId              : it.getString('statusId'),
+                                          promisedDate          : CarpaiMesSupport.formatMesTimestamp(it.getTimestamp('promotedDate')),
+                                          promisedWrittenCount  : it.getBigDecimal('promisedWrittenCount'),
                                           createdDate           : CarpaiMesSupport.formatMesTimestamp(it.getTimestamp('createdDate'))] }])
     } catch (Exception e) {
         Debug.logError(e, CarpaiMesSupport.MODULE)
@@ -927,6 +936,9 @@ Map carpaiSchedulePlanDetail() {
                           softScore             : plan.getBigDecimal('softScore'),
                           elapsedMs              : plan.getBigDecimal('elapsedMs'),
                           statusId               : plan.getString('statusId'),
+                          promisedDate           : CarpaiMesSupport.formatMesTimestamp(plan.getTimestamp('promotedDate')),
+                          promisedByUserLogin    : plan.getString('promotedByUserLogin'),
+                          promisedWrittenCount   : plan.getBigDecimal('promisedWrittenCount'),
                           createdDate            : CarpaiMesSupport.formatMesTimestamp(plan.getTimestamp('createdDate'))],
                    details: details.collect { GenericValue it ->
                        Map t = mapSlotToTime(plan.getTimestamp('windowFrom'), it.getBigDecimal('slotIndex'),
@@ -970,7 +982,10 @@ private static Map mapSlotToTime(Timestamp windowFrom, BigDecimal slotIndex, Big
             endText  : CarpaiMesSupport.formatMesTimestamp(Timestamp.valueOf(end))]
 }
 
-/** 排程方案状态流转：DRAFT → PUBLISHED ⇄ ARCHIVED。 */
+/**
+ * 排程方案状态流转：DRAFT → PUBLISHED ⇄ ARCHIVED。
+ * 流转到 PS_PLAN_PUBLISHED 时联动回写工单承诺交期（见 writePromisedDates）。
+ */
 Map carpaiSchedulePlanTransition() {
     try {
         String planId = text(parameters.schedulePlanId)
@@ -994,12 +1009,92 @@ Map carpaiSchedulePlanTransition() {
         }
         plan.setNonPKFields([statusId: targetStatus])
         plan.store()
-        return ok([schedulePlanId: planId, planCode: plan.getString('planCode'),
-                   statusId: targetStatus, message: "状态已更新: ${cur} → ${targetStatus}"])
+
+        // 发布联动：把方案排定的完工时点回写为工单承诺交期
+        Map writeBack = [writtenCount: 0, skipped: []]
+        if (targetStatus == 'PS_PLAN_PUBLISHED') {
+            writeBack = writePromisedDates(plan, delegator.userLogin?.userLoginId)
+        }
+        return ok([schedulePlanId      : planId,
+                   planCode            : plan.getString('planCode'),
+                   statusId            : targetStatus,
+                   promisedWrittenCount: writeBack.writtenCount,
+                   promisedSkipped     : writeBack.skipped,
+                   message             : "状态已更新: ${cur} → ${targetStatus}"])
     } catch (IllegalArgumentException e) {
         return fail(422, 42260, e.getMessage())
     } catch (Exception e) {
         Debug.logError(e, CarpaiMesSupport.MODULE)
         return fail(500, 50001, "状态流转失败: ${e.message}")
     }
+}
+
+/**
+ * 方案发布 → 回写工单承诺交期（WorkEffort.estimatedCompletionDate）。
+ *
+ * 口径：
+ *   - 承诺值 = 该工单在方案内**最后一道工序的 plannedEndAt**（mapSlotToTime 映射的真实时间），
+ *     即排程推算的完工时点；未指派工序无时间，按工单整体跳过；
+ *   - 仅在「方案内工序全部已指派」时回写，避免半排方案把交期改坏；
+ *   - 回写值与现值相同 → 跳过（不计入 writtenCount，避免无意义 revision 递增）；
+ *   - WorkEffort 不存在 → 记入 skipped 提示，不阻断发布（其余工单照常回写）。
+ * 返回 [writtenCount: int, skipped: List<String>]。
+ */
+private Map writePromisedDates(GenericValue plan, String operatorLoginId) {
+    String planId = plan.getString('schedulePlanId')
+    Timestamp windowFrom = plan.getTimestamp('windowFrom')
+    List<GenericValue> details = EntityQuery.use(delegator).from('CarpaiScheduleOpDetail')
+            .where('schedulePlanId', planId).orderBy('workEffortId', 'opSeq').queryList()
+    // 按工单聚合：取最大 plannedEndAt 的那道工序
+    Map<String, Timestamp> promisedByWo = new TreeMap<>()
+    Set<String> unassigned = new LinkedHashSet<>()
+    for (GenericValue d in details) {
+        String woId = d.getString('workEffortId')
+        if (!woId) continue
+        BigDecimal slotIndex = d.getBigDecimal('slotIndex')
+        if (slotIndex == null) {
+            unassigned.add(woId)
+            continue
+        }
+        Map t = mapSlotToTime(windowFrom, slotIndex, d.getBigDecimal('laborHours') ?: BigDecimal.ZERO)
+        if (!t.endText) {
+            unassigned.add(woId)
+            continue
+        }
+        Timestamp end = CarpaiMesSupport.parseMesTimestamp(t.endText)
+        Timestamp prev = promisedByWo.get(woId)
+        if (prev == null || end.after(prev)) promisedByWo.put(woId, end)
+    }
+
+    List<String> skipped = []
+    int written = 0
+    for (Map.Entry<String, Timestamp> entry in promisedByWo.entrySet()) {
+        String woId = entry.key
+        if (woId in unassigned) {
+            skipped.add("${woId}(存在未指派工序)")
+            continue
+        }
+        GenericValue we = EntityQuery.use(delegator).from('WorkEffort')
+                .where('workEffortId', woId).queryOne()
+        if (we == null) {
+            skipped.add("${woId}(工单不存在)")
+            continue
+        }
+        Timestamp current = we.getTimestamp('estimatedCompletionDate')
+        if (current != null && current == entry.value) {
+            skipped.add("${woId}(承诺交期未变化)")
+            continue
+        }
+        we.set('estimatedCompletionDate', entry.value)
+        we.set('lastModifiedDate', new Timestamp(System.currentTimeMillis()))
+        we.set('lastModifiedByUserLogin', operatorLoginId ?: 'system')
+        we.store()
+        written++
+    }
+    // 回写痕迹留在方案上（计数 + 发布时点），便于审计与重复发布幂等判断
+    plan.set('promisedWrittenCount', BigDecimal.valueOf((long) written))
+    plan.set('promotedDate', new Timestamp(System.currentTimeMillis()))
+    plan.set('promotedByUserLogin', operatorLoginId ?: 'system')
+    plan.store()
+    return [writtenCount: written, skipped: skipped]
 }
