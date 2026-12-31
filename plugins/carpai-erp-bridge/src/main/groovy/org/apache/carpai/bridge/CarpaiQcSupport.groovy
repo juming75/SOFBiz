@@ -805,17 +805,26 @@ class CarpaiQcSupport {
         return "severity 非法（应为 NORMAL/TIGHTENED/REDUCED）: ${raw}"
     }
 
-    /** SPC 常数表（子组大小 n → A2/d2/D3/D4，Shewhart 常用值；n 仅 2~10）。 */
+    /** SPC 常数表（子组大小 n → A2/d2/D3/D4 与 X̄-S 图系数 A3/B3/B4/c4；Shewhart 常用值；n 仅 2~10）。 */
     static final Map<Integer, Map> SPC_COEFFS = [
-            2 : [a2: new BigDecimal('1.880'), d2: new BigDecimal('1.128'), d3: new BigDecimal('0'), d4: new BigDecimal('3.267')],
-            3 : [a2: new BigDecimal('1.023'), d2: new BigDecimal('1.693'), d3: new BigDecimal('0'), d4: new BigDecimal('2.574')],
-            4 : [a2: new BigDecimal('0.729'), d2: new BigDecimal('2.059'), d3: new BigDecimal('0'), d4: new BigDecimal('2.282')],
-            5 : [a2: new BigDecimal('0.577'), d2: new BigDecimal('2.326'), d3: new BigDecimal('0'), d4: new BigDecimal('2.114')],
-            6 : [a2: new BigDecimal('0.483'), d2: new BigDecimal('2.534'), d3: new BigDecimal('0'), d4: new BigDecimal('2.004')],
-            7 : [a2: new BigDecimal('0.419'), d2: new BigDecimal('2.704'), d3: new BigDecimal('0.076'), d4: new BigDecimal('1.924')],
-            8 : [a2: new BigDecimal('0.373'), d2: new BigDecimal('2.847'), d3: new BigDecimal('0.136'), d4: new BigDecimal('1.864')],
-            9 : [a2: new BigDecimal('0.337'), d2: new BigDecimal('2.970'), d3: new BigDecimal('0.184'), d4: new BigDecimal('1.816')],
-            10: [a2: new BigDecimal('0.308'), d2: new BigDecimal('3.078'), d3: new BigDecimal('0.223'), d4: new BigDecimal('1.777')],
+            2 : [a2: new BigDecimal('1.880'), d2: new BigDecimal('1.128'), d3: new BigDecimal('0'), d4: new BigDecimal('3.267'),
+                  a3: new BigDecimal('2.659'), b3: new BigDecimal('0'), b4: new BigDecimal('3.267'), c4: new BigDecimal('0.7979')],
+            3 : [a2: new BigDecimal('1.023'), d2: new BigDecimal('1.693'), d3: new BigDecimal('0'), d4: new BigDecimal('2.574'),
+                  a3: new BigDecimal('1.954'), b3: new BigDecimal('0'), b4: new BigDecimal('2.568'), c4: new BigDecimal('0.8862')],
+            4 : [a2: new BigDecimal('0.729'), d2: new BigDecimal('2.059'), d3: new BigDecimal('0'), d4: new BigDecimal('2.282'),
+                  a3: new BigDecimal('1.628'), b3: new BigDecimal('0'), b4: new BigDecimal('2.266'), c4: new BigDecimal('0.9213')],
+            5 : [a2: new BigDecimal('0.577'), d2: new BigDecimal('2.326'), d3: new BigDecimal('0'), d4: new BigDecimal('2.114'),
+                  a3: new BigDecimal('1.427'), b3: new BigDecimal('0'), b4: new BigDecimal('2.089'), c4: new BigDecimal('0.9400')],
+            6 : [a2: new BigDecimal('0.483'), d2: new BigDecimal('2.534'), d3: new BigDecimal('0'), d4: new BigDecimal('2.004'),
+                  a3: new BigDecimal('1.287'), b3: new BigDecimal('0.030'), b4: new BigDecimal('1.970'), c4: new BigDecimal('0.9515')],
+            7 : [a2: new BigDecimal('0.419'), d2: new BigDecimal('2.704'), d3: new BigDecimal('0.076'), d4: new BigDecimal('1.924'),
+                  a3: new BigDecimal('1.182'), b3: new BigDecimal('0.118'), b4: new BigDecimal('1.882'), c4: new BigDecimal('0.9594')],
+            8 : [a2: new BigDecimal('0.373'), d2: new BigDecimal('2.847'), d3: new BigDecimal('0.136'), d4: new BigDecimal('1.864'),
+                  a3: new BigDecimal('1.099'), b3: new BigDecimal('0.185'), b4: new BigDecimal('1.815'), c4: new BigDecimal('0.9650')],
+            9 : [a2: new BigDecimal('0.337'), d2: new BigDecimal('2.970'), d3: new BigDecimal('0.184'), d4: new BigDecimal('1.816'),
+                  a3: new BigDecimal('1.032'), b3: new BigDecimal('0.239'), b4: new BigDecimal('1.761'), c4: new BigDecimal('0.9693')],
+            10: [a2: new BigDecimal('0.308'), d2: new BigDecimal('3.078'), d3: new BigDecimal('0.223'), d4: new BigDecimal('1.777'),
+                  a3: new BigDecimal('0.975'), b3: new BigDecimal('0.284'), b4: new BigDecimal('1.716'), c4: new BigDecimal('0.9727')],
     ] as Map
 
     /** 判异规则说明（规则代码 → 含义）。 */
@@ -914,6 +923,144 @@ class CarpaiQcSupport {
                 violations        : detextXbarViolations(values, iLimits),
                 rViolations       : detextXbarViolations(movingRanges, mrLimits),
                 violationRules    : XBAR_VIOLATION_RULES]
+    }
+
+    /**
+     * X̄-S 控制图（子组计量值，子组标准差替代极差）：
+     *   S̄ = 子组样本标准差（n−1）均值；
+     *   X̄ 图：UCL/LCL = X̃̄ ± A3(n)·S̄；S 图：UCL = B4(n)·S̄，LCL = B3(n)·S̄；
+     *   σ̂（组内）估计 = S̄/c4(n)。返回 null 表示完整子组不足 2 个或 n 不支持。
+     */
+    static Map xbarSChart(List<BigDecimal> values, int n) {
+        Map coefs = SPC_COEFFS[n]
+        if (coefs == null || values == null) {
+            return null
+        }
+        List<List<BigDecimal>> groups = []
+        int full = values.size() / n
+        for (int i = 0; i < full; i++) {
+            List<BigDecimal> g = []
+            for (int j = 0; j < n; j++) {
+                g.add(values[i * n + j])
+            }
+            groups.add(g)
+        }
+        if (groups.size() < 2) {
+            return null
+        }
+        List<BigDecimal> means = []
+        List<BigDecimal> stds = []
+        BigDecimal nMinusOne = new BigDecimal(n - 1)
+        for (List<BigDecimal> g in groups) {
+            BigDecimal gm = mean(g)
+            BigDecimal sumSq = BigDecimal.ZERO
+            for (BigDecimal v in g) {
+                BigDecimal d = v.subtract(gm)
+                sumSq = sumSq.add(d.multiply(d))
+            }
+            BigDecimal variance = sumSq.divide(nMinusOne, 10, RoundingMode.HALF_UP)
+            means.add(gm)
+            stds.add(variance.signum() <= 0 ? BigDecimal.ZERO : BigDecimal.valueOf(Math.sqrt(variance.doubleValue())))
+        }
+        BigDecimal xDoubleBar = mean(means)
+        BigDecimal sBar = mean(stds)
+        BigDecimal a3 = coefs.a3 as BigDecimal
+        BigDecimal b3 = coefs.b3 as BigDecimal
+        BigDecimal b4 = coefs.b4 as BigDecimal
+        BigDecimal c4 = coefs.c4 as BigDecimal
+        Map xLimits = [center: xDoubleBar,
+                       ucl   : xDoubleBar.add(a3.multiply(sBar)),
+                       lcl   : xDoubleBar.subtract(a3.multiply(sBar))]
+        Map sLimits = [center: sBar, ucl: b4.multiply(sBar), lcl: b3.multiply(sBar)]
+        return [chartType         : 'XBAR_S', subgroupSize: n, sampleCount: values.size(), groupCount: groups.size(),
+                mean              : roundScale(xDoubleBar, 4), center: roundScale(xDoubleBar, 4),
+                ucl               : roundScale(xLimits.ucl as BigDecimal, 4), lcl: roundScale(xLimits.lcl as BigDecimal, 4),
+                rCenter           : roundScale(sBar, 4), rUcl: roundScale(sLimits.ucl as BigDecimal, 4),
+                rLcl              : roundScale(sLimits.lcl as BigDecimal, 4),
+                points            : means.collect { roundScale(it, 4) },
+                ranges            : stds.collect { roundScale(it, 4) },
+                sigmaEstimate     : roundScale(sBar.divide(c4, 6, RoundingMode.HALF_UP), 4),
+                sigmaEstimateSource: 'S̄/c4',
+                violations        : detextXbarViolations(means, xLimits),
+                rViolations       : detextXbarViolations(stds, sLimits),
+                violationRules    : XBAR_VIOLATION_RULES]
+    }
+
+    /**
+     * C 控制图（不合格品数图）：每检验批为子组，c_i = failQty_i；
+     *   c̄ = 均值，UCL/LCL = c̄ ± 3·√c̄（LCL 下限 0），σ = √c̄。
+     * 返回 null 表示检验批少于 2。
+     */
+    static Map cChart(List<BigDecimal> failQtys) {
+        if (failQtys == null || failQtys.size() < 2) {
+            return null
+        }
+        List<BigDecimal> points = []
+        BigDecimal total = BigDecimal.ZERO
+        for (BigDecimal c in failQtys) {
+            BigDecimal v = c ?: BigDecimal.ZERO
+            points.add(v)
+            total = total.add(v)
+        }
+        BigDecimal cBar = total.divide(new BigDecimal(points.size()), 8, RoundingMode.HALF_UP)
+        BigDecimal sigma = cBar.signum() <= 0 ? BigDecimal.ZERO : BigDecimal.valueOf(Math.sqrt(cBar.doubleValue()))
+        BigDecimal threeSigma = sigma.multiply(new BigDecimal('3'))
+        BigDecimal ucl = cBar.add(threeSigma)
+        BigDecimal lcl = cBar.subtract(threeSigma)
+        if (lcl.signum() < 0) {
+            lcl = BigDecimal.ZERO
+        }
+        return [chartType: 'C', groupCount: points.size(),
+                points: points.collect { roundScale(it, 4) },
+                center: roundScale(cBar, 4), ucl: roundScale(ucl, 4), lcl: roundScale(lcl, 4),
+                sigma: roundScale(sigma, 4), totalFailQty: total,
+                violations: detextXbarViolations(points, [center: cBar, ucl: ucl, lcl: lcl]),
+                violationRules: XBAR_VIOLATION_RULES]
+    }
+
+    /**
+     * U 控制图（单位不合格数图）：每检验批为子组，u_i = failQty_i / inspectedQty_i；
+     *   ū = ΣfailQty / ΣinspectedQty；n̄ = ΣinspectedQty / 批数；
+     *   UCL/LCL = ū ± 3·√(Ų/n̄)（LCL 下限 0），σ = √(Ų/n̄)。
+     * 返回 null 表示有效已检批少于 2。
+     */
+    static Map uChart(List<BigDecimal> failQtys, List<BigDecimal> inspectedQtys) {
+        if (failQtys == null || inspectedQtys == null || failQtys.size() != inspectedQtys.size()) {
+            return null
+        }
+        List<BigDecimal> points = []
+        BigDecimal totalFail = BigDecimal.ZERO
+        BigDecimal totalInspected = BigDecimal.ZERO
+        for (int i = 0; i < inspectedQtys.size(); i++) {
+            BigDecimal inspected = inspectedQtys[i]
+            if (inspected == null || inspected.signum() <= 0) {
+                continue
+            }
+            BigDecimal failQty = failQtys[i] ?: BigDecimal.ZERO
+            points.add(failQty.divide(inspected, 8, RoundingMode.HALF_UP))
+            totalFail = totalFail.add(failQty)
+            totalInspected = totalInspected.add(inspected)
+        }
+        if (points.size() < 2 || totalInspected.signum() <= 0) {
+            return null
+        }
+        BigDecimal uDoubleBar = totalFail.divide(totalInspected, 8, RoundingMode.HALF_UP)
+        BigDecimal nBar = totalInspected.divide(new BigDecimal(points.size()), 6, RoundingMode.HALF_UP)
+        BigDecimal variance = uDoubleBar.divide(nBar, 10, RoundingMode.HALF_UP)
+        BigDecimal sigma = variance.signum() <= 0 ? BigDecimal.ZERO : BigDecimal.valueOf(Math.sqrt(variance.doubleValue()))
+        BigDecimal threeSigma = sigma.multiply(new BigDecimal('3'))
+        BigDecimal ucl = uDoubleBar.add(threeSigma)
+        BigDecimal lcl = uDoubleBar.subtract(threeSigma)
+        if (lcl.signum() < 0) {
+            lcl = BigDecimal.ZERO
+        }
+        return [chartType: 'U', groupCount: points.size(),
+                points: points.collect { roundScale(it, 5) },
+                center: roundScale(uDoubleBar, 5), ucl: roundScale(ucl, 5), lcl: roundScale(lcl, 5),
+                nBar: roundScale(nBar, 2), sigma: roundScale(sigma, 5),
+                totalFailQty: totalFail, totalInspectedQty: totalInspected,
+                violations: detextXbarViolations(points, [center: uDoubleBar, ucl: ucl, lcl: lcl]),
+                violationRules: XBAR_VIOLATION_RULES]
     }
 
     /**

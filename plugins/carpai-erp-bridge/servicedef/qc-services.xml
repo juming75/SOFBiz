@@ -373,7 +373,7 @@ under the License.
     <service name="carpaiQcControlChart" engine="groovy" auth="true" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiQcServices.groovy"
             invoke="carpaiQcControlChart">
-        <description>SPC 控制图：XBAR_R（X̄-R 子组图）/ I_MR / P（不合格品率）控制限 + 判异规则 1/2/3/5。</description>
+        <description>SPC 控制图：XBAR_R（X̄-R 子组图）/ XBAR_S（X̄-S 子组图）/ I_MR / P（不合格品率）/ C（不合格品数）/ U（单位不合格数）控制限 + 判异规则 1/2/3/5。</description>
         <attribute name="chartType" type="String" mode="IN" optional="true"/>
         <attribute name="facilityId" type="String" mode="IN" optional="true"/>
         <attribute name="inspectionType" type="String" mode="IN" optional="true"/>

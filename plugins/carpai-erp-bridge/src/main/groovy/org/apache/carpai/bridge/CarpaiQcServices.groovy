@@ -1315,21 +1315,25 @@ Map carpaiQcListLotJudges() {
 }
 
 /**
- * SPC 控制图（切片 3）：chartType = XBAR_R（X̄-R 子组图，默认）/ I_MR（单体-移动极差）/ P（不合格品率）。
+ * SPC 控制图（切片 3 + 切片 4 扩充）：chartType = XBAR_R（X̄-R 子组图，默认）/ XBAR_S（X̄-S 子组图）/
+ *   I_MR（单体-移动极差）/ P（不合格品率）/ C（不合格品数）/ U（单位不合格数）。
  *   过滤共用 facilityId/inspectionType/dateFrom/dateTo；计量图可带 itemName（检验项名）；
- *   subgroupSize = XBAR_R 子组大小（默认 4，2~10）。
+ *   subgroupSize = XBAR_R/XBAR_S 子组大小（默认 4，2~10）。
  *   XBAR_R：UCL/LCL = X̃̄ ± A2(n)·R̄；R 图 UCL = D4(n)·R̄、LCL = D3(n)·R̄；σ̂ = R̄/d2(n)。
+ *   XBAR_S：UCL/LCL = X̃̄ ± A3(n)·S̄；S 图 UCL = B4(n)·S̄、LCL = B3(n)·S̄；σ̂ = S̄/c4(n)。
  *   I_MR：UCL/LCL = 均值 ± 2.66·MR̄；MR 图 UCL = 3.267·MR̄；σ̂ = MR̄/1.128。
  *   P：p̄ = ΣfailQty/ΣinspectedQty，UCL/LCL = p̄ ± 3√(p̄(1−p̄)/n̄)。
+ *   C：c̄ = 检验批不合格品数均值，UCL/LCL = c̄ ± 3√c̄。
+ *   U：Ų = ΣfailQty/ΣinspectedQty，UCL/LCL = Ų ± 3√(Ų/n̄)。
  *   各图含判异（violations/rViolations：规则 1/2/3/5，说明见 violationRules）。
  */
 Map carpaiQcControlChart() {
     try {
         String chartType = CarpaiQcSupport.normalizeUpper(parameters.chartType) ?: 'XBAR_R'
-        if (!(chartType in ['XBAR_R', 'I_MR', 'P'])) {
-            return fail(422, 42263, "chartType 非法（应为 XBAR_R/I_MR/P）: ${parameters.chartType}")
+        if (!(chartType in ['XBAR_R', 'XBAR_S', 'I_MR', 'P', 'C', 'U'])) {
+            return fail(422, 42263, "chartType 非法（应为 XBAR_R/XBAR_S/I_MR/P/C/U）: ${parameters.chartType}")
         }
-        if (chartType == 'P') {
+        if (chartType in ['P', 'C', 'U']) {
             Map fetched = fetchOrdersAndFailRecords()
             if (fetched == null) {
                 return fail(422, 42263, "inspectionType 非法: ${parameters.inspectionType}")
@@ -1341,9 +1345,30 @@ Map carpaiQcControlChart() {
                 failQtys.add(order.getBigDecimal('failQty') ?: BigDecimal.ZERO)
                 inspectedQtys.add(order.getBigDecimal('inspectedQty') ?: BigDecimal.ZERO)
             }
-            Map chart = CarpaiQcSupport.pChart(failQtys, inspectedQtys)
+            if (chartType == 'P') {
+                Map chart = CarpaiQcSupport.pChart(failQtys, inspectedQtys)
+                if (chart == null) {
+                    return fail(422, 42263, "有效已检批不足（P 图需 ≥2 个 inspectedQty>0 的检验批）: ${orders.size()}")
+                }
+                return ok(chart)
+            }
+            if (chartType == 'C') {
+                // 仅纳入有效已检批（inspectedQty>0）的不合格品数
+                List<BigDecimal> validFailQtys = []
+                for (int i = 0; i < inspectedQtys.size(); i++) {
+                    if (inspectedQtys[i] != null && inspectedQtys[i].signum() > 0) {
+                        validFailQtys.add(failQtys[i])
+                    }
+                }
+                Map chart = CarpaiQcSupport.cChart(validFailQtys)
+                if (chart == null) {
+                    return fail(422, 42263, "有效已检批不足（C 图需 ≥2 个 inspectedQty>0 的检验批）: ${validFailQtys.size()}")
+                }
+                return ok(chart)
+            }
+            Map chart = CarpaiQcSupport.uChart(failQtys, inspectedQtys)
             if (chart == null) {
-                return fail(422, 42263, "有效已检批不足（P 图需 ≥2 个 inspectedQty>0 的检验批）: ${orders.size()}")
+                return fail(422, 42263, "有效已检批不足（U 图需 ≥2 个 inspectedQty>0 的检验批）: ${orders.size()}")
             }
             return ok(chart)
         }
@@ -1358,13 +1383,14 @@ Map carpaiQcControlChart() {
             return fail(422, 42263, "inspectionType 非法: ${parameters.inspectionType}")
         }
         List<BigDecimal> values = fetched.values as List<BigDecimal>
-        if (chartType == 'XBAR_R') {
+        if (chartType == 'XBAR_R' || chartType == 'XBAR_S') {
             if (values.size() < subgroupSize * 2) {
-                return fail(422, 42263, "计量值样本不足（XBAR_R 需 ≥2 个完整子组，子组大小 ${subgroupSize}，样本 ${values.size()}）")
+                return fail(422, 42263, "计量值样本不足（${chartType} 需 ≥2 个完整子组，子组大小 ${subgroupSize}，样本 ${values.size()}）")
             }
-            Map chart = CarpaiQcSupport.xbarRChart(values, subgroupSize)
+            Map chart = chartType == 'XBAR_R' ? CarpaiQcSupport.xbarRChart(values, subgroupSize)
+                    : CarpaiQcSupport.xbarSChart(values, subgroupSize)
             if (chart == null) {
-                return fail(422, 42263, "XBAR_R 控制图无法生成（完整子组不足 2 个）")
+                return fail(422, 42263, "${chartType} 控制图无法生成（完整子组不足 2 个）")
             }
             return ok(chart + [itemName: itemName ?: null])
         }

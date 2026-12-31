@@ -716,6 +716,87 @@ class CarpaiQcServicesTests implements JupiterTestHelper {
         assert callQc(admin, 'carpaiQcAqlLookup', [lotSize: 1000L, aql: '9.9']).code == 42263
     }
 
+    // ──────────────────────────────────────────────────────────────
+    // 9b. 业务事件自动建单 ECA：收货→IQC / 发货→OQC（幂等/无方案/全检跳过）
+    // ──────────────────────────────────────────────────────────────
+    @Test
+    void ecaAutoCreateOrder() {
+        GenericValue admin = getUserLogin('admin')
+        String productId = "UT-QC-ECA-${SEQ.incrementAndGet()}"
+        ensureProduct(productId)
+        String receiptId = "UT-ECA-RCPT-${SEQ.incrementAndGet()}"
+        // 造 ShipmentReceipt（quantityAccepted=100）
+        getDelegator().create('ShipmentReceipt', [
+                receiptId        : receiptId,
+                productId        : productId,
+                quantityAccepted : new BigDecimal('100'),
+                datetimeReceived : UtilDateTime.nowTimestamp(),
+        ])
+
+        // 无 ACTIVE 方案 → 静默跳过（autoCreated=false）
+        Map noPlan = callQc(admin, 'carpaiQcAutoCreateOnReceipt', [receiptId: receiptId])
+        assert noPlan.data.autoCreated == false: "无方案应跳过: ${noPlan}"
+
+        // 建 FIXED 抽样方案（sampleQty=10）并启用 → 自动建单成功
+        String planId = activeFixedPlan(productId, new BigDecimal('10'))
+        Map created = callQc(admin, 'carpaiQcAutoCreateOnReceipt', [receiptId: receiptId])
+        assert created.data.autoCreated == true: "有方案应建单: ${created}"
+        assert created.data.sampleQty == 10: "抽样按方案 FIXED 10: ${created.data}"
+        String inspectionId = created.data.inspectionId
+
+        // 幂等：同 receiptId 重复触发不重复建单
+        Map replay = callQc(admin, 'carpaiQcAutoCreateOnReceipt', [receiptId: receiptId])
+        assert replay.data.autoCreated == false: "重复触发应幂等跳过: ${replay}"
+        assert replay.data.reason?.contains('幂等') || replay.data.reason?.contains('已存在'): "跳过原因: ${replay.data.reason}"
+
+        // 全检方案跳过：换 FULL 方案（sampleQty=100=sourceQty）
+        String productId2 = "UT-QC-ECA2-${SEQ.incrementAndGet()}"
+        ensureProduct(productId2)
+        String receiptId2 = "UT-ECA-RCPT2-${SEQ.incrementAndGet()}"
+        getDelegator().create('ShipmentReceipt', [
+                receiptId        : receiptId2,
+                productId        : productId2,
+                quantityAccepted : new BigDecimal('100'),
+                datetimeReceived : UtilDateTime.nowTimestamp(),
+        ])
+        String fullPlanId = activeFixedPlan(productId2, new BigDecimal('100'))
+        Map fullSkip = callQc(admin, 'carpaiQcAutoCreateOnReceipt', [receiptId: receiptId2])
+        assert fullSkip.data.autoCreated == false: "全检方案应跳过: ${fullSkip}"
+        assert fullSkip.data.reason?.contains('全检'): "跳过原因应为全检: ${fullSkip.data.reason}"
+
+        // 发货 → OQC：造 Shipment + ShipmentItem（quantity=100），无 OQC 方案静默跳过
+        String shipmentId = "UT-ECA-SHP-${SEQ.incrementAndGet()}"
+        getDelegator().create('Shipment', [
+                shipmentId: shipmentId,
+                statusId  : 'SHIPMENT_CONFIRMED',
+        ])
+        getDelegator().create('ShipmentItem', [
+                shipmentId       : shipmentId,
+                shipmentItemSeqId: '00001',
+                productId        : productId,
+                quantity         : new BigDecimal('100'),
+        ])
+        Map oqcNoPlan = callQc(admin, 'carpaiQcAutoCreateOnShipment', [shipmentId: shipmentId])
+        assert oqcNoPlan.data.autoCreated == false: "无 OQC 方案应跳过: ${oqcNoPlan}"
+
+        // 建 OQC FIXED 方案（sampleQty=10）→ 自动建单成功且 sourceType=SALES_SHIPMENT
+        Map oqcPlanSaved = callQc(admin, 'carpaiQcSavePlan', [
+                planName: "UT OQC 自动方案 ${productId}", inspectionType: 'OQC', productId: productId,
+                samplingType: 'FIXED', sampleQty: '10', facilityId: FACILITY])
+        assert oqcPlanSaved.code == 0: "建 OQC 方案失败: ${oqcPlanSaved}"
+        assert callQc(admin, 'carpaiQcActivatePlan', [planId: oqcPlanSaved.data.plan.planId]).code == 0
+        Map oqcCreated = callQc(admin, 'carpaiQcAutoCreateOnShipment', [shipmentId: shipmentId])
+        assert oqcCreated.data.autoCreated == true: "有 OQC 方案应建单: ${oqcCreated}"
+        assert oqcCreated.data.inspectionType == 'OQC' && oqcCreated.data.sourceRefId == "SHIP-${shipmentId}"
+
+        // 检验单确实落库且挂方案
+        GenericValue order = EntityQuery.use(getDelegator()).from('CarpaiQcOrder')
+                .where('inspectionId', inspectionId).queryOne()
+        assert order != null && order.getString('planId') == planId
+        assert order.getString('sourceType') == 'PURCHASE_RECEIPT'
+        assert order.getBigDecimal('sampleQty') == 10
+    }
+
     /** 浮点近似比较（BigDecimal，容忍 0.001 舍入）。 */
     private static boolean near(Object actual, Object expected) {
         if (actual == null || expected == null) {
@@ -960,6 +1041,51 @@ class CarpaiQcServicesTests implements JupiterTestHelper {
         assert pc.data.violations.size() == 1
         assert pc.data.violations[0].rules.size() == 1
         assert pc.data.violations[0].rules[0] == '1'
+
+        // ③b XBAR_S（子组 n=4）：S̄=0.1948；X̿=10.05；UCL=10.3671/LCL=9.7329；S UCL=0.4413；σ=S̄/c4=0.2114
+        Map xs = callQc(admin, 'carpaiQcControlChart', [chartType: 'XBAR_S', facilityId: facilityId,
+                inspectionType: 'IQC', itemName: itemName, subgroupSize: 4])
+        assert xs.code == 0: "XBAR_S 控制图失败: ${xs}"
+        assert xs.data.chartType == 'XBAR_S'
+        assert xs.data.subgroupSize == 4
+        assert xs.data.sampleCount == 20
+        assert xs.data.groupCount == 5
+        assert near(xs.data.center, 10.05)
+        assert near(xs.data.rCenter, 0.1948)
+        assert near(xs.data.ucl, 10.3671)
+        assert near(xs.data.lcl, 9.7329)
+        assert near(xs.data.rUcl, 0.4413)
+        assert near(xs.data.rLcl, 0.0)
+        assert near(xs.data.sigmaEstimate, 0.2114)
+        assert xs.data.sigmaEstimateSource.contains('c4')
+        assert xs.data.points.size() == 5
+        assert xs.data.ranges.size() == 5
+
+        // ③c C 控制图（不合格品数）：3 批，c̄=1/3=0.3333；UCL=0.3333+3√0.3333=2.0654；LCL=0
+        Map cc = callQc(admin, 'carpaiQcControlChart', [chartType: 'C', facilityId: facilityId,
+                inspectionType: 'IQC'])
+        assert cc.code == 0: "C 控制图失败: ${cc}"
+        assert cc.data.chartType == 'C'
+        assert cc.data.groupCount == 3
+        assert cc.data.points.size() == 3
+        assert near(cc.data.center, 0.3333)
+        assert near(cc.data.ucl, 2.0654)
+        assert near(cc.data.lcl, 0.0)
+        assert cc.data.totalFailQty == 1
+
+        // ③d U 控制图（单位不合格数）：3 批；ŷ=1/23=0.04348；n̄=7.67；
+        //     σ=√(ŷ/n̄)=0.0753；UCL=0.04348+3×0.0753=0.2694；LCL=0
+        Map uc = callQc(admin, 'carpaiQcControlChart', [chartType: 'U', facilityId: facilityId,
+                inspectionType: 'IQC'])
+        assert uc.code == 0: "U 控制图失败: ${uc}"
+        assert uc.data.chartType == 'U'
+        assert uc.data.groupCount == 3
+        assert uc.data.points.size() == 3
+        assert near(uc.data.center, 0.04348)
+        assert near(uc.data.ucl, 0.2694)
+        assert near(uc.data.lcl, 0.0)
+        assert uc.data.totalFailQty == 1
+        assert uc.data.totalInspectedQty == 23
 
         // ④ 过程能力（组内 σ̂ 用 R̄/d2，n=4）：σw=0.2137，σO=0.1850；
         //    Cp=1.2479 / Cpk=1.1699；Pp=1.4417 / Ppk=1.3516；无超规格

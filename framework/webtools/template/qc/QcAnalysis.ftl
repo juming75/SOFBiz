@@ -36,8 +36,11 @@ under the License.
           <td>
             <select name="chartType">
               <option value="XBAR_R">XBAR_R</option>
+              <option value="XBAR_S">XBAR_S</option>
               <option value="I_MR">I_MR</option>
               <option value="P">P</option>
+              <option value="C">C</option>
+              <option value="U">U</option>
             </select>
           </td>
           <td>inspectionType</td>
