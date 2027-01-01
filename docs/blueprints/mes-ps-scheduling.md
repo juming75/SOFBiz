@@ -123,7 +123,13 @@ HYBRID ：人侧/机侧分别评估，任一超载 → OVERLOAD；人数不足 �
   /admin/mes/scheduling/{load,warnings,board,risk,assign}）+「排产维护」页（工位/班次幂等 upsert，
   /admin/mes/scheduling/{workstation,shift}）；OFBiz 侧新增 carpaiSchedulingRisk
   （交期 HIGH/MEDIUM/LOW/UNKNOWN 提示）与 carpaiSchedulingWorkstationSave/ShiftSave；
-  仍遗留：交期风险维度的订单交期回写联动（排产方案发布后回写 WorkEffort 承诺交期）。
+  仍遗留：~~交期风险维度的订单交期回写联动（排产方案发布后回写 WorkEffort 承诺交期）~~
+  **已交付（本轮，提交 31853d9 + f8697b9）**：`carpaiSchedulePlanTransition` 流转到 `PS_PLAN_PUBLISHED` 时联动回写——
+  按工单在方案内**最后一道工序的计划完工时点**（`mapSlotToTime` 的 plannedEndAt）写
+  `WorkEffort.estimatedCompletionDate`；口径为「仅全指派工单回写、未指派/工单缺失/值未变化记入
+  skipped 且不阻断发布、重复发布幂等不虚增 revision」，回写痕迹留痕在方案上
+  （`CarpaiSchedulePlan.promotedDate/promotedByUserLogin/promisedWrittenCount`），
+  方案列表/详情与 APS 甘特图页同步展示回写工单数。
 
 ---
 

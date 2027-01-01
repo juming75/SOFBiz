@@ -1052,9 +1052,11 @@ private Map writePromisedDates(GenericValue plan, String operatorLoginId) {
     // 按工单聚合：取最大 plannedEndAt 的那道工序
     Map<String, Timestamp> promisedByWo = new TreeMap<>()
     Set<String> unassigned = new LinkedHashSet<>()
+    // 工序明细的 workstationId 可能未被持久化（可空字段），槽位索引同样视为未指派信号
     for (GenericValue d in details) {
         String woId = d.getString('workEffortId')
         if (!woId) continue
+        if (!d.getString('workstationId')) unassigned.add(woId)
         Map t = mapSlotToTime(windowFrom, d.getBigDecimal('slotIndex'),
                 d.getBigDecimal('laborHours') ?: BigDecimal.ZERO)
         if (!t.endText) {
