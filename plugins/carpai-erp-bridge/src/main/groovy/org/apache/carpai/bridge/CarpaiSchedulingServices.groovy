@@ -1051,12 +1051,19 @@ private Map writePromisedDates(GenericValue plan, String operatorLoginId) {
             .where('schedulePlanId', planId).orderBy('workEffortId', 'opSeq').queryList()
     // 按工单聚合：取最大 plannedEndAt 的那道工序
     Map<String, Timestamp> promisedByWo = new TreeMap<>()
+    // 未指派信号：槽位索引为空，或指分工位不在本厂工位主数据内（PS_WS_*）
+    // （slotIndex/workstationId 实体字段可空，GenericValue 回读会把 null 折叠成缺省值，
+    //   故工位判定以主数据存在性为准）
+    Set<String> knownWorkstations = new HashSet<>()
+    for (GenericValue ws in EntityQuery.use(delegator).from('CarpaiWorkstation')
+            .where('statusId', 'PS_WS_ACTIVE').queryList()) {
+        knownWorkstations.add(ws.getString('workstationId'))
+    }
     Set<String> unassigned = new LinkedHashSet<>()
-    // 工序明细的 workstationId 可能未被持久化（可空字段），槽位索引同样视为未指派信号
     for (GenericValue d in details) {
         String woId = d.getString('workEffortId')
         if (!woId) continue
-        if (!d.getString('workstationId')) unassigned.add(woId)
+        if (!knownWorkstations.contains(d.getString('workstationId'))) unassigned.add(woId)
         Map t = mapSlotToTime(windowFrom, d.getBigDecimal('slotIndex'),
                 d.getBigDecimal('laborHours') ?: BigDecimal.ZERO)
         if (!t.endText) {

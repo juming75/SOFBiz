@@ -264,9 +264,11 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
         ])
         String weA = createPromisedWorkEffort("UT-PS-PUB-A-${suffix}", windowFrom)
         String weB = createPromisedWorkEffort("UT-PS-PUB-B-${suffix}", windowFrom)
+        // 未指派工序用「不存在的工位编码」表达（workstationId 实体字段可空，
+        // GenericValue 回读时会把 null 折叠成缺省值，无法据以判定未指派）
         createOpDetail(planId, weA, 'UT-PS-OPD-A', windowFrom, new BigDecimal('0'), new BigDecimal('8'), 'WS-A')
-        // 未指派工序：slotIndex 为 null（APS 未排上）
-        createOpDetail(planId, weB, 'UT-PS-OPD-B', windowFrom, null, new BigDecimal('8'), null)
+        createOpDetail(planId, weB, 'UT-PS-OPD-B', windowFrom, new BigDecimal('0'), new BigDecimal('8'),
+                "UT-NO-WS-${suffix}")
 
         // ── 发布：全指派工单回写，未指派工单跳过 ──
         Map published = call('admin', 'carpaiSchedulePlanTransition',
