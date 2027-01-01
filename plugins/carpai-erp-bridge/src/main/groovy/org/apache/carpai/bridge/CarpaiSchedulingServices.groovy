@@ -970,6 +970,8 @@ Map carpaiSchedulePlanDetail() {
  * 槽位→真实时间映射（连续时间甘特图用）。
  * 基准：windowFrom 当日 08:00 开工（单班 8h）；slotIndex 天偏移；laborHours 为当日占用工时。
  * 返回 [startText, endText]（ISO）；未指派（slotIndex 空）返回空串。
+ * 时间格式化内联实现（东八区 ISO-8601）：OFBiz Groovy 脚本运行时按文件独立解析，
+ * 无法解析同目录其他脚本类（CarpaiMesSupport），故不跨脚本引用。
  */
 private static Map mapSlotToTime(Timestamp windowFrom, BigDecimal slotIndex, BigDecimal laborHours) {
     if (windowFrom == null || slotIndex == null) return [startText: '', endText: '']
@@ -978,8 +980,10 @@ private static Map mapSlotToTime(Timestamp windowFrom, BigDecimal slotIndex, Big
     BigDecimal hours = laborHours != null && laborHours > 0 ? laborHours : BigDecimal.ONE
     def end = start.plusHours(hours.longValue())
     // 跨班溢出自然顺延（不 clamp 到班次边界，保留真实占用跨度）
-    return [startText: CarpaiMesSupport.formatMesTimestamp(Timestamp.valueOf(start)),
-            endText  : CarpaiMesSupport.formatMesTimestamp(Timestamp.valueOf(end))]
+    def fmt = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+    def zone = java.time.ZoneOffset.ofHours(8)
+    return [startText: java.time.OffsetDateTime.ofInstant(Timestamp.valueOf(start).toInstant(), zone).format(fmt),
+            endText  : java.time.OffsetDateTime.ofInstant(Timestamp.valueOf(end).toInstant(), zone).format(fmt)]
 }
 
 /**
@@ -1051,17 +1055,13 @@ private Map writePromisedDates(GenericValue plan, String operatorLoginId) {
     for (GenericValue d in details) {
         String woId = d.getString('workEffortId')
         if (!woId) continue
-        BigDecimal slotIndex = d.getBigDecimal('slotIndex')
-        if (slotIndex == null) {
-            unassigned.add(woId)
-            continue
-        }
-        Map t = mapSlotToTime(windowFrom, slotIndex, d.getBigDecimal('laborHours') ?: BigDecimal.ZERO)
+        Map t = mapSlotToTime(windowFrom, d.getBigDecimal('slotIndex'),
+                d.getBigDecimal('laborHours') ?: BigDecimal.ZERO)
         if (!t.endText) {
             unassigned.add(woId)
             continue
         }
-        Timestamp end = CarpaiMesSupport.parseMesTimestamp(t.endText)
+        Timestamp end = Timestamp.from(java.time.OffsetDateTime.parse(t.endText).toInstant())
         Timestamp prev = promisedByWo.get(woId)
         if (prev == null || end.after(prev)) promisedByWo.put(woId, end)
     }
