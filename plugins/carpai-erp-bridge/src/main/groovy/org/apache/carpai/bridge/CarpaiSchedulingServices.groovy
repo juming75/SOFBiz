@@ -1007,7 +1007,9 @@ Map carpaiSchedulePlanTransition() {
                 'PS_PLAN_DRAFT'     : ['PS_PLAN_PUBLISHED', 'PS_PLAN_ARCHIVED'],
                 'PS_PLAN_PUBLISHED' : ['PS_PLAN_ARCHIVED', 'PS_PLAN_DRAFT'],
                 'PS_PLAN_ARCHIVED'  : ['PS_PLAN_PUBLISHED']]
-        if (cur == targetStatus) return ok([schedulePlanId: planId, statusId: cur, message: '已是目标状态'])
+        if (cur == targetStatus) {
+            return ok([schedulePlanId: planId, statusId: cur, message: '已是目标状态'.toString()])
+        }
         if (!(targetStatus in (allow.get(cur) ?: []))) {
             return fail(422, 42263, "非法状态流转: ${cur} → ${targetStatus}")
         }
@@ -1024,7 +1026,8 @@ Map carpaiSchedulePlanTransition() {
                    statusId            : targetStatus,
                    promisedWrittenCount: writeBack.writtenCount,
                    promisedSkipped     : writeBack.skipped,
-                   message             : "状态已更新: ${cur} → ${targetStatus}"])
+                   // 必须 toString：GString 经 REST 序列化会触发 Jackson 反射失败（400）
+                   message             : "状态已更新: ${cur} → ${targetStatus}".toString()])
     } catch (IllegalArgumentException e) {
         return fail(422, 42260, e.getMessage())
     } catch (Exception e) {
@@ -1051,25 +1054,29 @@ private Map writePromisedDates(GenericValue plan, String operatorLoginId) {
             .where('schedulePlanId', planId).orderBy('workEffortId', 'opSeq').queryList()
     // 按工单聚合：取最大 plannedEndAt 的那道工序
     Map<String, Timestamp> promisedByWo = new TreeMap<>()
-    // 未指派信号：槽位索引为空，或指分工位不在本厂工位主数据内（PS_WS_*）
+    // 未指派信号：槽位索引为空，或指分工位不在本厂启用工位主数据内
     // （slotIndex/workstationId 实体字段可空，GenericValue 回读会把 null 折叠成缺省值，
-    //   故工位判定以主数据存在性为准）
+    //   故工位判定以主数据存在性为准；元素统一 toString，避免 GString 序列化异常）
     Set<String> knownWorkstations = new HashSet<>()
     for (GenericValue ws in EntityQuery.use(delegator).from('CarpaiWorkstation')
             .where('statusId', 'PS_WS_ACTIVE').queryList()) {
         knownWorkstations.add(ws.getString('workstationId'))
     }
     Set<String> unassigned = new LinkedHashSet<>()
+    // 未指派 → 整单跳过：工单 id 直接进 skipped，不进入承诺候选集
     for (GenericValue d in details) {
         String woId = d.getString('workEffortId')
         if (!woId) continue
-        if (!knownWorkstations.contains(d.getString('workstationId'))) unassigned.add(woId)
+        if (!knownWorkstations.contains(d.getString('workstationId')) || d.getBigDecimal('slotIndex') == null) {
+            unassigned.add("${woId}(存在未指派工序)".toString())
+        }
+    }
+    for (GenericValue d in details) {
+        String woId = d.getString('workEffortId')
+        if (!woId || unassigned.contains("${woId}(存在未指派工序)".toString())) continue
         Map t = mapSlotToTime(windowFrom, d.getBigDecimal('slotIndex'),
                 d.getBigDecimal('laborHours') ?: BigDecimal.ZERO)
-        if (!t.endText) {
-            unassigned.add(woId)
-            continue
-        }
+        if (!t.endText) continue
         Timestamp end = Timestamp.from(java.time.OffsetDateTime.parse(t.endText).toInstant())
         Timestamp prev = promisedByWo.get(woId)
         if (prev == null || end.after(prev)) promisedByWo.put(woId, end)
@@ -1079,19 +1086,15 @@ private Map writePromisedDates(GenericValue plan, String operatorLoginId) {
     int written = 0
     for (Map.Entry<String, Timestamp> entry in promisedByWo.entrySet()) {
         String woId = entry.key
-        if (woId in unassigned) {
-            skipped.add("${woId}(存在未指派工序)")
-            continue
-        }
         GenericValue we = EntityQuery.use(delegator).from('WorkEffort')
                 .where('workEffortId', woId).queryOne()
         if (we == null) {
-            skipped.add("${woId}(工单不存在)")
+            skipped.add("${woId}(工单不存在)".toString())
             continue
         }
         Timestamp current = we.getTimestamp('estimatedCompletionDate')
         if (current != null && current == entry.value) {
-            skipped.add("${woId}(承诺交期未变化)")
+            skipped.add("${woId}(承诺交期未变化)".toString())
             continue
         }
         we.set('estimatedCompletionDate', entry.value)
