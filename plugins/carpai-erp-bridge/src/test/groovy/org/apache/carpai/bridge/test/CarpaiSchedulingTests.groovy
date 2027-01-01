@@ -264,9 +264,10 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
         ])
         String weA = createPromisedWorkEffort("UT-PS-PUB-A-${suffix}", windowFrom)
         String weB = createPromisedWorkEffort("UT-PS-PUB-B-${suffix}", windowFrom)
-        // 未指派工序用「不存在的工位编码」表达（workstationId 实体字段可空，
-        // GenericValue 回读时会把 null 折叠成缺省值，无法据以判定未指派）
-        createOpDetail(planId, weA, 'UT-PS-OPD-A', windowFrom, new BigDecimal('0'), new BigDecimal('8'), 'WS-A')
+        // 未指派工序用「不存在的工位」表达：workstationId 实体字段可空，
+        // GenericValue 回读会把 null 折叠成缺省值，无法据空值判定未指派
+        String wsA = createActiveWorkstation("UT-PS-WS-A-${suffix}")
+        createOpDetail(planId, weA, 'UT-PS-OPD-A', windowFrom, new BigDecimal('0'), new BigDecimal('8'), wsA)
         createOpDetail(planId, weB, 'UT-PS-OPD-B', windowFrom, new BigDecimal('0'), new BigDecimal('8'),
                 "UT-NO-WS-${suffix}")
 
@@ -297,6 +298,21 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
         // 不存在的方案 40434
         assert call('admin', 'carpaiSchedulePlanTransition',
                 [schedulePlanId: 'UT-NO-SUCH-PLAN', targetStatus: 'PS_PLAN_PUBLISHED']).code == 40434
+    }
+
+    /** 建一张启用工位（PS_WS_ACTIVE），回写的未指派判定以工位主数据为准。 */
+    private String createActiveWorkstation(String workstationId) {
+        getDelegator().create('CarpaiWorkstation', [
+                workstationId       : workstationId,
+                workstationCode     : workstationId,
+                workstationName     : "UT PS 回写工位 ${workstationId}",
+                facilityId          : FACILITY,
+                resourceType        : 'MACHINE',
+                laborCountStd       : new BigDecimal('1'),
+                machineCapacityHours: new BigDecimal('8'),
+                statusId            : 'PS_WS_ACTIVE',
+        ])
+        return workstationId
     }
 
     /** 建一张承诺交期刻意偏离的工单（窗口起 +30 天），用于断言发布后被排程值覆盖。 */
