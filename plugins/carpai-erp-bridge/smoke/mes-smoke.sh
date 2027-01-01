@@ -138,6 +138,69 @@ check "下发 fail-closed" 502 50205 "$(last_status)" "$OUT"
 OUT=$(call GET "/work-orders/${WO_ID}/mes-status" "")
 check "mes-status 出站 fail-closed" 502 50205 "$(last_status)" "$OUT"
 
+# ── MES-TENANT-1 租户凭据段（需管理端 JWT；无凭据表行时跳过，兼容期语义）──
+# 管理端走 8443 管理 JWT：先取租户档案确认服务可达；无 JWT 时用 TENANT_SMOKE_JWT 环境变量注入。
+ADMIN_BASE="${MES_SMOKE_ADMIN_BASE:-$BASE}"
+ADMIN_JWT="${TENANT_SMOKE_JWT:-}"
+if [ -z "$ADMIN_JWT" ]; then
+    echo "SKIP  租户凭据段（未设置 TENANT_SMOKE_JWT，跳过 13-15）"
+else
+    call_admin() { # method path body -> stdout=响应体；HTTP 状态 -> $SFILE
+        local method="$1" path="$2" body="$3" bfile
+        bfile="$(mktemp -t mes_smoke_admin.XXXX)"
+        curl -sk -o "$bfile" -w '%{http_code}' -X "$method" "${ADMIN_BASE}/rest/carpai${path}" \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            -H "Authorization: Bearer $ADMIN_JWT" \
+            ${body:+-d "$body"} > "$SFILE"
+        cat "$bfile"
+        rm -f "$bfile"
+    }
+
+    # 13 凭据列表（FULLADMIN）
+    OUT=$(call_admin GET "/mes/credentials" "")
+    check "凭据列表(FULLADMIN)" 200 0 "$(last_status)" "$OUT"
+    if printf '%s' "$OUT" | grep -q '\*\*\*\*'; then mark "列表含掩码字段" 0; else mark "列表含掩码字段" 1; fi
+
+    # 14 upsert 租户凭据（绑定演示工厂主体；幂等，重复执行安全）
+    B14='{"apiKey":"'"${TENANT_SMOKE_KEY:-smoke-tenant-key}"'","apiSecret":"'"${TENANT_SMOKE_SECRET:-smoke-tenant-secret-0123456789}"'","partyId":"'"${TENANT_SMOKE_PARTY:-DemoCustCompany}"'","remark":"smoke tenant credential"}'
+    OUT=$(call_admin POST "/mes/credentials" "$B14")
+    check "凭据 upsert(FULLADMIN)" 200 0 "$(last_status)" "$OUT"
+
+    # 15 用租户凭据回传（签名串改用租户 secret）——若工单归属该租户应 200，否则 403/40313
+    TENANT_SECRET="${TENANT_SMOKE_SECRET:-smoke-tenant-secret-0123456789}"
+    TENANT_KEY="${TENANT_SMOKE_KEY:-smoke-tenant-key}"
+    sign_t() {
+        local method="$1" path="$2" body="$3" ts nonce sha
+        ts="$(date +%s)"; nonce="$(openssl rand -hex 8)"
+        sha="$(printf '%s' "$body" | openssl dgst -sha256 | awk '{print $NF}')"
+        printf '%s\n%s\n%s' "$ts" "$nonce" \
+            "$(printf '%s\n%s\n%s\n%s\n%s' "$method" "$path" "$ts" "$nonce" "$sha" \
+                | openssl dgst -sha256 -hmac "$TENANT_SECRET" -binary | openssl base64)"
+    }
+    BT="$(completion_body "RP-SM-T1" 1 0 '2027-01-07T17:20:00+08:00' false)"
+    HDR="$(sign_t POST "${API_PREFIX}${PATH1}" "$BT")"
+    bfile="$(mktemp -t mes_smoke_tenant.XXXX)"
+    HTTP=$(curl -sk -o "$bfile" -w '%{http_code}' -X POST "${BASE}${API_PREFIX}${PATH1}" \
+        -H 'Content-Type: application/json; charset=utf-8' \
+        -H "X-Api-Key: $TENANT_KEY" \
+        -H "X-Timestamp: $(sed -n '1p' <<<"$HDR")" \
+        -H "X-Nonce: $(sed -n '2p' <<<"$HDR")" \
+        -H "X-Signature: $(sed -n '3p' <<<"$HDR")" -d "$BT")
+    BOD=$(cat "$bfile"); rm -f "$bfile"
+    CODE=$(printf '%s' "$BOD" | sed -n 's/.*"code" *: *"\{0,1\}\([0-9]\{1,5\}\)"\{0,1\}.*/\1/p' | head -1)
+    if [ "$HTTP" = "200" ] && [ "$CODE" = "0" ]; then
+        PASS=$((PASS + 1)); echo "PASS  租户凭据回传放行(本租户工单)"
+    elif [ "$HTTP" = "403" ] && [ "$CODE" = "40313" ]; then
+        PASS=$((PASS + 1)); echo "PASS  租户凭据回传跨租户拒绝 40313"
+    else
+        FAIL=$((FAIL + 1)); echo "FAIL  租户凭据回传(HTTP $HTTP code $CODE)"; printf '%s\n' "$BOD" | head -c 300; echo
+    fi
+
+    # 16 全局实例级 Key 已失效（凭据表已有 ACTIVE 行 → 40107）
+    OUT=$(call POST "$PATH1" "$B1")
+    check "全局 Key 失效(租户模式启用)" 401 40107 "$(last_status)" "$OUT"
+fi
+
 rm -f "$SFILE"
 echo "=== 冒烟结果：PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || exit 1

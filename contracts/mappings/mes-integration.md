@@ -132,9 +132,20 @@ Webhook 按 `eventId` 幂等（`CarpaiMesEvent` 主键）；下发 `WO-DOWNLOAD-
 
 | 键 | 环境变量 | 缺省行为 |
 | --- | --- | --- |
-| `carpai.mes.api.key` | `CARPAI_MES_API_KEY` | 未配置 → 所有 `/mes/v1/*` 40107 fail-closed |
+| `carpai.mes.api.key` | `CARPAI_MES_API_KEY` | 未配置 → 所有 `/mes/v1/*` 40107 fail-closed；凭据表存在 ACTIVE 行后本全局 Key 入站失效（见 §7.1） |
 | `carpai.mes.api.secret` | `CARPAI_MES_API_SECRET` | 同上 |
-| `carpai.mes.endpoint` | `CARPAI_MES_ENDPOINT` | 留空 → 下发/进度查询 50205 fail-closed |
+| `carpai.mes.endpoint` | `CARPAI_MES_ENDPOINT` | 留空 → 下发/进度查询 50205 fail-closed；租户凭据行带 endpoint 时优先于本值 |
+
+### 7.1 租户级凭据（MES-TENANT-1，2027-01-01）
+
+入站凭据从「实例级单 Key」升级为「租户级凭据表 + 实例级兼容回落」，消除多租户共用实例时的跨租户回传风险（背景见 [dealer-tenant-mode.md §4.3](dealer-tenant-mode.md) 与 [docs/plans/mes-tenant-credential-plan.md](../../docs/plans/mes-tenant-credential-plan.md)）：
+
+- **凭据表**：`CarpaiMesCredential`（`apiKey` 全表唯一，`apiSecret` 绑定租户主体 `partyId`，可选 `endpoint` 出站基址覆盖、`facilityId` 归属白名单、`statusId` ACTIVE/DISABLED）。管理端点 `GET/POST /rest/carpai/mes/credentials`、`DELETE /rest/carpai/mes/credentials/{credentialId}`（管理端 JWT + 服务层 FULLADMIN 校验；secret 仅入参明文，回显一律掩码）。
+- **入站解析链**：`X-Api-Key` 先查凭据表（ACTIVE）→ 命中用该行 secret 验签并解析 `partyId`；未命中且**凭据表无任何 ACTIVE 行** → 回落实例级 `carpai.mes.api.key/secret`；未命中但已有 ACTIVE 行 → 全局 Key 失效（40107）。凭据表查询异常 fail-closed，不静默回落。
+- **兼容期语义**：表为空 = 现状行为（B/C 单租户形态零感知）；登记任一 ACTIVE 凭据后全局入站 Key 立即失效（防迁移后旧 Key 静默通行）。出站始终可回落实例级配置。
+- **跨租户回传校验（403/40313）**：租户凭据回传/下发时校验工单归属，三级锚点命中即放行——① `WorkEffortPartyAssignment(roleTypeId=MANUFACTURER)` 当期有效；② `workEffortParentId` 父链上溯（工序工单挂 run 头）；③ 凭据 `facilityId` 白名单 == 工单 `facilityId`。三级全空 fail-closed 拒绝；实例级凭据（兼容期）跳过本校验。台账 `CarpaiMesReport.partyId`/`CarpaiMesWorkOrderSync.partyId` 回填凭据/厂商租户锚点（历史行为空）。
+- **出站租户化**：工单同步档案已回填 `partyId` 且该租户凭据 ACTIVE 时，下发/进度拉取用租户凭据的 `endpoint`/`apiKey`/`apiSecret` 签名；否则回落实例级。
+- **新增错误码**：`403/40313`（跨租户回传被拒）、`404/40442`（凭据不存在），登记见 [../errors/error-codes.md §2.14](../errors/error-codes.md)。
 
 ## 8. 验收对照（契约 §8）
 

@@ -12,13 +12,19 @@ final class CarpaiTenantModeSupport {
 
     static final String MODE_FACTORY = 'FACTORY'
     static final String MODE_DEALER = 'DEALER'
-    static final List<String> TENANT_MODES = [MODE_FACTORY, MODE_DEALER].asImmutable()
+    /** ONB-1 平台入驻卖家模式：由入驻审核通过后的开店编排写入档案；不等同于 DEALER 裁剪模式。 */
+    static final String MODE_SELLER = 'SELLER'
+    static final List<String> TENANT_MODES = [MODE_FACTORY, MODE_DEALER, MODE_SELLER].asImmutable()
 
     static final List<String> DEALER_DEPLOYMENTS = ['MULTI_TENANT', 'STANDALONE_TRIM', 'EXTERNAL_ERP'].asImmutable()
 
     /**
      * 已在服务端通过 ECA（bizac.xml → carpaiDealerDomainGuard）强制关闭的功能域。
      * MARKETING 当前仅由权限组/菜单层关闭，未登记 ECA，故不在此集合，避免过度声称。
+     * QC/MES/直播/订单不在守卫口径（2027-01-01 评审登记，逐域防线见
+     * contracts/mappings/dealer-tenant-mode.md §4.3）：QC=经销商保留域（IQC/OQC 挂
+     * 开放域收货/发货 + 40312 角色闸门）；MES=auth=false 不入 userLogin 守卫体系
+     * （实例级 API Key + 制造工单源头 ECA 拦截）；直播/订单=开放域。
      */
     static final List<String> ENFORCED_CLOSED_DOMAINS = ['MANUFACTURING', 'HUMANRES'].asImmutable()
 

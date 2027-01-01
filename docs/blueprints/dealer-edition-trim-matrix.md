@@ -341,6 +341,7 @@ CARPAI_DEALER_EXTERNAL_ERP_BASE_URL=...        # 密钥不入库，走 .carpai/l
 3. 40429 对应的按 `tenantProfileId` 查询端点未实现（码已登记预留）。
 4. Medusa Admin 动态导航仍按既有角色 capability（`authz.ts`），本切片明确不引入第二权威；经销商导航裁剪待 D5/统一登录收敛后一起做。
 5. 生产前置（多实例、Redis、密钥、越权冒烟 CI、人工签字）沿用 D7；本切片未提交 git。
+6. **「ECA 仅挂 9 条、MES/QC/直播/订单域无模式强制」已评审收口（2027-01-01）**：不扩 ECA，逐域口径登记于 [D1 契约映射 §4.3](../../contracts/mappings/dealer-tenant-mode.md)——QC 为经销商保留域（IQC/OQC 挂开放域收货/发货事件，另有 40312 角色闸门）；MES `auth=false` 不入租户守卫体系（实例级 API Key + 制造工单源头已被 ECA 拦截；多租户共用实例的跨租户回传残余风险由 D4/租户级 Key 拆分处置）；直播为开放域（矩阵 §4.4 可选形态）；订单为经销商核心开放域。
 
 > 治理提醒：仓储与价格模块当前为 🟡 **有条件通过**（非 🔴 不通过，也非生产就绪）；卖家决策 Task10 为 🟡 CONDITIONAL PASS（单商户演示/本地）；直播 T30 为 CONDITIONAL PASS（生产多店有 O-1~O-4 前置）；D1 后端为 🟡 **本地实机验证通过、GA 未闭环**。经销商版对外发布材料必须沿用这些限定语。
 

@@ -85,6 +85,19 @@
 
 > 覆盖边界：ECA 是「模式驱动的纵深防御」，不是 OFBiz 全量服务的完整授权矩阵；未登记 ECA 的制造/人力服务仍由 `CARPAI_DEALER` 权限组与 OFBiz 原生授权拦截。后续按客户实际调用面扩充 ECA 清单。
 
+### 4.3 邻接域口径登记（2027-01-01 评审结论：不扩 ECA，如实登记边界）
+
+审计发现「ECA 仅挂制造 5 + 人力 4 共 9 条，MES/QC/直播/订单域无强制」，逐域核实后结论如下（均不改变 `ENFORCED_CLOSED_DOMAINS = [MANUFACTURING, HUMANRES]`）：
+
+| 域 | 口径 | 依据 |
+|---|---|---|
+| QC（`CarpaiQc*`） | **经销商保留域，不关闭**。QC 是 carpai-erp-bridge 自建实体/服务，非 OFBiz stock；IQC 挂采购收货（`receiveInventoryProduct`，经销商开放域）、OQC 挂发货（`shipOrder`，开放域），进货到货抽检是经销商刚需；`IPQC/FCT` 虽为制造邻接类型，但自动建单只挂收货/发货事件，制造工单源头已被上表 5 条 ECA 拦截 | 服务层另有 `CARPAI_QC_INSPECTOR/CARPAI_QC_REVIEWER/FULLADMIN` 角色闸门（40312）；`CARPAI_DEALER` 组无 QC 组绑定，最小权限账号本来就进不去 |
+| MES（`/mes/v1/*`） | **不入租户模式守卫体系**。`auth="false"` 服务按设计无 OFBiz 会话，`resolveTenantContext` 只会解析为 SYSTEM 放行，挂 ECA 是空操作；鉴权是 API Key + HMAC + 时间窗 + Nonce | 制造写源头已被 ECA 拦截：DEALER 主体建不出 `WorkEffort`，MES 回传（完工/工时/质量/领料）失去可挂对象；下发/进度查询（`carpaiMesDownloadWorkOrder`/`GetWorkOrderStatus`）查的是制造工单，DEALER 无工单可查。~~残余风险：实例级 API Key 不区分租户~~ **已由 MES-TENANT-1 消除（2027-01-01）**：租户级凭据表 `CarpaiMesCredential`（secret 绑定 partyId）+ 回传三级归属校验（403/40313）+ 出站租户端点，详见 [mes-integration.md §7.1](mes-integration.md) |
+| 直播（`CarpaiLive*`） | **开放域（现状口径，评审确认保持）**。`LIVE` 在 `KNOWN_DOMAINS` 开放清单中；裁剪矩阵 §4.4 直播为经销商可选形态 | 无需 ECA；写权限沿用直播切片自有的店铺写校验（`live-admin-guard` 模式）与审计 |
+| 订单 | **经销商核心开放域，不适用守卫**。进销存/结算正是 DEALER 裁剪版保留能力；`changeOrderStatus` 挂的 ECA 是 Medusa 推送（commit 事件），与模式守卫无关 | 无 |
+
+> 该表是「无 ECA ≠ 无防线」的逐域说明：QC/MES/直播/订单各自有独立防线（角色闸门/HMAC+源头拦截/店铺守卫/开放域设计），不是守卫遗漏。
+
 ## 5. 档案管理（平台管理员）
 
 | 端点 | 服务 | 说明 |
