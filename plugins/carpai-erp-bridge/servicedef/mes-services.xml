@@ -234,6 +234,44 @@ under the License.
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
+    <!-- MES-TENANT-1 租户凭据管理（FULLADMIN；secret 明文仅入参，回显一律掩码） -->
+    <service name="carpaiMesCredentialUpsert" engine="groovy" auth="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesCredentialUpsert">
+        <description>租户 MES 凭据 upsert POST /mes/credentials（FULLADMIN；按 apiKey 幂等，绑定 partyId/endpoint/facilityId）</description>
+        <attribute name="apiKey" type="String" mode="IN" optional="true"/>
+        <attribute name="apiSecret" type="String" mode="IN" optional="true"/>
+        <attribute name="partyId" type="String" mode="IN" optional="true"/>
+        <attribute name="endpoint" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="remark" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesCredentialList" engine="groovy" auth="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesCredentialList">
+        <description>租户 MES 凭据列表 GET /mes/credentials（FULLADMIN；apiSecret 掩码回显）</description>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiMesCredentialDisable" engine="groovy" auth="true"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
+            invoke="carpaiMesCredentialDisable">
+        <description>租户 MES 凭据停用 DELETE /mes/credentials/{credentialId}（FULLADMIN；软删 DISABLED，立即退出入站解析）</description>
+        <attribute name="credentialId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
     <service name="carpaiMesSpc" engine="groovy" auth="true"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMesServices.groovy"
             invoke="carpaiMesSpc">

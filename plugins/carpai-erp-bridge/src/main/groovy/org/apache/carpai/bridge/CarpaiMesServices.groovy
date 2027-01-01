@@ -37,12 +37,81 @@ import org.apache.ofbiz.entity.util.EntityQuery
 import java.sql.Timestamp
 
 // ──────────────────────────────────────────────────────────────────────
+// MES-TENANT-1 租户归属校验（三级锚点见 docs/plans/mes-tenant-credential-plan.md §5）：
+//   ① WorkEffortPartyAssignment(MANUFACTURER) 当期有效 → partyId
+//   ② workEffortParentId 逐级上溯（回传打在工序工单上时厂商指派挂在 run 头）
+//   ③ 凭据行 facilityId 白名单 == 工单 facilityId
+// 实例级凭据（source=INSTANCE，兼容期）跳过校验；租户凭据三级全空 → 403 拒绝（fail-closed）。
+// 返回 null=通过；否则返回 fail 结果 map。
+// ──────────────────────────────────────────────────────────────────────
+Map assertWorkEffortTenant(Map auth, GenericValue workEffort, GenericValue credential) {
+    if (auth.source != 'TENANT') return null
+    String credPartyId = credential?.getString('partyId')
+    if (!credPartyId) return null // 凭据未绑定租户主体：视为实例级语义
+    String facilityId = workEffort?.getString('facilityId')
+    // ① + ②：沿父链解析 MANUFACTURER 指派
+    String currentId = workEffort?.getString('workEffortId')
+    int depth = 0
+    while (currentId && depth < 8) {
+        def assignment = EntityQuery.use(delegator).from('WorkEffortPartyAssignment')
+                .where('workEffortId', currentId, 'roleTypeId', 'MANUFACTURER').queryFirst()
+        if (assignment?.getString('partyId') == credPartyId) return null
+        def parent = EntityQuery.use(delegator).from('WorkEffort')
+                .where('workEffortId', currentId).select('workEffortParentId').queryOne()
+        String nextParentId = parent?.getString('workEffortParentId')
+        if (!nextParentId || nextParentId == currentId) break
+        currentId = nextParentId
+        depth++
+    }
+    // ③：凭据工厂白名单
+    String credFacilityId = credential?.getString('facilityId')
+    if (credFacilityId && facilityId == credFacilityId) return null
+    return fail(403, 40313, "工单 ${workEffort?.getString('workEffortId')} 不属于当前 MES 凭据的租户（${credPartyId}），回传被拒绝")
+}
+
+/** 解析工单的制造厂商 partyId（父链 MANUFACTURER 指派，与 assertWorkEffortTenant ①② 同链），供台账回填。 */
+private String resolveManufacturerPartyId(String workEffortId) {
+    String currentId = workEffortId
+    int depth = 0
+    while (currentId && depth < 8) {
+        def assignment = EntityQuery.use(delegator).from('WorkEffortPartyAssignment')
+                .where('workEffortId', currentId, 'roleTypeId', 'MANUFACTURER').queryFirst()
+        String partyId = assignment?.getString('partyId')
+        if (partyId) return partyId
+        def parent = EntityQuery.use(delegator).from('WorkEffort')
+                .where('workEffortId', currentId).select('workEffortParentId').queryOne()
+        String nextParentId = parent?.getString('workEffortParentId')
+        if (!nextParentId || nextParentId == currentId) break
+        currentId = nextParentId
+        depth++
+    }
+    return null
+}
+
+/** 下发/查询按工单租户选出站凭据：命中 TENANT 凭据且带 endpoint 则租户化，否则 null（回落实例级）。 */
+GenericValue resolveOutboundCredential(String workEffortId) {
+    try {
+        def sync = EntityQuery.use(delegator).from('CarpaiMesWorkOrderSync')
+                .where('workEffortId', workEffortId).queryOne()
+        String partyId = sync?.getString('partyId')
+        if (!partyId) return null
+        def credential = EntityQuery.use(delegator).from('CarpaiMesCredential')
+                .where('partyId', partyId, 'statusId', 'ACTIVE').queryFirst()
+        return credential
+    } catch (Exception e) {
+        // 凭据表不可用不阻断下发（出站回落实例级，与入站 fail-closed 语义分开）
+        Debug.logError(e, 'resolveOutboundCredential 失败，出站回落实例级配置', MODULE())
+        return null
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
 // 4.1 工单完工回传
 // ──────────────────────────────────────────────────────────────────────
 Map carpaiMesReceiveCompletion() {
     try {
         String workEffortId = parameters.workEffortId
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'POST',
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'POST',
                 CarpaiMesSupport.PATH_PREFIX + '/work-orders/' + workEffortId + '/completion')
         if (!auth.ok) return authFail(auth.reason)
         Map payload = parseBody()
@@ -64,7 +133,9 @@ Map carpaiMesReceiveCompletion() {
 
         GenericValue workEffort = EntityQuery.use(delegator).from('WorkEffort').where('workEffortId', workEffortId).queryOne()
         if (!workEffort) return fail(404, 40434, "工单不存在：${workEffortId}")
-        Map upsert = ensureSyncArchive(workEffort, payload.woId)
+        Map tenantDeny = assertWorkEffortTenant(auth, workEffort, auth.credential)
+        if (tenantDeny) return tenantDeny
+        Map upsert = ensureSyncArchive(workEffort, payload.woId, 'EXTERNAL', auth.partyId)
         if (upsert.conflict) return fail(409, 40917, upsert.conflictMessage)
         GenericValue sync = upsert.sync
 
@@ -108,7 +179,7 @@ Map carpaiMesReceiveCompletion() {
 // ──────────────────────────────────────────────────────────────────────
 Map carpaiMesReceiveTimeReport() {
     try {
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/time-reports')
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/time-reports')
         if (!auth.ok) return authFail(auth.reason)
         Map payload = parseBody()
         List missing = requireFields(payload, ['woId', 'workEffortId', 'opSeqId', 'partyId', 'laborHours', 'reportDate'])
@@ -125,7 +196,9 @@ Map carpaiMesReceiveTimeReport() {
 
         GenericValue workEffort = EntityQuery.use(delegator).from('WorkEffort').where('workEffortId', payload.workEffortId).queryOne()
         if (!workEffort) return fail(404, 40434, "工单不存在：${payload.workEffortId}")
-        Map upsert = ensureSyncArchive(workEffort, payload.woId)
+        Map tenantDeny = assertWorkEffortTenant(auth, workEffort, auth.credential)
+        if (tenantDeny) return tenantDeny
+        Map upsert = ensureSyncArchive(workEffort, payload.woId, 'EXTERNAL', auth.partyId)
         if (upsert.conflict) return fail(409, 40917, upsert.conflictMessage)
         GenericValue sync = upsert.sync
 
@@ -155,7 +228,7 @@ Map carpaiMesReceiveTimeReport() {
                 woId: payload.woId, externalRefId: "TIME-${opSeqId}-${payload.partyId}",
                 idempotencyKey: idemKey, contentHash: contentHash, reportTs: reportTs,
                 payloadJson: rawBody, responseCode: 0L, replayCount: 0L,
-                processedStatus: 'PROCESSED', conservationStatus: 'NA',
+                processedStatus: 'PROCESSED', conservationStatus: 'NA', partyId: auth.partyId,
                 opSeqId: opSeqId, operatorPartyId: payload.partyId,
                 laborHours: laborHours, machineHours: machineHours, shiftId: payload.shiftId,
                 processingMessage: skipNote])
@@ -177,7 +250,7 @@ Map carpaiMesReceiveTimeReport() {
 // ──────────────────────────────────────────────────────────────────────
 Map carpaiMesReceiveQualityResult() {
     try {
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/quality-results')
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/quality-results')
         if (!auth.ok) return authFail(auth.reason)
         Map payload = parseBody()
         List missing = requireFields(payload, ['woId', 'workEffortId', 'opSeqId', 'inspectionType', 'result', 'inspectorId'])
@@ -201,7 +274,9 @@ Map carpaiMesReceiveQualityResult() {
 
         GenericValue workEffort = EntityQuery.use(delegator).from('WorkEffort').where('workEffortId', payload.workEffortId).queryOne()
         if (!workEffort) return fail(404, 40434, "工单不存在：${payload.workEffortId}")
-        Map upsert = ensureSyncArchive(workEffort, payload.woId)
+        Map tenantDeny = assertWorkEffortTenant(auth, workEffort, auth.credential)
+        if (tenantDeny) return tenantDeny
+        Map upsert = ensureSyncArchive(workEffort, payload.woId, 'EXTERNAL', auth.partyId)
         if (upsert.conflict) return fail(409, 40917, upsert.conflictMessage)
         GenericValue sync = upsert.sync
 
@@ -216,7 +291,7 @@ Map carpaiMesReceiveQualityResult() {
                 woId: payload.woId, externalRefId: "QUALITY-${opSeqId}-${traceRef}",
                 idempotencyKey: idemKey, contentHash: contentHash, reportTs: UtilDateTime.nowTimestamp(),
                 payloadJson: rawBody, responseCode: 0L, replayCount: 0L,
-                processedStatus: 'PROCESSED', conservationStatus: 'NA',
+                processedStatus: 'PROCESSED', conservationStatus: 'NA', partyId: auth.partyId,
                 opSeqId: opSeqId, inspectionType: payload.inspectionType,
                 snId: payload.sn, lotId: payload.lotId, qualityResult: payload.result,
                 measurementsJson: measurementsJson, defectCode: payload.defectCode,
@@ -252,7 +327,7 @@ Map carpaiMesReceiveQualityResult() {
 // ──────────────────────────────────────────────────────────────────────
 Map carpaiMesReceiveMaterialConsumption() {
     try {
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/material-consumptions')
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/material-consumptions')
         if (!auth.ok) return authFail(auth.reason)
         Map payload = parseBody()
         List missing = requireFields(payload, ['woId', 'workEffortId', 'consumptionId', 'issueDate', 'facilityId', 'items'])
@@ -276,7 +351,9 @@ Map carpaiMesReceiveMaterialConsumption() {
 
         GenericValue workEffort = EntityQuery.use(delegator).from('WorkEffort').where('workEffortId', payload.workEffortId).queryOne()
         if (!workEffort) return fail(404, 40434, "工单不存在：${payload.workEffortId}")
-        Map upsert = ensureSyncArchive(workEffort, payload.woId)
+        Map tenantDeny = assertWorkEffortTenant(auth, workEffort, auth.credential)
+        if (tenantDeny) return tenantDeny
+        Map upsert = ensureSyncArchive(workEffort, payload.woId, 'EXTERNAL', auth.partyId)
         if (upsert.conflict) return fail(409, 40917, upsert.conflictMessage)
         GenericValue sync = upsert.sync
 
@@ -307,7 +384,8 @@ Map carpaiMesReceiveMaterialConsumption() {
                 woId: payload.woId, externalRefId: payload.consumptionId, idempotencyKey: idemKey,
                 contentHash: contentHash, reportTs: issueTs, payloadJson: rawBody,
                 responseCode: 0L, replayCount: 0L, processedStatus: 'PROCESSED',
-                conservationStatus: 'NA', facilityId: payload.facilityId, issueDate: issueTs])
+                conservationStatus: 'NA', partyId: auth.partyId,
+                facilityId: payload.facilityId, issueDate: issueTs])
 
         List itemResults = []
         for (int i = 0; i < items.size(); i++) {
@@ -352,7 +430,7 @@ Map carpaiMesReceiveMaterialConsumption() {
 // ──────────────────────────────────────────────────────────────────────
 Map carpaiMesReceiveWebhookEvent() {
     try {
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/webhooks/mes')
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/webhooks/mes')
         if (!auth.ok) return authFail(auth.reason)
         Map body = parseBody()
         List missing = requireFields(body, ['eventId', 'eventType', 'occurredAt'])
@@ -372,9 +450,23 @@ Map carpaiMesReceiveWebhookEvent() {
         }
 
         Map eventPayload = (body.payload instanceof Map) ? (Map) body.payload : [:]
+        // MES-TENANT-1：状态类 webhook 若指向其他租户的工单，拒绝应用（留痕但 applied=false，不回写 WorkEffort）
+        Map tenantDeny = null
+        String hookWeId = eventPayload.workEffortId ?: body.resource
+        if (body.eventType == 'wo.status.changed' && hookWeId && auth.source == 'TENANT') {
+            def hookWorkEffort = EntityQuery.use(delegator).from('WorkEffort')
+                    .where('workEffortId', hookWeId).queryOne()
+            if (hookWorkEffort) {
+                tenantDeny = assertWorkEffortTenant(auth, hookWorkEffort, auth.credential)
+            }
+        }
         Map applied = [applied: false, message: '留痕（非状态类事件）']
         if (body.eventType == 'wo.status.changed') {
-            applied = applyWebhookStatusChanged(body, eventPayload)
+            if (tenantDeny) {
+                applied = [applied: false, message: tenantDeny.message]
+            } else {
+                applied = applyWebhookStatusChanged(body, eventPayload, auth.partyId)
+            }
         }
 
         delegator.create(delegator.makeValue('CarpaiMesEvent', [
@@ -407,7 +499,7 @@ Map carpaiMesReceiveWebhookEvent() {
 Map carpaiMesGetSyncStatus() {
     try {
         String workEffortId = parameters.workEffortId
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'GET',
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'GET',
                 CarpaiMesSupport.PATH_PREFIX + '/work-orders/' + workEffortId + '/sync-status')
         if (!auth.ok) return authFail(auth.reason)
         if (!workEffortId) return fail(422, 42260, '缺少 workEffortId')
@@ -436,14 +528,17 @@ Map carpaiMesGetSyncStatus() {
 // ──────────────────────────────────────────────────────────────────────
 Map carpaiMesDownloadWorkOrder() {
     try {
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/work-order-downloads')
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'POST', CarpaiMesSupport.PATH_PREFIX + '/work-order-downloads')
         if (!auth.ok) return authFail(auth.reason)
         Map payload = parseBody()
         String workEffortId = payload.workEffortId
         if (!workEffortId) return fail(422, 42260, '缺少必填字段: workEffortId')
         GenericValue workEffort = EntityQuery.use(delegator).from('WorkEffort').where('workEffortId', workEffortId).queryOne()
         if (!workEffort) return fail(404, 40434, "工单不存在：${workEffortId}")
-        Map upsert = ensureSyncArchive(workEffort, payload.woId, 'NOT_SENT')
+        // 下发方向：租户凭据不允许下发非本租户工单（回传校验的对称面，防凭据被用来触发他厂下发）
+        Map tenantDeny = assertWorkEffortTenant(auth, workEffort, auth.credential)
+        if (tenantDeny) return tenantDeny
+        Map upsert = ensureSyncArchive(workEffort, payload.woId, 'NOT_SENT', resolveManufacturerPartyId(workEffortId))
         if (upsert.conflict) return fail(409, 40917, upsert.conflictMessage)
         GenericValue sync = upsert.sync
         String productId = payload.productId ?: sync.getString('productId') ?: wegsProductId(workEffortId)
@@ -464,7 +559,8 @@ Map carpaiMesDownloadWorkOrder() {
                           priority: workEffort.get('priority'),
                           salesOrderId: payload.salesOrderId,
                           lotControlFlag: payload.lotControlFlag != null ? isTrue(payload.lotControlFlag) : false]
-        Map resp = CarpaiMesSupport.callMesApi('POST', '/work-orders', outPayload, "WO-DOWNLOAD-${workEffortId}")
+        Map resp = CarpaiMesSupport.callMesApi('POST', '/work-orders', outPayload, "WO-DOWNLOAD-${workEffortId}",
+                resolveOutboundCredential(workEffortId))
         if (!resp.ok) {
             markDownload(sync, 'FAILED', "fail-closed: ${resp.reason}")
             return fail(502, 50205, "MES 下发失败（fail-closed）：${resp.reason}，请配置 carpai.mes.endpoint 后重试")
@@ -501,7 +597,7 @@ Map carpaiMesDownloadWorkOrder() {
 Map carpaiMesGetWorkOrderStatus() {
     try {
         String workEffortId = parameters.workEffortId
-        Map auth = CarpaiMesSupport.verifyInboundAuth(parameters, 'GET',
+        Map auth = CarpaiMesSupport.verifyInboundAuth(delegator, parameters, 'GET',
                 CarpaiMesSupport.PATH_PREFIX + '/work-orders/' + workEffortId + '/mes-status')
         if (!auth.ok) return authFail(auth.reason)
         if (!workEffortId) return fail(422, 42260, '缺少 workEffortId')
@@ -511,7 +607,9 @@ Map carpaiMesGetWorkOrderStatus() {
         if (!sync.getString('woId')) {
             return fail(409, 40917, '工单尚未下发 MES（无 woId），请先调用 POST /mes/v1/work-order-downloads')
         }
-        Map resp = CarpaiMesSupport.callMesApi('GET', "/work-orders/${sync.getString('woId')}/status", null, null)
+        // 进度拉取同样按工单租户选出站凭据（MES-TENANT-1）
+        Map resp = CarpaiMesSupport.callMesApi('GET', "/work-orders/${sync.getString('woId')}/status", null, null,
+                resolveOutboundCredential(workEffortId))
         if (!resp.ok) {
             return fail(502, 50205, "MES 进度查询失败（fail-closed）：${resp.reason}")
         }
@@ -719,6 +817,119 @@ Map carpaiMesListReports() {
     } catch (Exception e) {
         Debug.logError(e, MODULE())
         return fail(500, 50001, "MES 报表台账查询失败: ${e.message}")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// MES-TENANT-1 租户凭据管理（auth=true 管理端 JWT + 服务层 FULLADMIN 校验；
+// 不进 MES HMAC 体系。secret 明文仅入参，回显一律掩码 maskSecret）
+// ──────────────────────────────────────────────────────────────────────
+// Groovy 脚本顶层不允许 private/static/final 修饰符，用普通顶层常量（编译为脚本字段）
+final MES_CREDENTIAL_ADMIN_LOGINS = ['admin', 'FULLADMIN']
+
+private boolean isMesCredentialAdmin() {
+    String userLogin = session?.getAttribute('userLogin')?.getString('userLogin')
+    // 服务层 auth=true 后 userLogin 必有；FULLADMIN 用户登录名或用户名为 FULLADMIN 占位时放行
+    return userLogin in MES_CREDENTIAL_ADMIN_LOGINS
+}
+
+private static String maskSecret(String secret) {
+    if (!secret) return null
+    String s = secret.toString()
+    return s.length() <= 8 ? '****' : s.take(4) + '****' + s.takeRight(4)
+}
+
+Map carpaiMesCredentialUpsert() {
+    try {
+        if (!isMesCredentialAdmin()) return fail(403, 40312, '仅 FULLADMIN 可管理 MES 租户凭据')
+        String apiKey = parameters.apiKey?.toString()?.trim()
+        String apiSecret = parameters.apiSecret?.toString()?.trim()
+        String partyId = parameters.partyId?.toString()?.trim()
+        if (!apiKey || !apiSecret || !partyId) return fail(422, 42260, '缺少必填字段: apiKey, apiSecret, partyId')
+        if (!EntityQuery.use(delegator).from('Party').where('partyId', partyId).queryOne()) {
+            return fail(422, 42260, "partyId 未建档：${partyId}")
+        }
+        String endpoint = parameters.endpoint?.toString()?.trim()
+        if (endpoint) {
+            try { new URI(endpoint) } catch (Exception ignore) {
+                return fail(422, 42260, "endpoint 非法 URI：${endpoint}")
+            }
+        }
+        String facilityId = parameters.facilityId?.toString()?.trim()
+        if (facilityId && !EntityQuery.use(delegator).from('Facility').where('facilityId', facilityId).queryOne()) {
+            return fail(422, 42260, "facilityId 未建档：${facilityId}")
+        }
+        Timestamp now = UtilDateTime.nowTimestamp()
+        String userLogin = session?.getAttribute('userLogin')?.getString('userLogin')
+        GenericValue credential = EntityQuery.use(delegator).from('CarpaiMesCredential')
+                .where('apiKey', apiKey).queryOne()
+        boolean created = credential == null
+        if (created) {
+            credential = delegator.makeValue('CarpaiMesCredential', [
+                    credentialId: delegator.getNextSeqId('CarpaiMesCredential'),
+                    apiKey: apiKey, apiSecret: apiSecret, partyId: partyId,
+                    endpoint: endpoint, facilityId: facilityId, statusId: 'ACTIVE',
+                    remark: parameters.remark?.toString()?.trim(),
+                    createdByUserLogin: userLogin, createdDate: now,
+                    updatedByUserLogin: userLogin, updatedDate: now,
+            ])
+        } else {
+            credential.set('apiSecret', apiSecret)
+            credential.setString('partyId', partyId)
+            credential.set('endpoint', endpoint)
+            credential.set('facilityId', facilityId)
+            credential.setString('statusId', 'ACTIVE')
+            if (parameters.remark != null) credential.setString('remark', parameters.remark?.toString()?.trim())
+            credential.setString('updatedByUserLogin', userLogin)
+            credential.set('updatedDate', now)
+        }
+        delegator.store(credential)
+        return ok([credentialId: credential.credentialId, apiKey: apiKey, apiSecret: maskSecret(apiSecret),
+                   partyId: partyId, endpoint: endpoint, facilityId: facilityId,
+                   statusId: 'ACTIVE', created: created])
+    } catch (Exception e) {
+        Debug.logError(e, MODULE())
+        return fail(500, 50001, "MES 凭据 upsert 失败: ${e.message}")
+    }
+}
+
+Map carpaiMesCredentialList() {
+    try {
+        if (!isMesCredentialAdmin()) return fail(403, 40312, '仅 FULLADMIN 可管理 MES 租户凭据')
+        List<GenericValue> credentials = EntityQuery.use(delegator).from('CarpaiMesCredential')
+                .orderBy('-updatedDate').queryList()
+        return ok([credentials: credentials.collect {
+            [credentialId: it.credentialId, apiKey: it.getString('apiKey'),
+             apiSecret: maskSecret(it.getString('apiSecret')),
+             partyId: it.getString('partyId'), endpoint: it.getString('endpoint'),
+             facilityId: it.getString('facilityId'), statusId: it.getString('statusId'),
+             remark: it.getString('remark'),
+             createdDate: CarpaiMesSupport.formatMesTimestamp(it.getTimestamp('createdDate')),
+             updatedDate: CarpaiMesSupport.formatMesTimestamp(it.getTimestamp('updatedDate'))]
+        }])
+    } catch (Exception e) {
+        Debug.logError(e, MODULE())
+        return fail(500, 50001, "MES 凭据列表查询失败: ${e.message}")
+    }
+}
+
+Map carpaiMesCredentialDisable() {
+    try {
+        if (!isMesCredentialAdmin()) return fail(403, 40312, '仅 FULLADMIN 可管理 MES 租户凭据')
+        String credentialId = parameters.credentialId?.toString()?.trim()
+        if (!credentialId) return fail(422, 42260, '缺少必填字段: credentialId')
+        GenericValue credential = EntityQuery.use(delegator).from('CarpaiMesCredential')
+                .where('credentialId', credentialId).queryOne()
+        if (!credential) return fail(404, 40442, "凭据不存在：${credentialId}")
+        String userLogin = session?.getAttribute('userLogin')?.getString('userLogin')
+        credential.setString('statusId', 'DISABLED')
+        credential.setString('updatedByUserLogin', userLogin)
+        credential.set('updatedDate', UtilDateTime.nowTimestamp())
+        delegator.store(credential)
+        return ok([credentialId: credentialId, statusId: 'DISABLED', message: '已停用（软删，立即退出入站解析）'])
+    } catch (Exception e) {
+        Debug.logError(e, MODULE())
+        return fail(500, 50001, "MES 凭据停用失败: ${e.message}")
     }
 }
 
@@ -1017,7 +1228,7 @@ private Long toLongSafe(Object value, String field) {
     }
 }
 
-private Map ensureSyncArchive(GenericValue workEffort, String woId, String initialDownloadStatus = 'EXTERNAL') {
+private Map ensureSyncArchive(GenericValue workEffort, String woId, String initialDownloadStatus = 'EXTERNAL', String tenantPartyId = null) {
     GenericValue sync = EntityQuery.use(delegator).from('CarpaiMesWorkOrderSync')
             .where('workEffortId', workEffort.getString('workEffortId')).queryOne()
     Timestamp now = UtilDateTime.nowTimestamp()
@@ -1035,11 +1246,18 @@ private Map ensureSyncArchive(GenericValue workEffort, String woId, String initi
                 scrapQtyTotal: BigDecimal.ZERO,
                 reworkQtyTotal: BigDecimal.ZERO,
                 downloadStatus: initialDownloadStatus,
+                partyId: tenantPartyId,
                 createdDate: now,
                 updatedDate: now,
         ])
         delegator.create(sync)
         return [sync: sync, conflict: false]
+    }
+    // MES-TENANT-1：档案已有行但缺租户锚点时回填（历史行/实例级期建的档案）
+    if (tenantPartyId && !sync.getString('partyId')) {
+        sync.setString('partyId', tenantPartyId)
+        sync.set('updatedDate', now)
+        delegator.store(sync)
     }
     String existingWoId = sync.getString('woId')
     if (existingWoId && woId && existingWoId != woId) {
@@ -1200,12 +1418,12 @@ private Map applyCompletion(GenericValue sync, GenericValue workEffort, BigDecim
 }
 
 /** webhook wo.status.changed：同步档案 mesStatus 并回写 WorkEffort（不从 WEPR_COMPLETE 降级）。 */
-private Map applyWebhookStatusChanged(Map body, Map eventPayload) {
+private Map applyWebhookStatusChanged(Map body, Map eventPayload, String tenantPartyId = null) {
     String weId = eventPayload.workEffortId ?: body.resource
     if (!weId) return [applied: false, message: '无 workEffortId/resource，仅留痕']
     GenericValue workEffort = EntityQuery.use(delegator).from('WorkEffort').where('workEffortId', weId).queryOne()
     if (!workEffort) return [applied: false, message: "WorkEffort 不存在：${weId}，仅留痕"]
-    Map upsert = ensureSyncArchive(workEffort, eventPayload.woId)
+    Map upsert = ensureSyncArchive(workEffort, eventPayload.woId, 'EXTERNAL', tenantPartyId)
     if (upsert.conflict) return [applied: false, message: upsert.conflictMessage]
     GenericValue sync = upsert.sync
     String mesStatus = eventPayload.woStatus

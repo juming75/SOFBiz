@@ -16,6 +16,7 @@ import groovy.json.JsonSlurper
 import org.apache.ofbiz.base.util.Debug
 import org.apache.ofbiz.base.util.UtilProperties
 import org.apache.ofbiz.base.util.cache.UtilCache
+import org.apache.ofbiz.entity.GenericValue
 
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -108,10 +109,53 @@ class CarpaiMesSupport {
     }
 
     /**
-     * 入站鉴权（API Key + HMAC 签名 + 时间窗 + Nonce 防重放）。
-     * 返回 [ok: true, apiKey: ...] 或 [ok: false, reason: '...']；reason 由脚本映射为 40107。
+     * MES-TENANT-1 凭据解析（两段式）：
+     *   ① X-Api-Key 命中 CarpaiMesCredential（ACTIVE）→ [partyId, secret, source=TENANT, credential]；
+     *   ② 未命中且凭据表无任何 ACTIVE 行 → 回落实例级 carpai.mes.api.key/secret（source=INSTANCE，兼容期）；
+     *   ③ 未命中但凭据表存在 ACTIVE 行 → 全局 Key 失效（fail-safe 迁移，防旧 Key 静默通行）。
+     * 异常（如凭据表未建）按 [ok:false, reason: CREDENTIAL_STORE_ERROR] 由脚本映射 500；不静默回落，防绕过。
      */
-    static Map verifyInboundAuth(Map parameters, String method, String path) {
+    static Map resolveCredential(delegator, String apiKey) {
+        try {
+            def activeExists = org.apache.ofbiz.entity.util.EntityQuery.use(delegator)
+                    .from('CarpaiMesCredential').where('statusId', 'ACTIVE').queryFirst()
+            def credential = org.apache.ofbiz.entity.util.EntityQuery.use(delegator)
+                    .from('CarpaiMesCredential').where('apiKey', apiKey, 'statusId', 'ACTIVE').queryOne()
+            if (credential != null) {
+                String secret = credential.getString('apiSecret')
+                if (!secret) {
+                    return [ok: false, reason: 'CREDENTIALS_MISSING']
+                }
+                return [ok: true, partyId: credential.getString('partyId'), secret: secret,
+                        source: 'TENANT', credential: credential]
+            }
+            if (activeExists != null) {
+                // 租户凭据模式已启用：实例级 Key 不再匹配（40107，message 提示切换）
+                return [ok: false, reason: 'API_KEY_MISMATCH', tenantModeEnabled: true]
+            }
+            String instanceKey = readConfig('carpai.mes.api.key')
+            String instanceSecret = readConfig('carpai.mes.api.secret')
+            if (!instanceKey || !instanceSecret) {
+                Debug.logError('carpai.mes.api.key / carpai.mes.api.secret 未配置，MES 请求被拒绝（fail-closed）', MODULE)
+                return [ok: false, reason: 'CREDENTIALS_MISSING']
+            }
+            if (!constantTimeEq(apiKey, instanceKey)) {
+                return [ok: false, reason: 'API_KEY_MISMATCH']
+            }
+            return [ok: true, partyId: null, secret: instanceSecret, source: 'INSTANCE', credential: null]
+        } catch (Exception e) {
+            // 凭据表不可用（未建表/DB 故障）：fail-closed，不得静默回落实例级绕过租户隔离
+            Debug.logError(e, 'CarpaiMesSupport#resolveCredential 凭据表查询异常，MES 请求被拒绝', MODULE)
+            return [ok: false, reason: 'CREDENTIAL_STORE_ERROR']
+        }
+    }
+
+    /**
+     * 入站鉴权（租户凭据/实例级 + HMAC 签名 + 时间窗 + Nonce 防重放）。
+     * 返回 [ok: true, apiKey, partyId, source, credential] 或 [ok: false, reason, ...]；
+     * reason 由脚本映射为 40107（CREDENTIAL_STORE_ERROR 映射 500/50001）。
+     */
+    static Map verifyInboundAuth(delegator, Map parameters, String method, String path) {
         String apiKey = headerVal(parameters, 'X-Api-Key')
         String signature = headerVal(parameters, 'X-Signature')
         String ts = headerVal(parameters, 'X-Timestamp')
@@ -119,15 +163,11 @@ class CarpaiMesSupport {
         if (!apiKey || !signature || !ts || !nonce) {
             return [ok: false, reason: 'MISSING_AUTH_HEADERS']
         }
-        String expectedKey = readConfig('carpai.mes.api.key')
-        String expectedSecret = readConfig('carpai.mes.api.secret')
-        if (!expectedKey || !expectedSecret) {
-            Debug.logError('carpai.mes.api.key / carpai.mes.api.secret 未配置，MES 请求被拒绝（fail-closed）', MODULE)
-            return [ok: false, reason: 'CREDENTIALS_MISSING']
+        Map credential = resolveCredential(delegator, apiKey)
+        if (!credential.ok) {
+            return credential
         }
-        if (!constantTimeEq(apiKey, expectedKey)) {
-            return [ok: false, reason: 'API_KEY_MISMATCH']
-        }
+        String expectedSecret = credential.secret as String
         long tsVal
         try {
             tsVal = Long.parseLong(ts.trim())
@@ -153,7 +193,8 @@ class CarpaiMesSupport {
             }
             nonceCache.put(nonceKey, System.currentTimeMillis().toString())
         }
-        return [ok: true, apiKey: apiKey]
+        return [ok: true, apiKey: apiKey, partyId: credential.partyId,
+                source: credential.source, credential: credential.credential]
     }
 
     /** ISO-8601 时间（2027-01-04T17:20:00+08:00）或日期（2027-01-02，按东八区零点）→ Timestamp。 */
@@ -198,16 +239,17 @@ class CarpaiMesSupport {
 
     /**
      * 出站调用 MES REST（契约 §3）：对 (endpoint 的 path 前缀 + path) 做 HMAC 签名。
-     * endpoint 未配置/凭证缺失 → [ok:false, failClosed:true]（调用方映射 50205）。
-     * 返回 [ok:true, httpStatus, body] 或 [ok:false, httpStatus?, raw?, failClosed?, reason?]。
+     * tenantCredential 非空（MES-TENANT-1）：用租户凭据行的 endpoint/apiKey/apiSecret 出站；
+     * 为空则回落实例级配置（现状行为）。endpoint/凭证缺失 → [ok:false, failClosed:true]（50205）。
      */
-    static Map callMesApi(String method, String path, Object bodyObj, String idempotencyKey) {
-        String endpoint = readConfig('carpai.mes.endpoint')
+    static Map callMesApi(String method, String path, Object bodyObj, String idempotencyKey,
+                          GenericValue tenantCredential = null) {
+        String endpoint = tenantCredential?.getString('endpoint') ?: readConfig('carpai.mes.endpoint')
         if (!endpoint) {
             return [ok: false, failClosed: true, reason: 'ENDPOINT_MISSING']
         }
-        String apiKey = readConfig('carpai.mes.api.key')
-        String secret = readConfig('carpai.mes.api.secret')
+        String apiKey = tenantCredential?.getString('apiKey') ?: readConfig('carpai.mes.api.key')
+        String secret = tenantCredential?.getString('apiSecret') ?: readConfig('carpai.mes.api.secret')
         if (!apiKey || !secret) {
             return [ok: false, failClosed: true, reason: 'CREDENTIALS_MISSING']
         }
