@@ -16,11 +16,14 @@ import {
   getSchedulePlans,
   getSchedulePlanDetail,
   transitionSchedulePlan,
+  getEfficiencyStation,
   type SchedulePlanRow,
   type SchedulePlanOpDetail,
   type SchedulePlanList,
   type SchedulePlanDetail,
+  type EfficiencyStationData,
   formatDateTime,
+  formatQty,
 } from "../../components/mes/shared"
 
 /**
@@ -67,6 +70,36 @@ function fmtShort(ts: number): string {
   return `${mm}-${dd} ${hh}:${mi}`
 }
 
+/** 下钻面板里的统计卡片。 */
+function DrillStat({
+  label,
+  value,
+  tone,
+  mono,
+}: {
+  label: string
+  value: string
+  tone?: "ok" | "warn" | "danger" | "muted"
+  mono?: boolean
+}) {
+  const toneClass =
+    tone === "ok"
+      ? "bg-emerald-50 text-emerald-700"
+      : tone === "warn"
+        ? "bg-amber-50 text-amber-700"
+        : tone === "danger"
+          ? "bg-rose-50 text-rose-700"
+          : "bg-white text-gray-700"
+  return (
+    <div className={`rounded-md p-3 ${toneClass}`}>
+      <Text size="small" className="opacity-80">
+        {label}
+      </Text>
+      <div className={`mt-1 text-base font-semibold ${mono ? "font-mono text-sm" : ""}`}>{value}</div>
+    </div>
+  )
+}
+
 interface GanttBar {
   detail: SchedulePlanOpDetail
   startTs: number
@@ -85,6 +118,35 @@ const SchedulingApsPage = () => {
 
   const [transitionMsg, setTransitionMsg] = useState<string | null>(null)
   const [transitionSaving, setTransitionSaving] = useState(false)
+
+  // 甘特条点击下钻：选中工单（workEffortId）后拉取工单进度/工时/工序明细
+  const [drillWo, setDrillWo] = useState<{ workEffortId: string; label: string } | null>(null)
+  const [drillData, setDrillData] = useState<EfficiencyStationData | null>(null)
+  const [drillLoading, setDrillLoading] = useState(false)
+  const [drillError, setDrillError] = useState<string | null>(null)
+
+  const loadDrill = useCallback(
+    async (workEffortId: string, label: string) => {
+      setDrillWo({ workEffortId, label })
+      setDrillLoading(true)
+      setDrillError(null)
+      setDrillData(null)
+      try {
+        setDrillData(await getEfficiencyStation(workEffortId))
+      } catch (e) {
+        setDrillError(e instanceof Error ? e.message : String(e))
+      } finally {
+        setDrillLoading(false)
+      }
+    },
+    []
+  )
+
+  const closeDrill = useCallback(() => {
+    setDrillWo(null)
+    setDrillData(null)
+    setDrillError(null)
+  }, [])
 
   const loadPlans = useCallback(async () => {
     setPlansLoading(true)
@@ -352,21 +414,24 @@ const SchedulingApsPage = () => {
                         const left = ((bar.startTs - rangeStart) / rangeMs) * 100
                         const width = ((bar.endTs - bar.startTs) / rangeMs) * 100
                         const late = (bar.detail.lateSlots ?? 0) > 0
+                        const drilled = drillWo?.workEffortId === bar.detail.workEffortId
                         return (
-                          <div
+                          <button
+                            type="button"
                             key={bar.detail.opDetailId}
-                            className={`absolute top-1 bottom-1 flex items-center overflow-hidden rounded px-1 text-xs text-white ${
+                            onClick={() => void loadDrill(bar.detail.workEffortId, bar.detail.workOrderId)}
+                            className={`absolute top-1 bottom-1 flex items-center overflow-hidden rounded px-1 text-xs text-white transition-shadow hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-1 ${
                               late ? "bg-rose-500" : resourceColor[bar.detail.resourceType ?? "MANUAL"] ?? "bg-sky-400"
-                            }`}
+                            } ${drilled ? "ring-2 ring-gray-900 ring-offset-1" : "cursor-pointer"}`}
                             style={{ left: `${left}%`, width: `${Math.max(width, 0.5)}%` }}
-                            title={`${bar.detail.workOrderId} OP${bar.detail.opSeq} ${bar.detail.operationName ?? ""}
-                              ${fmtShort(bar.startTs)} → ${fmtShort(bar.endTs)}
-                              ${late ? `（延期 ${bar.detail.lateSlots} 槽）` : ""}`}
+                            title={`点击查看工单 ${bar.detail.workOrderId} 详情\n${fmtShort(bar.startTs)} → ${fmtShort(bar.endTs)}${
+                              late ? `\n（延期 ${bar.detail.lateSlots} 槽）` : ""
+                            }`}
                           >
                             <span className="truncate">
                               {bar.detail.workOrderId} OP{bar.detail.opSeq}
                             </span>
-                          </div>
+                          </button>
                         )
                       })}
                     </div>
@@ -397,6 +462,114 @@ const SchedulingApsPage = () => {
             <Text size="small" className="text-gray-500">
               该方案无带时间的工序明细（可能未指派工位或无 plannedStartAt）。
             </Text>
+          )}
+
+          {/* 甘特条点击下钻：工单详情（来自 OFBiz 工效/回报聚合） */}
+          {drillWo && (
+            <div className="rounded-md border border-gray-200 bg-gray-50/50">
+              <div className="flex items-center justify-between border-b border-gray-200 px-4 py-2">
+                <div className="flex items-center gap-2">
+                  <Text size="base" className="font-semibold">
+                    工单详情
+                  </Text>
+                  <Text size="small" className="text-gray-500">
+                    {drillWo.label}
+                    {drillData?.workEffortId ? `（${drillData.workEffortId}）` : ""}
+                  </Text>
+                </div>
+                <Button size="small" variant="secondary" onClick={closeDrill}>
+                  关闭
+                </Button>
+              </div>
+              <div className="px-4 py-3">
+                {drillLoading && <Skeleton className="h-16 w-full" />}
+                {drillError && <Alert variant="error">{drillError}</Alert>}
+                {!drillLoading && !drillError && drillData ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                      <DrillStat label="MES 工单号" value={drillData.woId ?? "—"} mono />
+                      <DrillStat label="产品" value={drillData.productId ?? "—"} mono />
+                      <DrillStat label="车间" value={drillData.facilityId ?? "—"} mono />
+                      <DrillStat
+                        label="效率"
+                        value={drillData.efficiencyPct != null ? `${drillData.efficiencyPct}%` : "—"}
+                        tone={
+                          drillData.efficiencyPct == null
+                            ? "muted"
+                            : drillData.efficiencyPct >= 90
+                              ? "ok"
+                              : drillData.efficiencyPct >= 70
+                                ? "warn"
+                                : "danger"
+                        }
+                      />
+                      <DrillStat label="累计合格" value={formatQty(drillData.goodQtyTotal)} />
+                      <DrillStat label="人工工时" value={`${formatQty(drillData.laborHoursTotal)} h`} />
+                      <DrillStat label="设备工时" value={`${formatQty(drillData.machineHoursTotal)} h`} />
+                      <DrillStat label="标准工时" value={drillData.stdTotalHours != null ? `${formatQty(drillData.stdTotalHours)} h` : "—"} />
+                    </div>
+                    <div>
+                      <Text size="small" className="mb-1 font-medium text-gray-600">
+                        工序回报明细（实际工时 vs IEC 标准工时）
+                      </Text>
+                      {drillData.operations.length > 0 ? (
+                        <Table>
+                          <Table.Header>
+                            <Table.Row>
+                              <Table.HeaderCell>工序</Table.HeaderCell>
+                              <Table.HeaderCell>人工 h</Table.HeaderCell>
+                              <Table.HeaderCell>设备 h</Table.HeaderCell>
+                              <Table.HeaderCell>回报数</Table.HeaderCell>
+                              <Table.HeaderCell>标准分/件</Table.HeaderCell>
+                              <Table.HeaderCell>效率</Table.HeaderCell>
+                            </Table.Row>
+                          </Table.Header>
+                          <Table.Body>
+                            {drillData.operations.map((op) => (
+                              <Table.Row key={op.opSeqId}>
+                                <Table.Cell className="font-mono text-xs">
+                                  OP{op.opSeqId} {op.operationName ?? ""}
+                                </Table.Cell>
+                                <Table.Cell>{formatQty(op.laborHours)}</Table.Cell>
+                                <Table.Cell>{formatQty(op.machineHours)}</Table.Cell>
+                                <Table.Cell>{op.reportCount}</Table.Cell>
+                                <Table.Cell>{op.stdMinutesPerPc != null ? `${formatQty(op.stdMinutesPerPc)}` : "—"}</Table.Cell>
+                                <Table.Cell>
+                                  {op.efficiencyPct != null ? (
+                                    <span
+                                      className={
+                                        op.efficiencyPct >= 90
+                                          ? "text-emerald-600"
+                                          : op.efficiencyPct >= 70
+                                            ? "text-amber-600"
+                                            : "text-rose-600"
+                                      }
+                                    >
+                                      {op.efficiencyPct}%
+                                    </span>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </Table.Cell>
+                              </Table.Row>
+                            ))}
+                          </Table.Body>
+                        </Table>
+                      ) : (
+                        <Text size="small" className="text-gray-400">
+                          该工单暂无工序回报（可能尚未开工）。
+                        </Text>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+                {!drillLoading && !drillError && !drillData ? (
+                  <Text size="small" className="text-gray-400">
+                    无工单详情。
+                  </Text>
+                ) : null}
+              </div>
+            </div>
           )}
 
           {/* 工序明细表 */}
