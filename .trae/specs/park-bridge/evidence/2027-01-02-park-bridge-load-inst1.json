@@ -1,0 +1,96 @@
+{
+  "generated_at": "2027-01-01T18:19:44.310Z",
+  "ofbiz_url": "https://127.0.0.1:8443",
+  "ofbiz_url_2": null,
+  "concurrency": 20,
+  "rounds": 6,
+  "total": 8,
+  "passed": 8,
+  "failed": 0,
+  "results": [
+    {
+      "name": "[inst1] 负向 读端点缺 Bearer -> 401",
+      "ok": true,
+      "detail": "期望 401，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 读端点伪造 token -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 读端点篡改 token -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 写端点缺签名 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 写端点伪造签名 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 写端点过期时间戳 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=undefined"
+    },
+    {
+      "name": "[inst1] 正向 读端点合法 token -> 200",
+      "ok": true,
+      "detail": "实际 200 {\"statusCode\":200,\"statusDescription\":\"OK\",\"data\":{\"store_id\":\"M3_CTN\",\"party_id\":\"\",\"store_name\":\"纸箱包装店\",\"title\":\"load-"
+    },
+    {
+      "name": "[inst1] 正向 写端点合法签名 -> 2xx",
+      "ok": true,
+      "detail": "实际 200 {\"statusCode\":200,\"statusDescription\":\"OK\",\"data\":{\"store_id\":\"M3_CTN\",\"updated_content_types\":[]},\"code\":0,\"message\":\"o"
+    }
+  ],
+  "load": [
+    {
+      "name": "读端点 content/website 合法token",
+      "total": 120,
+      "concurrency": 20,
+      "elapsed_ms": 606,
+      "rps": 198,
+      "p50_ms": 72,
+      "p95_ms": 246,
+      "p99_ms": 269,
+      "max_ms": 279,
+      "statuses": {
+        "200": 120
+      }
+    },
+    {
+      "name": "写端点 receive-site 合法签名",
+      "total": 60,
+      "concurrency": 20,
+      "elapsed_ms": 258,
+      "rps": 232.6,
+      "p50_ms": 83,
+      "p95_ms": 130,
+      "p99_ms": 152,
+      "max_ms": 152,
+      "statuses": {
+        "200": 60
+      }
+    },
+    {
+      "name": "负向 读端点伪造token 高并发",
+      "total": 120,
+      "concurrency": 20,
+      "elapsed_ms": 324,
+      "rps": 370.4,
+      "p50_ms": 56,
+      "p95_ms": 70,
+      "p99_ms": 88,
+      "max_ms": 89,
+      "statuses": {
+        "401": 120
+      }
+    }
+  ]
+}

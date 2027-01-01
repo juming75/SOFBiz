@@ -60,13 +60,16 @@ $jvmArgs = @(
 ) -join ' '
 
 # ── 启动 ──────────────────────────────────────────────────────────────
-# 端口偏移：双实例部署时设 OFBIZ_PORT_OFFSET（如 200），单实例默认 0
+# 端口偏移：双实例部署时设 OFBIZ_PORT_OFFSET（如 200），单实例默认 0。
+# 注意：portoffset 必须作为 `ofbiz` 任务名的一部分传给 OFBiz 的 Start.main
+#       （gradlew 的 `-PportOffset=` 属性只被 testIntegration 任务读取，直接传会被静默忽略，
+#        第二实例将抢占 8443 造成 BindException 假死）。
 $portOffset = if ($env:OFBIZ_PORT_OFFSET) { $env:OFBIZ_PORT_OFFSET } else { '0' }
 
 Write-Host "OFBiz 生产启动: Xms=$xms Xmx=$xmx portOffset=$portOffset"
 Write-Host "JVM: $jvmArgs"
 
-& .\gradlew.bat ofbiz "-PportOffset=$portOffset" "-PjvmArgs=$jvmArgs" `
+& .\gradlew.bat "ofbiz --portoffset=$portOffset" "-PjvmArgs=$jvmArgs" `
     -x npmInstall -x nodeSetup -x prepareDocAssets -x buildReactApp
 if ($LASTEXITCODE -ne 0) {
     throw "OFBiz 启动失败 (exit=$LASTEXITCODE)"

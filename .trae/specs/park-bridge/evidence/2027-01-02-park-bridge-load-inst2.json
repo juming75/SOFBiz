@@ -1,0 +1,126 @@
+{
+  "generated_at": "2027-01-01T18:45:44.787Z",
+  "ofbiz_url": "https://127.0.0.1:8643",
+  "ofbiz_url_2": "https://127.0.0.1:8643",
+  "concurrency": 20,
+  "rounds": 6,
+  "total": 14,
+  "passed": 14,
+  "failed": 0,
+  "results": [
+    {
+      "name": "[inst1] 负向 读端点缺 Bearer -> 401",
+      "ok": true,
+      "detail": "期望 401，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 读端点伪造 token -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 读端点篡改 token -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 写端点缺签名 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 写端点伪造签名 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst1] 负向 写端点过期时间戳 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=undefined"
+    },
+    {
+      "name": "[inst2] 负向 读端点缺 Bearer -> 401",
+      "ok": true,
+      "detail": "期望 401，实际 401 code=40101"
+    },
+    {
+      "name": "[inst2] 负向 读端点伪造 token -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst2] 负向 读端点篡改 token -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst2] 负向 写端点缺签名 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst2] 负向 写端点伪造签名 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=40101"
+    },
+    {
+      "name": "[inst2] 负向 写端点过期时间戳 -> 401",
+      "ok": true,
+      "detail": "期望 401/503，实际 401 code=undefined"
+    },
+    {
+      "name": "[inst1] 正向 读端点合法 token -> 200",
+      "ok": true,
+      "detail": "实际 200 {\"statusCode\":200,\"statusDescription\":\"OK\",\"data\":{\"store_id\":\"M3_CTN\",\"party_id\":\"\",\"store_name\":\"纸箱包装店\",\"title\":\"load-"
+    },
+    {
+      "name": "[inst1] 正向 写端点合法签名 -> 2xx",
+      "ok": true,
+      "detail": "实际 200 {\"statusCode\":200,\"statusDescription\":\"OK\",\"data\":{\"store_id\":\"M3_CTN\",\"updated_content_types\":[]},\"code\":0,\"message\":\"o"
+    }
+  ],
+  "load": [
+    {
+      "name": "读端点 content/website 合法token",
+      "total": 120,
+      "concurrency": 20,
+      "elapsed_ms": 1050,
+      "rps": 114.3,
+      "p50_ms": 150,
+      "p95_ms": 376,
+      "p99_ms": 384,
+      "max_ms": 586,
+      "statuses": {
+        "200": 120
+      }
+    },
+    {
+      "name": "写端点 receive-site 合法签名",
+      "total": 60,
+      "concurrency": 20,
+      "elapsed_ms": 934,
+      "rps": 64.2,
+      "p50_ms": 63,
+      "p95_ms": 720,
+      "p99_ms": 882,
+      "max_ms": 882,
+      "statuses": {
+        "200": 60
+      }
+    },
+    {
+      "name": "负向 读端点伪造token 高并发",
+      "total": 120,
+      "concurrency": 20,
+      "elapsed_ms": 360,
+      "rps": 333.3,
+      "p50_ms": 59,
+      "p95_ms": 92,
+      "p99_ms": 96,
+      "max_ms": 98,
+      "statuses": {
+        "401": 120
+      }
+    }
+  ]
+}

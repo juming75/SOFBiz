@@ -41,7 +41,7 @@
 | DB 连接池（主库） | `framework/entity/config/entityengine.xml` `localpostgres` | `pool-minsize=2`、`pool-maxsize=30`、`idle-maxsize` 缺省=15（maxsize/2） | `blockWhenExhausted=true`，池耗尽时请求线程等待 `pool-sleeptime` |
 | DB 连接池（OLAP/租户） | 同上 `localpostgresolap` / `localpostgrestenant` | 10 / 5 | 三池合计 45；**双实例合计 90 < PostgreSQL `max_connections=100`**，余量给运维/监控 |
 | 服务引擎线程池 | `framework/service/config/serviceengine.xml` | 默认 `min-threads=2`、`max-threads=5`（JobPoller 异步任务） | REST 同步请求不占该池；如需提高异步任务并发再评估 |
-| 端口偏移 | `start-ofbiz-prod.ps1`（`OFBIZ_PORT_OFFSET`） | 单实例 `0`；双实例第二实例 `200` | 8089/8443 随之偏移，避免端口冲突 |
+| 端口偏移 | `start-ofbiz-prod.ps1`（`OFBIZ_PORT_OFFSET`） | 单实例 `0`；双实例第二实例 `200` | 8089/8443 随之偏移，避免端口冲突。**必须走 `ofbiz --portoffset=N` 任务名参数**；`gradlew -PportOffset=` 属性只被 `testIntegration` 读取，直接传会被静默忽略导致第二实例抢占 8443 假死（2027-01-02 双实例复测实证，脚本已修正） |
 
 > 连接池调整必须同步核对 PostgreSQL `max_connections`（默认 100）：任何实例数 × 45 不得 ≥ 该值；
 > 提高 `pool-maxsize` 前先在目标环境压测连接等待指标（`pool-sleeptime` 触发即池耗尽信号）。
