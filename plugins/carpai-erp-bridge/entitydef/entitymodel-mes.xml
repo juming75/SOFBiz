@@ -24,6 +24,7 @@ under the License.
     CarpaiMesReport         回传台账（完工/工时/质检/消耗，含幂等键与内容哈希）
     CarpaiMesEvent          Webhook 事件幂等台账（按 eventId 去重）
     CarpaiMesBatchIssue     物料消耗批次扣减明细（InventoryItemDetail 镜像）
+    CarpaiMesCredential     租户级 MES API 凭据（MES-TENANT-1，见 docs/plans/mes-tenant-credential-plan.md）
   mesStatus 取值（MES 侧语义）：RELEASED/IN_PROGRESS/COMPLETED/ON_HOLD/SCRAPPED
 -->
 <entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -53,6 +54,7 @@ under the License.
         <field name="downloadStatus" type="id"><description>下发状态 NOT_SENT/SENT/FAILED/EXTERNAL</description></field>
         <field name="lastDownloadTs" type="date-time"><description>最近下发时间</description></field>
         <field name="lastDownloadMessage" type="long-varchar"><description>最近下发结果/错误</description></field>
+        <field name="partyId" type="id"><description>租户主体 Party（MES-TENANT-1 回填：下发/回传时解析的制造方；历史行为空）</description></field>
         <field name="createdDate" type="date-time"/>
         <field name="updatedDate" type="date-time"/>
         <prim-key field="syncId"/>
@@ -105,6 +107,7 @@ under the License.
         <!-- 物料消耗（4.4） -->
         <field name="facilityId" type="id"/>
         <field name="issueDate" type="date-time"/>
+        <field name="partyId" type="id"><description>回传凭据解析出的租户主体 Party（MES-TENANT-1；实例级凭据兼容期为空）</description></field>
         <field name="createdDate" type="date-time"/>
         <prim-key field="reportLogId"/>
         <index name="CARPAI_MES_RPT_IDEM_UQ" unique="true">
@@ -156,6 +159,34 @@ under the License.
         <index name="CARPAI_MES_BI_LOT" unique="false">
             <index-field name="productId"/>
             <index-field name="lotId"/>
+        </index>
+    </entity>
+
+    <!-- ========== MES-TENANT-1 租户级 API 凭据（消除实例级 Key 跨租户风险） ==========
+         入站：X-Api-Key 先查本表（ACTIVE）解析 partyId 并用本行 secret 验签；
+         表内存在 ACTIVE 行时实例级 carpai.mes.api.key 不再匹配（fail-safe 迁移，见计划 D-d）。
+         出站：工单可解析租户且本表行有 endpoint 时用租户端点+secret 签名，否则回落实例级。
+         facilityId 可空 = 不限工厂（归属校验第三级锚点，见计划 §5）。 -->
+    <entity entity-name="CarpaiMesCredential" package-name="carpai.erp"
+            title="MES 租户级 API 凭据">
+        <field name="credentialId" type="id-vlong"><description>主键（getNextSeqId 取号）</description></field>
+        <field name="apiKey" type="id"><description>入站 X-Api-Key 匹配值；全表唯一（CARPAI_MES_CRED_KEY_UQ）</description></field>
+        <field name="apiSecret" type="long-varchar"><description>入站验签/出站签名 HMAC-SHA256 密钥；管理端点仅回显掩码</description></field>
+        <field name="partyId" type="id"><description>租户主体 Party（与 CarpaiTenantProfile.partyId 同源口径）</description></field>
+        <field name="endpoint" type="long-varchar"><description>该租户 MES 出站基址（可空回落实例级 carpai.mes.endpoint）</description></field>
+        <field name="facilityId" type="id"><description>归属校验工厂白名单（可空 = 不限工厂）</description></field>
+        <field name="statusId" type="id"><description>ACTIVE/DISABLED；仅 ACTIVE 参与入站解析</description></field>
+        <field name="remark" type="long-varchar"><description>备注（哪套 MES/车间/轮换记录）</description></field>
+        <field name="createdByUserLogin" type="id"/>
+        <field name="createdDate" type="date-time"/>
+        <field name="updatedByUserLogin" type="id"/>
+        <field name="updatedDate" type="date-time"/>
+        <prim-key field="credentialId"/>
+        <index name="CARPAI_MES_CRED_KEY_UQ" unique="true">
+            <index-field name="apiKey"/>
+        </index>
+        <index name="CARPAI_MES_CRED_PARTY" unique="false">
+            <index-field name="partyId"/>
         </index>
     </entity>
 </entitymodel>
