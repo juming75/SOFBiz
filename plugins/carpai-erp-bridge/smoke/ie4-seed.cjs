@@ -11,7 +11,8 @@ const { Client } = require('pg');
   const LINE = 'IE4S-LINE-1';
 
   // ── 自清理（保证冒烟可重复；评估表首次运行可能尚未由 OFBiz 建表） ──
-  const hasErgo = await c.query(`SELECT 1 FROM information_schema.tables WHERE table_name = 'CARPAI_ERGO_ASSESSMENT'`);
+  // 注意：Postgres 未加引号标识符折叠为小写，information_schema 中表名是小写（大写检查恒 0 行 → 清理被跳过）
+  const hasErgo = await c.query(`SELECT 1 FROM information_schema.tables WHERE table_name = 'carpai_ergo_assessment'`);
   if (hasErgo.rowCount > 0) {
     await c.query(`DELETE FROM CARPAI_ERGO_ASSESSMENT WHERE FACILITY_ID = $1`, [FAC]);
   }

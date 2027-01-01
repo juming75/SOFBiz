@@ -238,8 +238,12 @@ Map carpaiIec4ListErgoAssessments() {
             all = [one]
             total = 1
         } else {
-            all = EntityQuery.use(delegator).from('CarpaiErgoAssessment').where(cond)
-                    .orderBy('assessmentDate DESC', 'score DESC').queryList()
+            // 无过滤条件时不传 where（.where(null) 会触发 EntityQuery 重载歧义）
+            all = cond == null
+                    ? EntityQuery.use(delegator).from('CarpaiErgoAssessment')
+                            .orderBy('assessmentDate DESC', 'score DESC').queryList()
+                    : EntityQuery.use(delegator).from('CarpaiErgoAssessment').where(cond)
+                            .orderBy('assessmentDate DESC', 'score DESC').queryList()
             total = all.size()
         }
 

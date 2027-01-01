@@ -163,6 +163,11 @@ check "S19 pageSize=2" 200 0 "$(last_status)" "$BODY"
 CNT19="$(printf '%s' "$BODY" | grep -o '"assessmentId"' | wc -l)"
 [ "$CNT19" = "2" ] && PASS=$((PASS + 1)) && echo "PASS  S19b items=2" || { FAIL=$((FAIL + 1)); echo "FAIL  S19b items=$CNT19"; }
 
+# S20 无参全量列表（覆盖 .where(null) 重载歧义修复路径，必须 200 且含 total）
+BODY="$(call GET /ie/v1/ergo-assessments "")"
+check "S20 无参列表" 200 0 "$(last_status)" "$BODY"
+printf '%s' "$BODY" | grep -q '"total"' && PASS=$((PASS + 1)) && echo "PASS  S20b total 字段存在" || { FAIL=$((FAIL + 1)); echo "FAIL  S20b total 缺失"; }
+
 rm -f "$SFILE"
 echo "──────────────────────────────"
 echo "PASS=$PASS FAIL=$FAIL"
