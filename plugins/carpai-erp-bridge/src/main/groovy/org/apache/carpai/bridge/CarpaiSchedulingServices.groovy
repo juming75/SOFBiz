@@ -997,10 +997,10 @@ Map carpaiSchedulePlanTransition() {
         if (!planId) return fail(422, 42260, 'schedulePlanId 必填')
         if (!targetStatus) return fail(422, 42260, 'targetStatus 必填')
         List<String> valid = ['PS_PLAN_DRAFT', 'PS_PLAN_PUBLISHED', 'PS_PLAN_ARCHIVED']
-        if (!(targetStatus in valid)) return fail(422, 42260, "非法目标状态: ${targetStatus}，可选 ${valid}")
+        if (!(targetStatus in valid)) return fail(422, 42260, "非法目标状态: ${targetStatus}，可选 ${valid}".toString())
         GenericValue plan = EntityQuery.use(delegator).from('CarpaiSchedulePlan')
                 .where('schedulePlanId', planId).queryOne()
-        if (!plan) return fail(404, 40434, "排程方案不存在: ${planId}")
+        if (!plan) return fail(404, 40434, "排程方案不存在: ${planId}".toString())
         String cur = plan.getString('statusId')
         // 允许的流转矩阵
         Map<String, List<String>> allow = [
@@ -1011,7 +1011,7 @@ Map carpaiSchedulePlanTransition() {
             return ok([schedulePlanId: planId, statusId: cur, message: '已是目标状态'.toString()])
         }
         if (!(targetStatus in (allow.get(cur) ?: []))) {
-            return fail(422, 42263, "非法状态流转: ${cur} → ${targetStatus}")
+            return fail(422, 42263, "非法状态流转: ${cur} → ${targetStatus}".toString())
         }
         plan.setNonPKFields([statusId: targetStatus])
         plan.store()
@@ -1032,7 +1032,7 @@ Map carpaiSchedulePlanTransition() {
         return fail(422, 42260, e.getMessage())
     } catch (Exception e) {
         Debug.logError(e, CarpaiMesSupport.MODULE)
-        return fail(500, 50001, "状态流转失败: ${e.message}")
+        return fail(500, 50001, "状态流转失败: ${e.message}".toString())
     }
 }
 
