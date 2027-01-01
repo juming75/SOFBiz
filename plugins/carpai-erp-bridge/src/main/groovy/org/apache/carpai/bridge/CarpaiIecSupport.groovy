@@ -46,6 +46,26 @@ class CarpaiIecSupport {
     static final Set<String> SAMPLE_TYPES = ['WS_SAMPLE_MANUAL', 'WS_SAMPLE_AUTO'] as Set
     static final Set<String> ACTION_STD_STATUSES = ['ACTION_STD_ACTIVE', 'ACTION_STD_DISABLED'] as Set
 
+    // ── IE-COST-4 枚举常量（人机工效，字符串，不建字典表） ──
+    static final Set<String> ERGO_METHODS = ['RULA', 'REBA', 'NIOSH', 'CUSTOM'] as Set
+    static final Set<String> ERGO_RISK_LEVELS =
+            ['ERGO_RISK_LOW', 'ERGO_RISK_MODERATE', 'ERGO_RISK_HIGH', 'ERGO_RISK_CRITICAL'] as Set
+    static final Set<String> ERGO_ASSESS_STATUSES = ['ERGO_ASSESS_OPEN', 'ERGO_ASSESS_CLOSED'] as Set
+
+    /** 人机工效风险统一 4 档推导（IE-COST-4 §0）：score<3 LOW；3≤score<6 MODERATE；6≤score<8 HIGH；score≥8 CRITICAL */
+    static String deriveErgoRiskLevel(BigDecimal score) {
+        if (score < new BigDecimal('3')) {
+            return 'ERGO_RISK_LOW'
+        }
+        if (score < new BigDecimal('6')) {
+            return 'ERGO_RISK_MODERATE'
+        }
+        if (score < new BigDecimal('8')) {
+            return 'ERGO_RISK_HIGH'
+        }
+        return 'ERGO_RISK_CRITICAL'
+    }
+
     private static final long MS_PER_MINUTE = 60L * 1000L
 
     /**

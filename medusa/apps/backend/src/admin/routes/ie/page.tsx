@@ -10,13 +10,14 @@ import { ChartBar } from "@medusajs/icons"
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Container, Heading, Text } from "@medusajs/ui"
 import { CostVarianceSection } from "../../components/ie/cost-variance-section"
+import { ErgoSection } from "../../components/ie/ergo-section"
 import { LaborEfficiencySection } from "../../components/ie/labor-efficiency-section"
 import { LinesSection } from "../../components/ie/lines-section"
 import { OeeSection } from "../../components/ie/oee-section"
 import { PokaYokesSection } from "../../components/ie/poka-yokes-section"
 import { TpmSection } from "../../components/ie/tpm-section"
 
-type IeTab = "lines" | "oee" | "labor" | "cost" | "poka" | "tpm"
+type IeTab = "lines" | "oee" | "labor" | "cost" | "poka" | "tpm" | "ergo"
 
 const TABS: Array<{ key: IeTab; label: string }> = [
   { key: "lines", label: "产线 / 线平衡" },
@@ -25,6 +26,7 @@ const TABS: Array<{ key: IeTab; label: string }> = [
   { key: "cost", label: "标准成本差异" },
   { key: "poka", label: "防错检查点" },
   { key: "tpm", label: "TPM 点检 / 停机" },
+  { key: "ergo", label: "人机工效" },
 ]
 
 const IeConsolePage = () => {
@@ -35,7 +37,7 @@ const IeConsolePage = () => {
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
           <Heading level="h1">IE 生产工程看板</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            产线拓扑/节拍 · OEE 三因子 · 人效 · 标准成本差异 · 防错 · TPM 点检；数据源 OFBiz /carpai/ie/v1（IE-COST-1/2）
+            产线拓扑/节拍 · OEE 三因子 · 人效 · 标准成本差异 · 防错 · TPM 点检 · 人机工效；数据源 OFBiz /carpai/ie/v1（IE-COST-1/2/4）
           </Text>
         </div>
         <div className="flex gap-x-1 overflow-x-auto px-4 pt-2">
@@ -59,6 +61,7 @@ const IeConsolePage = () => {
         {activeTab === "cost" && <CostVarianceSection />}
         {activeTab === "poka" && <PokaYokesSection />}
         {activeTab === "tpm" && <TpmSection />}
+        {activeTab === "ergo" && <ErgoSection />}
       </Container>
     </div>
   )

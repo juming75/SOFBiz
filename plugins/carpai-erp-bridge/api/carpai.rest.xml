@@ -1424,4 +1424,20 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- IE-COST-4：人机工效风险评估登记与闭环 -->
+    <resource name="iec4-ergo-assessments" path="/ie/v1/ergo-assessments">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec4ListErgoAssessments"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiIec4SaveErgoAssessment"/>
+        </operation>
+    </resource>
+
+    <resource name="iec4-ergo-assessment" path="/ie/v1/ergo-assessments/{assessmentId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiIec4ListErgoAssessments"/>
+        </operation>
+    </resource>
+
 </api>

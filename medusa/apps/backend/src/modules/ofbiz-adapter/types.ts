@@ -2101,3 +2101,47 @@ export interface IeUtilizationData {
   downtimeCount: number
   calendarConfigured?: boolean
 }
+
+// 人机工效风险评估（IE-COST-4：/ie/v1/ergo-assessments[/{assessmentId}]）
+
+export interface IeErgoAssessmentQuery {
+  facilityId?: string
+  lineId?: string
+  workerUserLogin?: string
+  method?: string
+  riskLevel?: string
+  statusId?: string
+  windowFrom?: string
+  windowThru?: string
+  pageIndex?: number
+  pageSize?: number
+  [key: string]: string | number | undefined
+}
+
+export interface IeErgoAssessmentView {
+  assessmentId: string
+  facilityId: string
+  lineId?: string | null
+  opSeqId?: number | null
+  workerUserLogin?: string | null
+  method: string
+  score: number
+  riskLevel: string
+  bodyRegions?: string | null
+  statusId: string
+  correctiveAction?: string | null
+  assessmentDate?: string | null
+  remarks?: string | null
+  createdByUserLogin?: string | null
+  createdDate?: string | null
+}
+
+export interface IeErgoAssessmentList {
+  items: IeErgoAssessmentView[]
+  count: number
+  pageSize: number
+  pageIndex: number
+  total: number
+  openCount: number
+  riskSummary: Record<string, { count: number; pct: number }>
+}

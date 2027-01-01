@@ -123,6 +123,8 @@ import type {
   IeDowntimeList,
   IeDowntimeQuery,
   IeUtilizationData,
+  IeErgoAssessmentList,
+  IeErgoAssessmentQuery,
   QcHistogramResult,
   QcParetoQuery,
   QcParetoResult,
@@ -1834,6 +1836,20 @@ export class OfbizClient {
   getIeUtilization(facilityId: string, query: { windowFrom?: string; windowThru?: string } = {}): Promise<IeUtilizationData> {
     return this.request<IeUtilizationData>({
       path: `/carpai/ie/v1/facilities/${encodeURIComponent(facilityId)}/utilization${buildQuery(query)}`,
+    })
+  }
+
+  listIeErgoAssessments(query: IeErgoAssessmentQuery = {}): Promise<IeErgoAssessmentList> {
+    return this.request<IeErgoAssessmentList>({
+      path: `/carpai/ie/v1/ergo-assessments${buildQuery(query)}`,
+    })
+  }
+
+  saveIeErgoAssessment(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/carpai/ie/v1/ergo-assessments',
+      body: toBakendQcParams(payload),
     })
   }
 }

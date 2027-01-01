@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  自研 IE 第四组主数据（.trae/specs/ie-cost-mapping/spec-ie-cost-4.md，IE-COST-4）：
+    CarpaiErgoAssessment  人机工效风险评估事件（RULA/REBA/NIOSH/CUSTOM 方法留痕 ×
+                          统一 4 档风险分级自动推导 × 开放/闭环状态）
+
+  状态/类型常量（字符串，不建字典表，与 CarpaiIecSupport 既有风格一致）：
+    ErgoAssessment.method    ERGO methods：RULA / REBA / NIOSH / CUSTOM
+    ErgoAssessment.riskLevel ERGO_RISK_LOW / ERGO_RISK_MODERATE / ERGO_RISK_HIGH /
+                             ERGO_RISK_CRITICAL（服务端按统一规则推导：
+                             score<3 LOW；3≤score<6 MODERATE；6≤score<8 HIGH；score≥8 CRITICAL）
+    ErgoAssessment.statusId  ERGO_ASSESS_OPEN / ERGO_ASSESS_CLOSED
+
+  与 CarpaiWorkstationSample（工位状态抽样，IE-COST-3）正交：
+  前者记录"某时刻工位处于什么状态"，本实体记录"某工位岗位的人机工效风险有多大、是否已闭环"。
+-->
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI IE / Cost Mapping Entities (4)</title>
+    <description>IE 第四组：人机工效风险评估登记与闭环。</description>
+
+    <entity entity-name="CarpaiErgoAssessment" package-name="carpai.erp"
+            title="人机工效风险评估事件">
+        <field name="assessmentId" type="id"><description>评估记录主键</description></field>
+        <field name="facilityId" type="id"><description>工位/设备（软引用 Facility）</description></field>
+        <field name="lineId" type="id"><description>关联产线（软引用 CarpaiManufacturingLine，可空）</description></field>
+        <field name="opSeqId" type="numeric"><description>工序序号（如可归因，可空）</description></field>
+        <field name="workerUserLogin" type="id-vlong"><description>被评估操作者（账号软引用，可空=岗位评估）</description></field>
+        <field name="method" type="id"><description>评估方法：RULA/REBA/NIOSH/CUSTOM（方法留痕）</description></field>
+        <field name="score" type="numeric"><description>评估得分（[0,10]）</description></field>
+        <field name="riskLevel" type="id"><description>风险分级（服务端推导）：ERGO_RISK_LOW/MODERATE/HIGH/CRITICAL</description></field>
+        <field name="bodyRegions" type="very-long"><description>受影响部位（分号分隔，如 腰椎;右腕）</description></field>
+        <field name="statusId" type="id"><description>ERGO_ASSESS_OPEN/ERGO_ASSESS_CLOSED（缺省 OPEN）</description></field>
+        <field name="correctiveAction" type="very-long"><description>改善措施（闭环时建议填写）</description></field>
+        <field name="assessmentDate" type="date-time"><description>评估日期/时刻</description></field>
+        <field name="remarks" type="very-long"><description>备注</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="assessmentId"/>
+        <index name="CARPAI_IEC4_ERGO_FAC">
+            <index-field name="facilityId"/>
+            <index-field name="assessmentDate"/>
+        </index>
+        <index name="CARPAI_IEC4_ERGO_LINE">
+            <index-field name="lineId"/>
+            <index-field name="riskLevel"/>
+        </index>
+        <index name="CARPAI_IEC4_ERGO_RISK">
+            <index-field name="riskLevel"/>
+            <index-field name="statusId"/>
+        </index>
+    </entity>
+</entitymodel>

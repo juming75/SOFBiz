@@ -89,6 +89,8 @@ import type {
   IeDowntimeList,
   IeDowntimeQuery,
   IeUtilizationData,
+  IeErgoAssessmentList,
+  IeErgoAssessmentQuery,
   QcParetoQuery,
   QcParetoResult,
   QcStatsQuery,
@@ -226,6 +228,8 @@ export interface OrgAdapter {
     facilityId: string,
     query?: { windowFrom?: string; windowThru?: string }
   ): Promise<IeUtilizationData>
+  listIeErgoAssessments(query?: IeErgoAssessmentQuery): Promise<IeErgoAssessmentList>
+  saveIeErgoAssessment(payload: Record<string, unknown>): Promise<Record<string, unknown>>
 }
 
 export function resolveOrgAdapter(req: MedusaRequest): OrgAdapter {

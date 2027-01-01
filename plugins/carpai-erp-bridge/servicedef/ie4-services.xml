@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+<!--
+  IE 第四组服务（CarpaiIec4Services.groovy，IE-COST-4，spec：.trae/specs/ie-cost-mapping/spec-ie-cost-4.md）。
+  与 api/carpai.rest.xml 中 /ie/v1/* 追加资源对应；管理端 auth="true"（JWT/Basic 会话），
+  服务层角色校验（FULLADMIN / CARPAI_FAC_ADMIN 可写，其余登录会话只读）。
+  实体：CarpaiErgoAssessment（人机工效风险评估事件，riskLevel 统一 4 档自动推导）。
+  错误码（error-codes.md §2.21）：40315 非写权限、40446 产线不存在、40453 评估记录不存在、
+  42267 工厂/设备不存在、42273 评估参数非法。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+    <description>CarpAI IE Services (4): ergonomic risk assessment record and list</description>
+    <vendor>SOFBiz</vendor>
+    <version>1.0</version>
+
+    <!-- ============ 人机工效风险评估 ============ -->
+
+    <service name="carpaiIec4SaveErgoAssessment" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec4Services.groovy"
+            invoke="carpaiIec4SaveErgoAssessment">
+        <description>登记人机工效评估（assessmentId 空创建：facilityId/method/score/assessmentDate 必填；facility 不存在 42267；lineId 传则不存在 40446；method 非 RULA/REBA/NIOSH/CUSTOM 或 score 非数值/超 [0,10] 或 statusId 非法 42273；riskLevel 服务端统一 4 档推导（score&lt;3 LOW / 3≤s&lt;6 MODERATE / 6≤s&lt;8 HIGH / s≥8 CRITICAL），不接受调用方传入；statusId 缺省 ERGO_ASSESS_OPEN；创建 201 created=true）。更新按 assessmentId：不存在 40453，method/score 变更重推导 riskLevel，assessmentDate 空=不改。写权限 40315。</description>
+        <attribute name="assessmentId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="opSeqId" type="String" mode="IN" optional="true"/>
+        <attribute name="workerUserLogin" type="String" mode="IN" optional="true"/>
+        <attribute name="method" type="String" mode="IN" optional="true"/>
+        <attribute name="score" type="String" mode="IN" optional="true"/>
+        <attribute name="bodyRegions" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="correctiveAction" type="String" mode="IN" optional="true"/>
+        <attribute name="assessmentDate" type="String" mode="IN" optional="true"/>
+        <attribute name="remarks" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiIec4ListErgoAssessments" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiIec4Services.groovy"
+            invoke="carpaiIec4ListErgoAssessments">
+        <description>人机工效评估列表（facilityId/lineId/workerUserLogin/method/riskLevel/statusId 过滤 + assessmentDate 窗口 [windowFrom,windowThru]，倒置 42273 + 分页，assessmentDate DESC,score DESC）；riskSummary 对全量过滤集按 riskLevel 计数+pct（2 位小数）+ openCount（ERGO_ASSESS_OPEN 计数）+ total；assessmentId 传入返回单对象（items+count=1），不存在 40453。</description>
+        <attribute name="assessmentId" type="String" mode="IN" optional="true"/>
+        <attribute name="facilityId" type="String" mode="IN" optional="true"/>
+        <attribute name="lineId" type="String" mode="IN" optional="true"/>
+        <attribute name="workerUserLogin" type="String" mode="IN" optional="true"/>
+        <attribute name="method" type="String" mode="IN" optional="true"/>
+        <attribute name="riskLevel" type="String" mode="IN" optional="true"/>
+        <attribute name="statusId" type="String" mode="IN" optional="true"/>
+        <attribute name="windowFrom" type="String" mode="IN" optional="true"/>
+        <attribute name="windowThru" type="String" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="String" mode="IN" optional="true"/>
+        <attribute name="pageIndex" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+</services>

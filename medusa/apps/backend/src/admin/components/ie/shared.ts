@@ -7,6 +7,7 @@
 import type {
   IeCostVarianceList,
   IeDowntimeList,
+  IeErgoAssessmentList,
   IeInspectionList,
   IeLaborEfficiencyData,
   IeLineBalanceData,
@@ -36,6 +37,8 @@ export type {
   IeDowntimeItemView,
   IeDowntimeList,
   IeUtilizationData,
+  IeErgoAssessmentView,
+  IeErgoAssessmentList,
 } from "../../../modules/ofbiz-adapter/types"
 
 export const inputClass =
@@ -94,6 +97,27 @@ export const INSPECT_RESULT_LABEL: Record<string, string> = {
   INSPECT_RESULT_OK: "正常",
   INSPECT_RESULT_ABNORMAL: "异常",
   INSPECT_RESULT_REPAIR: "需维修",
+}
+
+// ── 人机工效（IE-COST-4，与 OFBiz CarpaiIecSupport 常量一致） ──
+
+export const ERGO_METHOD_LABEL: Record<string, string> = {
+  RULA: "RULA",
+  REBA: "REBA",
+  NIOSH: "NIOSH",
+  CUSTOM: "自定义",
+}
+
+export const ERGO_RISK_LABEL: Record<string, string> = {
+  ERGO_RISK_LOW: "低",
+  ERGO_RISK_MODERATE: "中",
+  ERGO_RISK_HIGH: "高",
+  ERGO_RISK_CRITICAL: "严重",
+}
+
+export const ERGO_ASSESS_STATUS_LABEL: Record<string, string> = {
+  ERGO_ASSESS_OPEN: "开放",
+  ERGO_ASSESS_CLOSED: "已闭环",
 }
 
 // ── 浏览器端请求（只带 Admin 会话 Cookie，鉴权在代理路由服务端完成） ──
@@ -208,6 +232,17 @@ export function listIeInspections(query: Record<string, string | number | undefi
 
 export function listIeDowntime(query: Record<string, string | number | undefined> = {}) {
   return ieFetch<IeDowntimeList>(`/admin/ie/downtime${buildQuery(query)}`)
+}
+
+export function listIeErgoAssessments(query: Record<string, string | number | undefined> = {}) {
+  return ieFetch<IeErgoAssessmentList>(`/admin/ie/ergo-assessments${buildQuery(query)}`)
+}
+
+export function saveIeErgoAssessment(payload: Record<string, unknown>) {
+  return ieFetch<Record<string, unknown>>(`/admin/ie/ergo-assessments`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
 }
 
 // ── 格式化工具 ──

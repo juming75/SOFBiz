@@ -354,6 +354,16 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 
 > 复用既有：`40315`（非写权限）、`40446`（产线不存在）、`42267`（IE 段通用参数非法，抽样/对账缺参/枚举/product 不存在沿用）、`42270`（OEE 族数据非法，线级 OEE 窗口/产量沿用）。`40445/40446..40450` 已占用，404xx 段从 40451 续接。
 
+### 2.21 IE 人机工效风险评估（IE-COST-4）错误码（2027-01-01 新增）
+
+接口前缀为 OFBiz `/rest/carpai/ie/v1/ergo-assessments[/{assessmentId}]`（评估列表 GET、登记/更新 POST、单查 GET），管理端 REST 会话鉴权 + 服务层写权限校验：`FULLADMIN` / `CARPAI_FAC_ADMIN` 可写，其余登录会话只读。实体 `CarpaiErgoAssessment`（新增，人机工效风险评估事件；method 留痕 RULA/REBA/NIOSH/CUSTOM，riskLevel 服务端统一 4 档推导 ERGO_RISK_LOW/MODERATE/HIGH/CRITICAL，statusId 开放/闭环 ERGO_ASSESS_OPEN/CLOSED）。spec：`.trae/specs/ie-cost-mapping/spec-ie-cost-4.md`。
+
+| HTTP | code | 场景 | 触发端 | 客户端处理 |
+|---|---|---|---|---|
+| 404 | `40453` | 人机工效评估记录（CarpaiErgoAssessment）按 assessmentId 更新/单查不存在 | OFBiz | 不重试；先经列表/单查核对 ID |
+| 422 | `42273` | IE4 参数非法：缺参（facilityId/method/score/assessmentDate）、method 非 RULA/REBA/NIOSH/CUSTOM、score 非数值或超 [0,10]、riskLevel/statusId 枚举非法、窗口倒置 | OFBiz | 不重试；按 message 修正参数后重试 |
+
+> 复用既有：`40315`（非写权限）、`40446`（产线不存在）、`42267`（工厂/设备不存在）。`40451/40452` 已占用（§2.20），404xx 段从 40453 续接。
 
 ## 3. 传输层错误（默认不进入业务信封）
 

@@ -133,6 +133,8 @@ import type {
   IeDowntimeList,
   IeDowntimeQuery,
   IeUtilizationData,
+  IeErgoAssessmentList,
+  IeErgoAssessmentQuery,
 } from "./types"
 import type {
   CostRateListResult,
@@ -1046,6 +1048,14 @@ class OfbizAdapterModuleService extends MedusaService({
     query?: { windowFrom?: string; windowThru?: string }
   ): Promise<IeUtilizationData> {
     return this.client.getIeUtilization(facilityId, query ?? {})
+  }
+
+  listIeErgoAssessments(query?: IeErgoAssessmentQuery): Promise<IeErgoAssessmentList> {
+    return this.client.listIeErgoAssessments(query ?? {})
+  }
+
+  saveIeErgoAssessment(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.client.saveIeErgoAssessment(payload)
   }
 }
 
