@@ -149,7 +149,6 @@ const SchedulingPage = () => {
 
   useEffect(() => {
     void loadAll()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const submitAssign = useCallback(async () => {
