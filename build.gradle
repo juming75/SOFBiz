@@ -221,6 +221,14 @@ tasks.withType(JavaCompile) {
 // full plugins/ source tree and is where this was first observed.
 tasks.withType(GroovyCompile) {
     groovyOptions.forkOptions.memoryMaximumSize = '2g'
+    // 固化 UTF-8 源码编码，避免依赖 worker JVM 默认字符集（Windows 中文环境为 GBK，
+    // 一旦依赖默认值，UTF-8 中文注释会被误读导致 compileGroovy 报 Unexpected character）。
+    // 注意：不要给 Groovy 源文件加 BOM——Groovy 编译器不剥离 BOM，会报 \ufeff。
+    groovyOptions.forkOptions.jvmArgs = [
+            '-Dfile.encoding=UTF-8',
+            '-Dgroovy.source.encoding=UTF-8'
+    ]
+    groovyOptions.encoding = 'UTF-8'
 }
 
 // Enables Zip larger than 4 GB and more than 65535 entries
