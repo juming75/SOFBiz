@@ -274,7 +274,9 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
 
     <!-- 1. 园区平台 Pull: 拉企业独立站快照
          GET /rest/content/website/{storeId}
-         园区平台 cron 或手动 sync 时调用 -->
+         园区平台 cron 或手动 sync 时调用。
+         鉴权：服务层验 Authorization: Bearer <HS256 JWT>（carpaiAuthToken 换发），缺失/无效 401，
+         carpai.api.secret 未配置一律 503（fail-closed）。 -->
     <resource name="website" path="/content/website/{storeId}">
         <!-- auth="false"：园区平台用 carpaiAuthToken 换取的 HS256 token 自校验，
              OFBiz 框架 JWT 只认 HS512/RSA，无法校验桥接自签 token -->
@@ -284,7 +286,8 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     </resource>
 
     <!-- 2. 园区平台 Pull: 拉店铺商品列表
-         GET /rest/carpai/store/{storeId}/products -->
+         GET /rest/carpai/store/{storeId}/products
+         鉴权：同 website，服务层验 Bearer HS256 token（fail-closed）。 -->
     <resource name="store-products" path="/store/{storeId}/products">
         <operation verb="get" produces="application/json" auth="false">
             <service name="carpaiListStoreProducts"/>
@@ -293,7 +296,9 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
 
     <!-- 3. SOFBiz → 园区平台 Push: 发布到园区
          POST /rest/carpai/publish-hook
-         触发方: SOFBiz Content CMS 的 "发布" 按钮 / 自动 Publish 事件 -->
+         触发方: SOFBiz Content CMS 的 "发布" 按钮 / 自动 Publish 事件（ECA 内部链路，免签）；
+         REST 手动触发属外部调用，须带 X-Signature/X-Timestamp HMAC 签名（与出站 webhook 同一约定），
+         carpai.park.webhook.secret 未配置一律 503（fail-closed）。 -->
     <resource name="publish-hook" path="/publish-hook">
         <operation verb="post" consumes="application/json" produces="application/json" auth="false">
             <service name="carpaiPublishToPark"/>
@@ -303,7 +308,8 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <!-- 3b. 园区平台 → SOFBiz: 回推自建独立站到 SOFBiz CMS
          POST /rest/carpai/receive-site
          园区平台用户在 admin 点"推送到 SOFBiz"时调用.
-         把自建的 title/about/products 等写回 OFBiz Content -->
+         把自建的 title/about/products 等写回 OFBiz Content。
+         鉴权：X-Signature/X-Timestamp HMAC 签名（与出站 webhook 同一约定），fail-closed。 -->
     <resource name="receive-site" path="/receive-site">
         <operation verb="post" consumes="application/json" produces="application/json" auth="false">
             <service name="carpaiReceiveSite"/>
@@ -927,6 +933,22 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
     <resource name="mes-spc" path="/mes/v1/spc">
         <operation verb="get" produces="application/json">
             <service name="carpaiMesSpc"/>
+        </operation>
+    </resource>
+
+    <!-- MES-TENANT-1 租户凭据管理（管理端 JWT + 服务层 FULLADMIN 校验；不进 MES HMAC 体系） -->
+    <resource name="mes-credentials" path="/mes/credentials">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiMesCredentialList"/>
+        </operation>
+        <operation verb="post" consumes="application/json" produces="application/json">
+            <service name="carpaiMesCredentialUpsert"/>
+        </operation>
+    </resource>
+
+    <resource name="mes-credential" path="/mes/credentials/{credentialId}">
+        <operation verb="delete" produces="application/json">
+            <service name="carpaiMesCredentialDisable"/>
         </operation>
     </resource>
 

@@ -22,6 +22,7 @@
 | 401 | `40104` | 直播写操作缺少登录上下文（OFBiz 服务层鉴权兜底，经统一业务信封返回） | OFBiz | 不重试；先完成登录/令牌换发 |
 | 401 | `40105` | 统一登录账号或密码不正确（含账号不存在/禁用前置校验统一提示，避免枚举） | OFBiz | 不重试；核对账号密码 |
 | 401 | `40106` | 统一登录身份绑定接口缺少管理员登录上下文（Medusa 管理端路由兜底，`POST /admin/erp/sso/bind`） | Medusa | 不重试；先以管理员身份登录商户后台 |
+| 401 | `40108` | 园区桥入站鉴权失败：读端点缺/坏/过期 Bearer HS256 token，或写端点缺 `X-Signature`/`X-Timestamp`、HMAC 校验失败、时间戳超 ±300s 窗 | OFBiz | 不重试；读端点重新走 `/rest/carpai/auth/token` 换发，写端点核对共享密钥与签名串（body+timestamp_ms） |
 | 403 | `40303` | 统一登录账号未分配 SOFBiz 业务角色（非 CARPAI_FACTORY/CARPAI_MERCHANT/CARPAI_BUYER）或账号已禁用 | OFBiz | 不重试；联系管理员分配角色/启用账号 |
 | 403 | `40301` | 登录用户无该店铺直播间写权限（非 admin 且非 `ProductStore.payToPartyId` 主体成员；经统一业务信封返回） | OFBiz | 不重试；使用店铺主体账号或 admin |
 | 404 | `40401` | 商品、价格或订单不存在（直播挂车时商品不存在也用此码） | OFBiz | 不重试；修正 ID 或转人工 |
@@ -66,7 +67,7 @@
 | 500 | `50001` | 未捕获异常（直播各服务的查询/写入异常统一收敛到此码，`message` 保留模块与操作上下文；Park 桥的拉取/发布/接收等内部异常也统一用此码） | 双方 | 可重试；连续失败告警 |
 | 502 | `50201` | OFBiz 调用上游园区平台被拒（webhook/发布返回非成功 HTTP 状态，`message` 带 responseCode） | OFBiz | 按上游返回修正鉴权/报文后重试；持续失败联系园区平台 |
 | 502 | `50202` | Medusa 代理层向 OFBiz 回写失败（管理端归因重试、统一登录身份绑定等代理回写接口返回，`record.last_error` / 响应 `message` 附原因） | Medusa | 可重试；持续失败检查 OFBiz 可用性与 `last_error` |
-| 503 | `50301` | Park 桥 SSO 共享密钥未配置，无法签发/校验 SSO token | OFBiz | 在 `carpai.properties` 配置 `carpai.park.sso.shared.secret` 后重试 |
+| 503 | `50301` | Park 桥共享密钥未配置，无法签发/校验：SSO token（`carpai.park.sso.secret`）、园区读端点 Bearer token（`carpai.api.secret`）、园区写端点入站 HMAC（`carpai.park.webhook.secret`），均 fail-closed | OFBiz | 在 `carpai.properties`/环境变量配置对应密钥后重试 |
 
 > 直播模块（`/rest/carpai/live/*`）的完整接口契约见
 > [../openapi/live-commerce.yaml](../openapi/live-commerce.yaml)，响应信封为
@@ -186,7 +187,7 @@
 
 ### 2.9 经销商模式与租户守卫（D1）错误码（2026-12-28 冻结）
 
-接口前缀为 OFBiz `/rest/carpai/tenant/*`（契约见 [../mappings/dealer-tenant-mode.md](../mappings/dealer-tenant-mode.md)），服务层守卫 `carpaiDealerDomainGuard` 经 `bizac.xml` 服务 ECA 在制造/人力等关闭域写服务执行前阻断；复用统一信封 `{ code, message, httpResponseStatus, data }`，拒绝事件写 `CarpaiAuthAudit(eventType='DLR_DOMAIN_DENY')`。
+接口前缀为 OFBiz `/rest/carpai/tenant/*`（契约见 [../mappings/dealer-tenant-mode.md](../mappings/dealer-tenant-mode.md)），服务层守卫 `carpaiDealerDomainGuard` 经 `bizac.xml` 服务 ECA 在制造/人力等关闭域写服务执行前阻断；复用统一信封 `{ code, message, httpResponseStatus, data }`，拒绝事件写 `CarpaiAuthAudit(eventType='DLR_DOMAIN_DENY')`。`ENFORCED_CLOSED_DOMAINS` 当前仅 `MANUFACTURING/HUMANRES`（curated 首批 9 条 ECA）；QC/MES/直播/订单域**不在**守卫口径内，逐域防线与残余风险登记见契约映射 §4.3（QC=经销商保留域+40312 角色闸门；MES=实例级 API Key+制造源头 ECA 拦截；直播/订单=开放域）。
 
 | HTTP | code | 场景 | 触发端 | 客户端处理 |
 |---|---|---|---|---|
@@ -247,9 +248,11 @@ MES 回传接口前缀为 OFBiz `/rest/carpai/mes/v1/*`（契约基址 `/ext/mes
 
 | HTTP | code | 场景 | 触发端 | 客户端处理 |
 |---|---|---|---|---|
-| 401 | `40107` | MES API Key 无效、HMAC 签名校验失败、`X-Timestamp` 超出 ±300s 时间窗或 `X-Nonce` 重放 | OFBiz | 不重试；核对密钥/签名串（body+timestamp）/时钟同步与 nonce 唯一性 |
+| 401 | `40107` | MES API Key 无效（含租户凭据模式下实例级全局 Key 已失效）、HMAC 签名校验失败、`X-Timestamp` 超出 ±300s 时间窗或 `X-Nonce` 重放 | OFBiz | 不重试；核对密钥/签名串（body+timestamp）/时钟同步与 nonce 唯一性 |
+| 403 | `40313` | MES 租户凭据回传/下发指向不属于该凭据租户的工单（`CarpaiMesCredential.partyId` 与工单厂商指派/facility 白名单三级锚点均不匹配，跨租户回传被拒；凭据表为空时实例级 Key 兼容期跳过本校验） | OFBiz | 不重试；核对 `X-Api-Key` 对应租户与工单归属，用本租户凭据重发 |
 | 404 | `40434` | MES 完工/质量/工时回报引用的工单（WorkEffort，经 `workEffortId` 或 MES `woId` 映射）不存在 | OFBiz | 不重试；先下发工单并确认同步档案后重放回报 |
 | 404 | `40435` | MES 同步档案（工单同步/回报台账/事件台账）不存在 | OFBiz | 不重试；核对档案 ID |
+| 404 | `40442` | MES 租户凭据按 credentialId 停用/查询不存在（`DELETE /mes/credentials/{credentialId}`） | OFBiz | 不重试；核对凭据 ID 或先 `GET /mes/credentials` |
 | 409 | `40917` | MES 回报幂等冲突：同 `Idempotency-Key`/`reportId`/`consumptionId`/`eventId` 但内容哈希不一致，或工单状态不允许该回报（如已完工再报完工） | OFBiz | 不重试；核对既有回报内容或刷新工单状态；内容一致的重放直接返回首次结果（非错误） |
 | 422 | `42260` | MES 回传参数非法（完工/工时/质量/物料消耗必填字段缺失、数量非正、`inspectionType` 不在 IQC/IPQC/OQC/FCT、`result` 不在 PASS/FAIL/REWORK、日期不可解析、事件信封缺 `eventId`/`eventType`/`payload`） | OFBiz | 不重试；按 `message` 修正回报体 |
 | 422 | `42261` | MES 物料消耗批次不存在或消耗后库存不足（`items[].productId` 无 `lotId` 批次档案，或 `quantity` 超过批次可用量） | OFBiz | 不重试；核对批次发料单与批次库存 |

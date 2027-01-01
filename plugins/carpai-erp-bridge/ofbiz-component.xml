@@ -36,6 +36,8 @@ under the License.
     <!-- 停机原因字典用 ext（现有库幂等 upsert）；seed 只在首次装库加载，运行库不会补 -->
     <entity-resource type="data" reader-name="ext" loader="main" location="data/CarpaiIecSeedData.xml"/>
     <entity-resource type="data" reader-name="ext" loader="main" location="data/WarehouseFoundationDealerDemoData.xml"/>
+    <!-- MES-TENANT-1 租户凭据演示（双主体双 Key 冒烟用；生产不装 ext） -->
+    <entity-resource type="data" reader-name="ext" loader="main" location="data/CarpaiMesCredentialDemoData.xml"/>
     <service-resource type="model" loader="main" location="servicedef/services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/aftersale-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/live-services.xml"/>
@@ -46,6 +48,8 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/seller-stocking-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/seller-compliance-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/dealer-tenant-services.xml"/>
+    <!-- ONB-1 平台商家入驻：申请/资质/审核/开店编排 -->
+    <service-resource type="model" loader="main" location="servicedef/merchant-onboarding-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/warehouse-foundation-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/purchase-cost-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/live-stock-policy-services.xml"/>
@@ -59,6 +63,7 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/ie2-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/ie3-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/ie4-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/org-services.xml"/>
     <service-resource type="eca" loader="main" location="servicedef/bizac.xml"/>
     <test-suite loader="main" location="testdef/push-e2e-tests.xml"/>
     <test-suite loader="main" location="testdef/live-services-tests.xml"/>
@@ -66,9 +71,14 @@ under the License.
     <test-suite loader="main" location="testdef/seller-stocking-tests.xml"/>
     <test-suite loader="main" location="testdef/seller-compliance-tests.xml"/>
     <test-suite loader="main" location="testdef/dealer-tenant-tests.xml"/>
+    <!-- ONB-1 商家入驻：申请/资质/审核/开店编排 -->
+    <test-suite loader="main" location="testdef/merchant-onboarding-tests.xml"/>
     <test-suite loader="main" location="testdef/facility-mapping-tests.xml"/>
     <test-suite loader="main" location="testdef/mes-tests.xml"/>
     <test-suite loader="main" location="testdef/qc-tests.xml"/>
+    <test-suite loader="main" location="testdef/org-tests.xml"/>
+    <!-- 园区桥入站鉴权：website/store-products Bearer token、publish-hook/receive-site HMAC 验签 -->
+    <test-suite loader="main" location="testdef/park-auth-tests.xml"/>
 
     <!-- SOFBiz 统一登录换票入口：/sso/control/login?ticket=... 建立 OFBiz Web 会话后跳 /webtools -->
     <webapp name="carpai-sso"

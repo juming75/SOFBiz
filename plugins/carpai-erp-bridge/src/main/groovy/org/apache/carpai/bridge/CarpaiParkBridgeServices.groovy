@@ -22,8 +22,19 @@
  *    Header: X-Signature: sha256=hex(hmac_sha256(body_utf8 + timestamp_ms, inbound_webhook_secret))
  *    Header: X-Timestamp: unix_ms (防重放 ±5min)
  *
+ * 入站鉴权 (fail-closed, 三套凭证各司其职):
+ *    - 读端点 /content/website、/store/{storeId}/products:
+ *      Authorization: Bearer <HS256 JWT>, 用 carpaiAuthToken 以 api_key/api_secret 换发,
+ *      服务层验签 (alg=HS256 + 常量时间比较 + exp/iat 时间窗 60 秒)
+ *    - 写端点 /publish-hook、/receive-site (园区平台侧发起):
+ *      Header: X-Signature: sha256=hex(hmac_sha256(body_utf8 + timestamp_ms, carpai.park.webhook.secret))
+ *      Header: X-Timestamp: unix_ms (正负 300s 时间窗)
+ *      CMS "发布到园区" 自动链路 (bizac ECA → carpaiPublishOnContentCommit → carpaiPublishToPark)
+ *      属内部调用, 不经过 HTTP, 不受影响; 内部调用约定见 carpaiPublishToPark。
+ *
  * 配置位置:
  *    - SOFBiz 对园区平台的 HMAC secret: carpai.properties → carpai.park.webhook.secret
+ *      (入站写端点验签复用同一共享密钥, 园区平台侧持有同一值即可签名)
  *    - SOFBiz 对园区平台的 base URL:   carpai.properties → carpai.park.base.url
  *    - 园区平台 inbound_webhook_secret: 存 sof_biz_integration.inbound_webhook_secret
  *      (由园区管理员在 admin 后台"企业映射"时生成, 然后粘贴到 SOFBiz carpai.properties)
@@ -138,6 +149,10 @@ Map carpaiAuthToken() {
  */
 Map carpaiGetWebsite() {
     try {
+        // 入站鉴权：园区平台须携带 carpaiAuthToken 换发的 HS256 Bearer token（fail-closed）
+        Map auth = verifyParkReadToken()
+        if (!auth.ok) return auth.fail
+
         String storeId = parameters.storeId
         if (!storeId) return carpaiFail(400, 40001, "缺少 storeId")
 
@@ -211,6 +226,10 @@ private void upsertNote(String noteId, String noteName, String info) {
  */
 Map carpaiListStoreProducts() {
     try {
+        // 入站鉴权：园区平台须携带 carpaiAuthToken 换发的 HS256 Bearer token（fail-closed）
+        Map auth = verifyParkReadToken()
+        if (!auth.ok) return auth.fail
+
         String storeId = parameters.storeId
         if (!storeId) return carpaiFail(400, 40001, "缺少 storeId")
 
@@ -304,10 +323,19 @@ Map carpaiListStoreProducts() {
  * 触发点: 两条路径都已接
  *   1. servicedef/bizac.xml 的 updateContent / createContent commit ECA → carpaiPublishOnContentCommit
  *      （Content 已发布且挂在 ProductStore 上时自动推送，按快照哈希幂等去重）
+ *      —— 内部调用，不经 HTTP，不进入入站验签
  *   2. 手动/运维: REST POST /rest/carpai/publish-hook（参数 storeId 或 productId）
+ *      —— 外部调用，须携带入站 HMAC 签名（X-Signature/X-Timestamp，见 verifyParkInboundHmac）
  */
 Map carpaiPublishToPark() {
     try {
+        // 入站鉴权：内部触发（ECA → carpaiPublishOnContentCommit 经 dispatcher 注入）免验签；
+        // 其余（REST 外部调用）必须携带 HMAC 签名，密钥未配置一律拒绝（fail-closed）
+        if (parameters.__internal != true) {
+            Map auth = verifyParkInboundHmac()
+            if (!auth.ok) return auth.fail
+        }
+
         String storeId = parameters.storeId
         String partyId = parameters.partyId
 
@@ -425,7 +453,9 @@ Map carpaiPublishOnContentCommit() {
         String storeId = safeField(content, 'productStoreId')
         if (!storeId) return carpaiOk([skipped: true, reason: 'content has no productStoreId'])
 
-        Map ctx = [storeId: storeId, partyId: safeField(content, 'partyId')]
+        // __internal=true 标记内部触发，carpaiPublishToPark 据此跳过入站验签
+        // （该入口本身在 park-services.xml 声明 auth="true"，dispatcher 注入的 userLogin 即登录态凭证）
+        Map ctx = [storeId: storeId, partyId: safeField(content, 'partyId'), __internal: true]
         if (parameters.userLogin) ctx.userLogin = parameters.userLogin
         Map result = dispatcher.runSync('carpaiPublishToPark', ctx)
         Debug.logInfo("CMS commit → park publish store=${storeId} ok=${result?.success} ${result?.message ?: ''}", 'CarpaiParkBridge')
@@ -453,6 +483,10 @@ Map carpaiPublishOnContentCommit() {
  */
 Map carpaiReceiveSite() {
     try {
+        // 入站鉴权：园区平台写端点，须携带 HMAC 签名（X-Signature/X-Timestamp，fail-closed）
+        Map auth = verifyParkInboundHmac()
+        if (!auth.ok) return auth.fail
+
         // REST(JSON) 运行时 snake_case 字段已由 makeValidContext 过滤进 parameters；
         // 仅当调用方显式传入原始 body 字符串时才自行解析（兼容旧 HTTP 直连形态）。
         Map body = parameters.body ? new groovy.json.JsonSlurper().parseText(parameters.body) : parameters
@@ -678,6 +712,112 @@ private static String computeHmacSha256(byte[] bodyBytes, byte[] tsBytes, String
     } catch (Exception e) {
         throw new RuntimeException("HMAC computation failed: ${e.message}", e)
     }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 入站鉴权（读端点 Bearer token / 写端点 HMAC 签名，均 fail-closed）
+// ──────────────────────────────────────────────────────────────────────
+
+/** 按请求头实际大小写取值：先 canonical，再全小写（与 CarpaiMesSupport.headerVal 一致）。
+ *  非 static：需访问脚本 binding 的 parameters（与 carpaiSso 等实例方法一致）。 */
+private String headerVal(String canonical) {
+    Object v = null
+    try {
+        v = parameters?.get(canonical)
+        if (v == null) v = parameters?.get(canonical.toLowerCase())
+    } catch (MissingPropertyException ignored) {
+        return null
+    }
+    return v ? v.toString() : null
+}
+
+/**
+ * 读端点鉴权：Authorization: Bearer <HS256 JWT>（carpaiAuthToken 以 api_key/api_secret 换发）。
+ * 验签规则与 carpaiSso 一致：alg=HS256、常量时间比较、exp/iat ±60s；
+ * 密钥 carpai.api.secret 未配置时一律拒绝（fail-closed，50301）。
+ * 返回 [ok: true] 或 [ok: false, fail: carpaiFail(...)]。
+ */
+private Map verifyParkReadToken() {
+    String authHeader = headerVal('Authorization')
+    String token = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : null
+    if (!token) {
+        token = parameters?.token?.toString()
+    }
+    if (!token) return [ok: false, fail: carpaiFail(401, 40101, "缺少 Authorization: Bearer <token>（先调 /rest/carpai/auth/token 换发）")]
+
+    String secret = readConfig('carpai.api.secret', '')
+    if (secret.isEmpty()) {
+        Debug.logError("carpai.api.secret 未配置，园区读端点拒绝所有请求（fail-closed）", 'CarpaiParkBridge')
+        return [ok: false, fail: carpaiFail(503, 50301, "API 凭证未配置")]
+    }
+
+    String[] parts = token.split('\\.')
+    if (parts.length != 3) return [ok: false, fail: carpaiFail(401, 40101, "token 格式错误")]
+
+    Map header
+    Map payload
+    try {
+        header = new JsonSlurper().parseText(
+                new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8))
+        payload = new JsonSlurper().parseText(
+                new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8))
+    } catch (Exception ignored) {
+        return [ok: false, fail: carpaiFail(401, 40101, "token 解码失败")]
+    }
+    if (header?.alg != 'HS256') return [ok: false, fail: carpaiFail(401, 40101, "不支持的签名算法: ${header?.alg}")]
+
+    String expectedSignature = hmacSha256Base64Url("${parts[0]}.${parts[1]}", secret)
+    if (!constantTimeEq(expectedSignature, parts[2])) return [ok: false, fail: carpaiFail(401, 40101, "token 签名无效")]
+
+    long now = System.currentTimeMillis() / 1000L
+    long skewSec = 60L
+    long iat = (payload?.iat ?: 0L) as Long
+    long exp = (payload?.exp ?: 0L) as Long
+    if (exp <= 0L || now > exp + skewSec) return [ok: false, fail: carpaiFail(401, 40102, "token 已过期")]
+    if (iat > now + skewSec) return [ok: false, fail: carpaiFail(401, 40102, "token 签发时间非法")]
+
+    return [ok: true]
+}
+
+/**
+ * 写端点鉴权：X-Signature: sha256=hex(hmac_sha256(body_utf8 + timestamp_ms, carpai.park.webhook.secret))
+ * + X-Timestamp: unix_ms（±300s 时间窗）。与出站 webhook 同一套签名约定与共享密钥，
+ * 园区平台侧持有同一 inbound_webhook_secret 即可签名。
+ * 密钥未配置时一律拒绝（fail-closed，50301）。
+ * 返回 [ok: true] 或 [ok: false, fail: carpaiFail(...)]。
+ */
+private Map verifyParkInboundHmac() {
+    String signature = headerVal('X-Signature')
+    String ts = headerVal('X-Timestamp')
+    if (!signature || !ts) {
+        return [ok: false, fail: carpaiFail(401, 40101, "缺少 X-Signature / X-Timestamp 签名头")]
+    }
+
+    String secret = readConfig('carpai.park.webhook.secret', '')
+    if (secret.isEmpty()) {
+        Debug.logError("carpai.park.webhook.secret 未配置，园区写端点拒绝所有请求（fail-closed）", 'CarpaiParkBridge')
+        return [ok: false, fail: carpaiFail(503, 50301, "园区 webhook 共享密钥未配置")]
+    }
+
+    long tsVal
+    try {
+        tsVal = Long.parseLong(ts.trim())
+    } catch (NumberFormatException ignored) {
+        return [ok: false, fail: carpaiFail(401, 40101, "X-Timestamp 非法")]
+    }
+    long nowMs = System.currentTimeMillis()
+    if (Math.abs(nowMs - tsVal) > 300_000L) {
+        return [ok: false, fail: carpaiFail(401, 40101, "X-Timestamp 超出 ±300s 时间窗")]
+    }
+
+    // 签名原文与出站约定一致：body 原始字节 + timestamp_ms 追加
+    String rawBody = parameters?.body instanceof String ? parameters.body : (parameters?.body?.toString() ?: '')
+    String expected = computeHmacSha256(rawBody.getBytes(StandardCharsets.UTF_8), ts.trim().getBytes(StandardCharsets.UTF_8), secret)
+    if (!constantTimeEq(expected, signature.replaceFirst('^sha256=', ''))) {
+        Debug.logWarning("park inbound hmac rejected: signature mismatch", 'CarpaiParkBridge')
+        return [ok: false, fail: carpaiFail(401, 40101, "签名校验失败")]
+    }
+    return [ok: true]
 }
 
 // ──────────────────────────────────────────────────────────────────────

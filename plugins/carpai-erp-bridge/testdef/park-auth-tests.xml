@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+园区桥入站鉴权切片回归（website/store-products Bearer HS256 token 验签、
+publish-hook/receive-site HMAC 签名验签、fail-closed 50301、内部 ECA 通道免签）。
+运行方式: gradle ofbiz 测试任务，component=carpai-erp-bridge，suitename=carpaipark。
+测试凭证由 setPropertyValueInMemory 注入，不依赖本地 carpai-bridge.properties。
+测试事务由 Jupiter 容器统一回滚，不做独立 JDBC 清理。
+-->
+<test-suite suite-name="carpaipark"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/test-suite.xsd">
+
+    <test-case case-name="parkAuth">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiParkAuthTests"/>
+    </test-case>
+</test-suite>

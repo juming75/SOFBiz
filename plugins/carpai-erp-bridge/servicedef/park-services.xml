@@ -44,11 +44,14 @@ under the License.
         <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
     </service>
 
-    <!-- 1. 企业独立站完整快照 GET /rest/carpai/content/website/{storeId} -->
+    <!-- 1. 企业独立站完整快照 GET /rest/carpai/content/website/{storeId}
+         入站鉴权：Authorization: Bearer <HS256 JWT>（carpaiAuthToken 换发），服务层验签 fail-closed -->
     <service name="carpaiGetWebsite" engine="groovy" auth="false" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
             invoke="carpaiGetWebsite">
         <attribute name="storeId" type="String" mode="IN" optional="true"/>
+        <attribute name="Authorization" type="String" mode="IN" optional="true"/>
+        <attribute name="authorization" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -56,11 +59,14 @@ under the License.
         <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
     </service>
 
-    <!-- 2. 店铺商品列表 GET /rest/carpai/store/{storeId}/products -->
+    <!-- 2. 店铺商品列表 GET /rest/carpai/store/{storeId}/products
+         入站鉴权：Authorization: Bearer <HS256 JWT>（carpaiAuthToken 换发），服务层验签 fail-closed -->
     <service name="carpaiListStoreProducts" engine="groovy" auth="false" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
             invoke="carpaiListStoreProducts">
         <attribute name="storeId" type="String" mode="IN" optional="true"/>
+        <attribute name="Authorization" type="String" mode="IN" optional="true"/>
+        <attribute name="authorization" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -68,13 +74,21 @@ under the License.
         <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
     </service>
 
-    <!-- 3. 发布独立站到园区平台 webhook POST /rest/carpai/publish-hook -->
+    <!-- 3. 发布独立站到园区平台 webhook POST /rest/carpai/publish-hook
+         入站鉴权：X-Signature/X-Timestamp HMAC 签名（与出站 webhook 同一约定）；
+         __internal 仅供 bizac ECA → carpaiPublishOnContentCommit 内部调用免签（REST 层无法伪造未声明参数） -->
     <service name="carpaiPublishToPark" engine="groovy" auth="false" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
             invoke="carpaiPublishToPark">
         <attribute name="storeId" type="String" mode="IN" optional="true"/>
         <attribute name="partyId" type="String" mode="IN" optional="true"/>
         <attribute name="productId" type="String" mode="IN" optional="true"/>
+        <attribute name="body" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="__internal" type="Boolean" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -82,7 +96,8 @@ under the License.
         <attribute name="success" type="Boolean" mode="OUT" optional="true"/>
     </service>
 
-    <!-- 3b. 园区平台回推独立站内容 POST /rest/carpai/receive-site（body 为 snake_case 契约） -->
+    <!-- 3b. 园区平台回推独立站内容 POST /rest/carpai/receive-site（body 为 snake_case 契约）
+         入站鉴权：X-Signature/X-Timestamp HMAC 签名（与出站 webhook 同一约定），fail-closed -->
     <service name="carpaiReceiveSite" engine="groovy" auth="false" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
             invoke="carpaiReceiveSite">
@@ -94,6 +109,10 @@ under the License.
         <!-- allow-html：独立站正文是 HTML 片段，需放开 < > 校验 -->
         <attribute name="about_html" type="String" mode="IN" optional="true" allow-html="any"/>
         <attribute name="products_html" type="String" mode="IN" optional="true" allow-html="any"/>
+        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
+        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
+        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
+        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
