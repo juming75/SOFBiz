@@ -14,7 +14,7 @@
 | `login.secret_key_string`（同上） | 必填 | 随机 64 位 | 是 | 会话加密密钥；不得与测试环境共用 |
 | `CARPAI_API_KEY` / `CARPAI_API_SECRET` | 必填 | 32+ 位随机串 | 是 | `/rest/carpai/auth/token` 园区换票凭证；`carpai-bridge.properties` 用 `__ENV__` 引用 |
 | `CARPAI_PARK_BASE_URL` | 推荐 | `https://park.example.com` | 否 | 园区平台 base URL |
-| `CARPAI_PARK_WEBHOOK_SECRET` | 必填（启用园区 webhook） | 随机 32+ 位 | 是 | SOFBiz → 园区 HMAC-SHA256 共享密钥 |
+| `CARPAI_PARK_WEBHOOK_SECRET` | 必填（启用园区 webhook） | 随机 32+ 位 | 是 | SOFBiz → 园区 HMAC-SHA256 共享密钥；**同时是园区入站写端点（`/publish-hook`、`/receive-site`）的验签密钥**——未配置时入站写请求一律 503/50301（fail-closed），园区平台侧须用同一密钥签 `X-Signature`/`X-Timestamp` |
 | `CARPAI_PARK_SSO_SECRET` | 必填（启用园区 SSO） | 随机 32+ 位 | 是 | 园区 HS256 JWT 验签密钥；未配置时 SSO 端点 fail-closed |
 | `OFBIZ_WEBHOOK_SECRET` | 必填（启用 M4 状态回写） | 随机 32+ 位 | 是 | 与 Medusa backend 同名变量一致；OFBiz 调 Medusa `/hooks/ofbiz/*` 的签名密钥 |
 | `CARPAI_LIVE_REDIS_URI` | 必填（多实例） | `redis://:pass@redis:6379/0` | 是 | 直播弹幕限流共享存储（O-2）；未配置时回落进程内限流，仅单实例有效 |
@@ -25,6 +25,26 @@
 | `SOFBIZ_UNIFIED_LOGIN_URL` | 必填（启用统一登录） | `https://www.example.com/login` | 否 | OFBiz `/webtools/control/login` 未登录 GET 与 Medusa SSO 跳转的统一登录地址；缺失时 OFBiz 登录页保持原生行为 |
 
 > 配置修改后必须同步到 `build/resources/main`（或重新构建）并重启 OFBiz；Groovy 服务不会热加载 `carpai-bridge.properties`。
+
+### 1.1 JVM / 连接池 / 线程参数固化（生产启动口径）
+
+> 生产/压测统一用 `scripts/prod/start-ofbiz-prod.ps1` 启动，禁止裸跑 `gradlew ofbiz`（默认 `-Xms128M -Xmx1024M` 仅开发机）。
+
+| 参数 | 固化位置 | 生产口径 | 说明 |
+|---|---|---|---|
+| JVM 堆 | `start-ofbiz-prod.ps1`（`OFBIZ_PROD_XMS`/`OFBIZ_PROD_XMX`） | 默认 `-Xms2G -Xmx4G`，Xms=Xmx 防扩堆抖动 | 按目标环境规格调整；4C8G 单机单实例建议 4G 上限 |
+| GC | 同上 | `-XX:+UseG1GC -XX:MaxGCPauseMillis=200` | 暂停目标 200ms；配合压测 p99 验收 |
+| OOM 排障 | 同上 | `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=runtime/logs` | 自动 dump，事后 MAT 分析 |
+| 反序列化防护 | 同上（脚本显式携带） | `-Djdk.serialFilter=maxarray=100000;maxdepth=20;maxrefs=1000;maxbytes=500000` | 与 build.gradle 默认一致；`-PjvmArgs` 会整体覆盖默认值，脚本必须带上 |
+| Java 17 强封装 | 同上 | 6 个 `--add-opens` + `--enable-native-access=ALL-UNNAMED` | 内嵌 Tomcat 10.1 / Groovy 5 / Spring 6 必需，缺一启动报错 |
+| Tomcat 工作线程 | `framework/catalina/ofbiz-component.xml` connector | `maxThreads=200`、`acceptCount=100`、`minSpareThreads=10`（Tomcat 默认值，仓库未改） | 双实例合计 400 工作线程；压测按此口径验证 |
+| DB 连接池（主库） | `framework/entity/config/entityengine.xml` `localpostgres` | `pool-minsize=2`、`pool-maxsize=30`、`idle-maxsize` 缺省=15（maxsize/2） | `blockWhenExhausted=true`，池耗尽时请求线程等待 `pool-sleeptime` |
+| DB 连接池（OLAP/租户） | 同上 `localpostgresolap` / `localpostgrestenant` | 10 / 5 | 三池合计 45；**双实例合计 90 < PostgreSQL `max_connections=100`**，余量给运维/监控 |
+| 服务引擎线程池 | `framework/service/config/serviceengine.xml` | 默认 `min-threads=2`、`max-threads=5`（JobPoller 异步任务） | REST 同步请求不占该池；如需提高异步任务并发再评估 |
+| 端口偏移 | `start-ofbiz-prod.ps1`（`OFBIZ_PORT_OFFSET`） | 单实例 `0`；双实例第二实例 `200` | 8089/8443 随之偏移，避免端口冲突 |
+
+> 连接池调整必须同步核对 PostgreSQL `max_connections`（默认 100）：任何实例数 × 45 不得 ≥ 该值；
+> 提高 `pool-maxsize` 前先在目标环境压测连接等待指标（`pool-sleeptime` 触发即池耗尽信号）。
 
 ## 2. Medusa backend（`medusa/apps/backend/.env`）
 
