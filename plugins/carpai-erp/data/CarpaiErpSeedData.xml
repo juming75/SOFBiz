@@ -545,9 +545,17 @@
     <SecurityGroup groupId="CARPAI_MERCHANT" groupName="SOFBiz Merchant" description="商户销售"/>
     <SecurityGroup groupId="CARPAI_BUYER" groupName="SOFBiz Buyer" description="采购商/消费者"/>
     <SecurityGroup groupId="CARPAI_PRC_APPROVER" groupName="SOFBiz Approver" description="价格例外审批人（低于进货价的人工确认）"/>
-    <!-- D1 经销商裁剪版权限组：仅进销存/成本/结算/渠道/卖家决策域，不授予 MANUFACTURING/HUMANRES/OFBTOOLS 等权限；
-         服务端另有租户模式守卫（CarpaiTenantProfile.tenantMode=DEALER + carpaiDealerDomainGuard ECA）做纵深防御 -->
+    <!-- D1 经销商裁剪版权限组：能登录 webtools·裁剪版。
+         授予 webtools 基础登录权限（OFBTOOLS_VIEW/WEBTOOLS_VIEW）+ 进销存/成本/结算 app 权限
+         （ORDERMGR_VIEW 采购销售订单 / FACILITY_VIEW 库存设施 / ACCOUNTING_VIEW 成本结算），
+         **不授予** MANUFACTURING_VIEW（制造）/ HUMANRES_VIEW（人力）→ webtools 导航条自动隐藏这两项；
+         服务端另有租户模式守卫（CarpaiTenantProfile.tenantMode=DEALER + carpaiDealerDomainGuard ECA）做纵深防御。 -->
     <SecurityGroup groupId="CARPAI_DEALER" groupName="SOFBiz Dealer (Trimmed ERP)" description="经销商裁剪版：进销存+成本+结算，关闭制造/人力域"/>
+    <SecurityGroupPermission groupId="CARPAI_DEALER" permissionId="OFBTOOLS_VIEW" fromDate="2026-12-28 00:00:00.0"/>
+    <SecurityGroupPermission groupId="CARPAI_DEALER" permissionId="WEBTOOLS_VIEW" fromDate="2026-12-28 00:00:00.0"/>
+    <SecurityGroupPermission groupId="CARPAI_DEALER" permissionId="ORDERMGR_VIEW" fromDate="2026-12-28 00:00:00.0"/>
+    <SecurityGroupPermission groupId="CARPAI_DEALER" permissionId="FACILITY_VIEW" fromDate="2026-12-28 00:00:00.0"/>
+    <SecurityGroupPermission groupId="CARPAI_DEALER" permissionId="ACCOUNTING_VIEW" fromDate="2026-12-28 00:00:00.0"/>
     <!-- admin 的 UserLoginSecurityGroup 必须在 loadAdminUserLogin 创建 admin 之后授予：
          REST-API / CARPAI_FACTORY / CARPAI_PRC_APPROVER，避免空库 ext 种子因外键 user_secgrp_user 失败 -->
 
