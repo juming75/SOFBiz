@@ -35,7 +35,10 @@ Map carpaiRecordPurchaseReceiptCost() {
         }
 
         String productId = receipt.getString('productId') ?: text(context.productId)
-        String facilityId = receipt.getString('facilityId') ?: text(context.facilityId)
+        // facilityId 来自 ECA 上下文或 receipt.inventoryItemId → InventoryItem.facilityId
+        GenericValue receiptInventoryItem = inventoryItemFor(receipt, context)
+        String facilityId = text(context.facilityId) ?:
+                receiptInventoryItem?.getString('facilityId')
         String orderId = receipt.getString('orderId') ?: text(context.orderId)
         String orderItemSeqId = receipt.getString('orderItemSeqId') ?: text(context.orderItemSeqId)
         String inventoryItemId = receipt.getString('inventoryItemId') ?: text(context.inventoryItemId)
@@ -78,8 +81,8 @@ Map carpaiRecordPurchaseReceiptCost() {
         }
 
         BigDecimal quantity = receipt.getBigDecimal('quantityAccepted') ?: decimalOrNull(context.quantityAccepted)
-        GenericValue inventoryItem = inventoryItemId ?
-                EntityQuery.use(delegator).from('InventoryItem').where('inventoryItemId', inventoryItemId).queryOne() : null
+        GenericValue inventoryItem = receiptInventoryItem ?: (inventoryItemId ?
+                EntityQuery.use(delegator).from('InventoryItem').where('inventoryItemId', inventoryItemId).queryOne() : null)
         BigDecimal unitCost = inventoryItem?.getBigDecimal('unitCost') ?:
                 decimalOrNull(context.unitCost) ?: decimalOrNull(context.orderCurrencyUnitPrice)
         if (quantity == null || quantity.signum() <= 0 || unitCost == null || unitCost.signum() < 0) {
@@ -335,8 +338,10 @@ private GenericValue resolveReceipt(Map context) {
     if (receiptId) {
         return EntityQuery.use(delegator).from('ShipmentReceipt').where('receiptId', receiptId).queryOne()
     }
+    // ShipmentReceipt 实体没有 facilityId 字段（仓库在 InventoryItem.facilityId 上），
+    // 按字段回退查询会抛 IllegalArgumentException，criteria 里只保留实体存在的字段
     Map<String, Object> criteria = [:]
-    for (String field in ['inventoryItemId', 'orderId', 'orderItemSeqId', 'productId', 'facilityId', 'shipmentId']) {
+    for (String field in ['inventoryItemId', 'orderId', 'orderItemSeqId', 'productId', 'shipmentId']) {
         String value = text(context[field])
         if (value) {
             criteria[field] = value
@@ -347,6 +352,13 @@ private GenericValue resolveReceipt(Map context) {
     }
     return EntityQuery.use(delegator).from('ShipmentReceipt').where(criteria)
             .orderBy('-datetimeReceived', '-receiptId').queryFirst()
+}
+
+/** ECA 上下文优先，其次 receipt 自带 inventoryItemId；查不到返回 null（facilityId 缺失走 markFailed 分支） */
+private GenericValue inventoryItemFor(GenericValue receipt, Map context) {
+    String invId = text(context.inventoryItemId) ?: receipt?.getString('inventoryItemId')
+    if (!invId) return null
+    return EntityQuery.use(delegator).from('InventoryItem').where('inventoryItemId', invId).queryOne()
 }
 
 private Map upsertBackfill(GenericValue existing, GenericValue receipt, Map values, Map context) {
