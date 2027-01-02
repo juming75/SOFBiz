@@ -61,6 +61,8 @@ tags:
     description: 主体-店铺-仓库角色映射与多仓底座
   - name: purchase-cost
     description: 采购收货成本自动回填、补偿与敏感成本快照
+  - name: merchant-onboarding
+    description: ONB-1 平台商家入驻申请、资质元数据、审核状态机与幂等开店编排
 
 paths:
   /carpai/products/{productId}:
@@ -2467,6 +2469,401 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  # ==================== ONB-1 平台商家入驻 /carpai/merchant/* ====================
+  /carpai/merchant/onboarding/config:
+    get:
+      tags: [merchant-onboarding]
+      operationId: getMerchantOnboardingConfig
+      summary: 招商配置（公开只读）：店型、资质清单、预设类目、协议占位与流程步骤
+      security: []
+      responses:
+        '200':
+          description: 招商配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingConfigEnvelope'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/merchant/applications:
+    post:
+      tags: [merchant-onboarding]
+      operationId: createMerchantApplication
+      summary: 创建入驻申请；默认 DRAFT，submit=true 时校验通过后直接提交
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantApplicationSaveRequest'
+      responses:
+        '201':
+          description: 草稿已创建（submit=true 且通过校验时返回 SUBMITTED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/merchant/applications/mine:
+    get:
+      tags: [merchant-onboarding]
+      operationId: listMyMerchantApplications
+      summary: 当前经办人名下的入驻申请列表（PII 掩码）
+      responses:
+        '200':
+          description: 我的申请
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /carpai/merchant/applications/{applicationNo}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    get:
+      tags: [merchant-onboarding]
+      operationId: getMerchantApplication
+      summary: 申请详情；申请人看掩码视图，审核员看明文全量
+      responses:
+        '200':
+          description: 申请详情（含类目、资质、审核流水）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationDetailEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [merchant-onboarding]
+      operationId: updateMerchantApplication
+      summary: 修改草稿或待补正申请（仅申请人本人；DRAFT/SUPPLEMENT 状态）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantApplicationSaveRequest'
+      responses:
+        '200':
+          description: 更新后的申请
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /carpai/merchant/applications/{applicationNo}/submit:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    post:
+      tags: [merchant-onboarding]
+      operationId: submitMerchantApplication
+      summary: 草稿正式提交（DRAFT→SUBMITTED）；执行必填、USCC 校验位、营业执照与在途 USCC 冲突检查
+      responses:
+        '200':
+          description: 已提交
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 状态不允许提交或 USCC 已存在在途申请（code=40916）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: 提交校验失败（code=42259，message 为全部字段错误，分号连接）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /carpai/merchant/applications/{applicationNo}/supplement:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    post:
+      tags: [merchant-onboarding]
+      operationId: resubmitMerchantSupplement
+      summary: 补正后重新提交（SUPPLEMENT→SUBMITTED），可携带修改后的主体字段
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantApplicationSaveRequest'
+      responses:
+        '200':
+          description: 重新提交成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /carpai/merchant/qualifications:
+    post:
+      tags: [merchant-onboarding]
+      operationId: registerMerchantQualification
+      summary: 登记资质件元数据（ONB-1 不接收文件流；仅 pdf/jpg/png、≤10MB 元数据校验）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualificationRegisterRequest'
+      responses:
+        '201':
+          description: 资质元数据已登记
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantQualificationEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /carpai/merchant/applications/{applicationNo}/qualifications:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    get:
+      tags: [merchant-onboarding]
+      operationId: listMerchantQualifications
+      summary: 列出申请下的资质件元数据
+      responses:
+        '200':
+          description: 资质列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantQualificationListEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /carpai/merchant/review/applications:
+    get:
+      tags: [merchant-onboarding]
+      operationId: listMerchantReviewQueue
+      summary: 审核队列（仅 CARPAI_ONB_REVIEWER/FULLADMIN）；支持 status/storeType/keyword/page/pageSize
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/MerchantApplicationStatus'
+        - name: storeType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/MerchantStoreType'
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 审核队列分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantReviewQueueEnvelope'
+        '403':
+          description: 非审核员访问（code=40311）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /carpai/merchant/review/applications/{applicationNo}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    get:
+      tags: [merchant-onboarding]
+      operationId: getMerchantReviewDetail
+      summary: 审核详情（明文主体 + 类目 + 资质 + 审核流水）
+      responses:
+        '200':
+          description: 审核详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationDetailEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /carpai/merchant/review/applications/{applicationNo}/accept:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    post:
+      tags: [merchant-onboarding]
+      operationId: acceptMerchantApplication
+      summary: 受理申请（SUBMITTED→REVIEWING）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewActionRequest'
+      responses:
+        '200':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /carpai/merchant/review/applications/{applicationNo}/supplement-request:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    post:
+      tags: [merchant-onboarding]
+      operationId: requestMerchantSupplement
+      summary: 要求补正（REVIEWING→SUPPLEMENT），comment 必填
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewActionRequest'
+      responses:
+        '200':
+          description: 已退回补正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /carpai/merchant/review/applications/{applicationNo}/approve:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    post:
+      tags: [merchant-onboarding]
+      operationId: approveMerchantApplication
+      summary: 审核通过并执行幂等开店编排（REVIEWING/PROV_FAILED→APPROVED→ACTIVE/PROV_FAILED）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewActionRequest'
+      responses:
+        '200':
+          description: 审核通过且开店成功（data.provisioned=true）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantProvisionEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          description: 开店编排失败，申请落 PROV_FAILED，可用 provision-retry 重试（code=50001）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /carpai/merchant/review/applications/{applicationNo}/reject:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    post:
+      tags: [merchant-onboarding]
+      operationId: rejectMerchantApplication
+      summary: 驳回申请（SUBMITTED/REVIEWING/SUPPLEMENT→REJECTED），comment 必填
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewActionRequest'
+      responses:
+        '200':
+          description: 已驳回
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantApplicationEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /carpai/merchant/review/applications/{applicationNo}/provision-retry:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationNo'
+    post:
+      tags: [merchant-onboarding]
+      operationId: retryMerchantProvision
+      summary: 开店编排失败/卡单后的幂等重试（APPROVED/PROVISIONING/PROV_FAILED）
+      responses:
+        '200':
+          description: 重试完成；成功时 data.application.statusId=ACTIVE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantProvisionEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
 components:
   parameters:
     ProductId:
@@ -2483,6 +2880,15 @@ components:
       schema:
         type: string
         example: 0f8fad5b-d9cb-469f-a165-70867728950e
+    ApplicationNo:
+      name: applicationNo
+      in: path
+      required: true
+      description: 入驻申请单号，形如 MA20261230000001
+      schema:
+        type: string
+        maxLength: 30
+        example: MA20261230000001
 
   securitySchemes:
     ofbizBasic:
@@ -4121,3 +4527,304 @@ components:
                   items:
                     $ref: '#/components/schemas/TenantProfile'
                 count: {type: integer}
+
+    # ==================== ONB-1 商家入驻 ====================
+    MerchantApplicationStatus:
+      type: string
+      enum: [DRAFT, SUBMITTED, REVIEWING, SUPPLEMENT, APPROVED, REJECTED, PROVISIONING, ACTIVE, PROV_FAILED]
+      description: 入驻申请状态机；迁移规则见 contracts/mappings/merchant-onboarding.md
+
+    MerchantStoreType:
+      type: string
+      enum: [FACTORY, DEALER, CATEGORY]
+      description: 工厂品牌店 / 授权经销店 / 工业品专营店
+
+    ApplicationCategory:
+      type: object
+      properties:
+        categoryCode: {type: string, example: SEN}
+        categoryName: {type: string, example: 传感器}
+
+    MerchantQualification:
+      type: object
+      properties:
+        qualificationId: {type: string}
+        applicationId: {type: string}
+        qualType:
+          type: string
+          enum: [BUSINESS_LICENSE, LEGAL_ID, BANK_PERMIT, BRAND_AUTH, INDUSTRY_LICENSE, OTHER]
+        fileName: {type: string, example: business-license.pdf}
+        mimeType: {type: string, example: application/pdf}
+        fileSize: {type: [integer, 'null'], format: int64, description: 字节，上限 10485760}
+        contentLocation: {type: [string, 'null'], description: ONB-2 受控存储通道返回；ONB-1 可空}
+        fileHashSha256: {type: [string, 'null']}
+        statusId: {type: string, example: VALID}
+        expireDate: {type: [string, 'null'], format: date-time}
+        reviewNote: {type: [string, 'null']}
+        createdByUserLogin: {type: [string, 'null']}
+        createdDate: {type: [string, 'null'], format: date-time}
+
+    ReviewLogEntry:
+      type: object
+      properties:
+        reviewLogId: {type: string}
+        applicationId: {type: string}
+        action:
+          type: string
+          enum: [DRAFT_SAVE, SUBMIT, RESUBMIT, ACCEPT, SUPPLEMENT_REQUEST, APPROVE, REJECT, PROVISION, PROVISION_RETRY]
+        fromStatusId: {type: [string, 'null']}
+        toStatusId: {type: [string, 'null']}
+        operatorUserLoginId: {type: [string, 'null']}
+        operatorRole: {type: [string, 'null'], enum: [APPLICANT, REVIEWER, SYSTEM, null]}
+        comment: {type: [string, 'null']}
+        createdStamp: {type: [string, 'null'], format: date-time}
+
+    MerchantApplication:
+      type: object
+      properties:
+        applicationId: {type: string}
+        applicationNo: {type: string, example: MA20261230000001}
+        applicantUserLoginId: {type: [string, 'null']}
+        contactPartyId: {type: [string, 'null']}
+        merchantPartyId: {type: [string, 'null'], description: 审核通过开店后回填的企业 Party}
+        shopName: {type: [string, 'null'], example: 明玺工业品专营店}
+        storeType:
+          type: [string, 'null']
+          enum: [FACTORY, DEALER, CATEGORY, null]
+        uscc: {type: [string, 'null'], description: 18 位统一社会信用代码（GB32100 校验位）}
+        businessLicenseNo: {type: [string, 'null']}
+        enterpriseName: {type: [string, 'null']}
+        legalPersonName: {type: [string, 'null']}
+        registeredAddress: {type: [string, 'null']}
+        contactName: {type: [string, 'null']}
+        contactPhone: {type: [string, 'null']}
+        contactEmail: {type: [string, 'null']}
+        brandNames: {type: [string, 'null'], description: 逗号分隔的经营品牌}
+        categoryCodes: {type: [string, 'null'], description: 逗号分隔的预设类目码}
+        agreementAccepted: {type: [string, 'null'], enum: [Y, N, null]}
+        statusId:
+          allOf:
+            - $ref: '#/components/schemas/MerchantApplicationStatus'
+        submittedAt: {type: [string, 'null'], format: date-time}
+        reviewedAt: {type: [string, 'null'], format: date-time}
+        decidedAt: {type: [string, 'null'], format: date-time}
+        activatedAt: {type: [string, 'null'], format: date-time}
+        reviewerUserLoginId: {type: [string, 'null']}
+        reviewComment: {type: [string, 'null']}
+        supplementNote: {type: [string, 'null']}
+        provisionRef:
+          type: [string, 'null']
+          description: 开店产物 JSON 快照（merchantPartyId/sellerGroup/tenantProfileId/productStoreId/storeProfileHint）
+        provisionError: {type: [string, 'null']}
+        createdDate: {type: [string, 'null'], format: date-time}
+        lastUpdatedStamp: {type: [string, 'null'], format: date-time}
+
+    MerchantApplicationDetail:
+      allOf:
+        - $ref: '#/components/schemas/MerchantApplication'
+        - type: object
+          properties:
+            categories:
+              type: array
+              items:
+                $ref: '#/components/schemas/ApplicationCategory'
+            qualifications:
+              type: array
+              items:
+                $ref: '#/components/schemas/MerchantQualification'
+            logs:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReviewLogEntry'
+
+    MerchantApplicationSaveRequest:
+      type: object
+      description: 创建/更新/补正重提共用；草稿场景全部可选，提交时由服务端按状态机校验必填
+      properties:
+        shopName: {type: string, maxLength: 120}
+        storeType:
+          $ref: '#/components/schemas/MerchantStoreType'
+        uscc: {type: string, maxLength: 18, example: 91310120MA1FL3XY2K}
+        businessLicenseNo: {type: string, maxLength: 60}
+        enterpriseName: {type: string, maxLength: 200}
+        legalPersonName: {type: string, maxLength: 60}
+        registeredAddress: {type: string, maxLength: 255}
+        contactName: {type: string, maxLength: 60}
+        contactPhone: {type: string, maxLength: 30}
+        contactEmail: {type: string, format: email, maxLength: 120}
+        brandNames: {type: string, maxLength: 255}
+        categoryCodes:
+          type: string
+          description: 逗号分隔类目码，如 SEN,CBL
+          example: SEN,CBL
+        categoryNames:
+          type: string
+          description: 与 categoryCodes 同序的逗号分隔类目名；缺省时用预设名或类目码
+        agreementAccepted:
+          type: string
+          enum: [Y, N, 'true', 'false', '1', '0']
+        submit:
+          type: boolean
+          default: false
+          description: 仅创建接口使用；true 时建草稿后立即尝试提交
+
+    QualificationRegisterRequest:
+      type: object
+      required: [applicationNo, qualType, fileName]
+      properties:
+        applicationNo: {type: string, example: MA20261230000001}
+        qualType:
+          type: string
+          description: 短码（BUSINESS_LICENSE）或枚举 ID（MQT_BUSINESS_LICENSE）均可
+        fileName: {type: string, maxLength: 255}
+        mimeType:
+          type: string
+          enum: [application/pdf, image/jpeg, image/png, image/jpg]
+        fileSize: {type: integer, format: int64, minimum: 0, maximum: 10485760}
+        contentLocation: {type: string, maxLength: 500}
+        fileHashSha256: {type: string, maxLength: 128}
+        expireDate: {type: string, format: date-time}
+
+    ReviewActionRequest:
+      type: object
+      properties:
+        comment:
+          type: string
+          maxLength: 1000
+          description: 补正要求/驳回时必填；受理/通过时可选
+
+    OnboardingConfig:
+      type: object
+      properties:
+        storeTypes:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { $ref: '#/components/schemas/MerchantStoreType' }
+              enumId: {type: string, example: MST_CATEGORY}
+              name: {type: string}
+              tmallMapping: {type: string}
+              requiredQualTypes:
+                type: array
+                items: {type: string}
+              description: {type: string}
+        qualTypes:
+          type: array
+          items:
+            type: object
+            properties:
+              code: {type: string}
+              enumId: {type: string}
+              name: {type: string}
+        categoryPresets:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApplicationCategory'
+        agreement:
+          type: object
+          properties:
+            version: {type: string, example: ONB-1-DRAFT}
+            title: {type: string}
+            acceptedRequired: {type: boolean}
+        feeNote: {type: string}
+        processSteps:
+          type: array
+          items: {type: string}
+
+    OnboardingConfigEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OnboardingConfig'
+
+    MerchantApplicationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                application:
+                  $ref: '#/components/schemas/MerchantApplication'
+
+    MerchantApplicationDetailEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                application:
+                  $ref: '#/components/schemas/MerchantApplicationDetail'
+
+    MerchantApplicationListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                applications:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/MerchantApplication'
+                count: {type: integer}
+
+    MerchantReviewQueueEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                applications:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/MerchantApplication'
+                total: {type: integer}
+                page: {type: integer}
+                pageSize: {type: integer}
+
+    MerchantQualificationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                qualification:
+                  $ref: '#/components/schemas/MerchantQualification'
+
+    MerchantQualificationListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                qualifications:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/MerchantQualification'
+
+    MerchantProvisionEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                application:
+                  $ref: '#/components/schemas/MerchantApplication'
+                provisioned: {type: boolean, description: approve 首次开通成功时为 true}
+                replayed: {type: boolean, description: provision-retry 重放时为 false（当前实现返回最新视图）}
