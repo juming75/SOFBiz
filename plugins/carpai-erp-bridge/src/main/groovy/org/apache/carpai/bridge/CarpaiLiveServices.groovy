@@ -657,15 +657,17 @@ Map carpaiLiveDeleteCue() {
 // 工业品参数/价格/认证话术只有 REVIEWED/PUBLISHED（且非 STALE）才允许进公共音轨（carpaiLiveRunCue 校验）。
 // ──────────────────────────────────────────────────────────────────────
 
-/** 平台支持语种白名单（storefront 已注册 21 语，方案 §5）；不在表内的 locale 返回 422/42262 */
-private static final List<String> CARPAI_LIVE_LOCALES = [
-        'zh-CN', 'en-US', 'fr-FR', 'ru-RU', 'vi-VN', 'th-TH', 'km-KH', 'lo-LA', 'de-DE',
-        'my-MM', 'ar', 'sw', 'kk-KZ', 'ky-KG', 'tg-TJ', 'tk-TM', 'uz-UZ', 'az-AZ', 'mn-MN',
-        'hy-AM', 'fa-IR'
-]
+/* 平台支持语种白名单（storefront 已注册 21 语，方案 §5）；不在表内的 locale 返回 422/42262。
+ * 注意：脚本式服务文件顶层不能声明带 private/static 修饰的变量（Groovy 编译器报 invalid modifier），
+ * 且引擎经 invokeMethod 直接调用服务方法、不会执行顶层语句，故常量以私有方法内联。 */
+private List<String> carpaiLiveLocales() {
+    return ['zh-CN', 'en-US', 'fr-FR', 'ru-RU', 'vi-VN', 'th-TH', 'km-KH', 'lo-LA', 'de-DE',
+            'my-MM', 'ar', 'sw', 'kk-KZ', 'ky-KG', 'tg-TJ', 'tk-TM', 'uz-UZ', 'az-AZ', 'mn-MN',
+            'hy-AM', 'fa-IR']
+}
 
 private boolean isValidLocale(String locale) {
-    return locale != null && CARPAI_LIVE_LOCALES.contains(locale)
+    return locale != null && carpaiLiveLocales().contains(locale)
 }
 
 /** GET /rest/carpai/live/cues/{scriptCueId}/i18n?locale=xx — 查询 cue 译文（可按 locale 过滤） */
@@ -819,7 +821,10 @@ Map carpaiLiveDeleteCueI18n() {
 // 3.6 直播多语术语库（方案 §6.3）
 // ──────────────────────────────────────────────────────────────────────
 
-private static final List<String> CARPAI_GLOSSARY_DOMAINS = ['GENERAL', 'PACKAGING', 'CONNECTED_VEHICLE', 'DRONE', 'UGV', 'TEXTILE']
+/* 直播多语术语库支持的领域（脚本式文件顶层不能声明带修饰符的变量，以私有方法内联，见 carpaiLiveLocales 注释） */
+private List<String> carpaiGlossaryDomains() {
+    return ['GENERAL', 'PACKAGING', 'CONNECTED_VEHICLE', 'DRONE', 'UGV', 'TEXTILE']
+}
 
 /** GET /rest/carpai/live/i18n/glossary — 术语查询，可按 sourceLang/targetLang/domainId/statusId/sourceTerm 过滤 */
 Map carpaiLiveListGlossary() {
@@ -851,7 +856,7 @@ Map carpaiLiveCreateGlossary() {
         }
         if (!isValidLocale(sourceLang) || !isValidLocale(targetLang)) return fail(422, 42262, 'locale 不在平台支持语种表内')
         String domainId = parameters.domainId?.toString()?.trim() ?: 'GENERAL'
-        if (!(domainId in CARPAI_GLOSSARY_DOMAINS)) return fail(422, 42262, "domainId 非法: ${domainId}")
+        if (!(domainId in carpaiGlossaryDomains())) return fail(422, 42262, "domainId 非法: ${domainId}")
         String statusId = parameters.statusId?.toString()?.trim() ?: 'GL_DRAFT'
         if (!(statusId in ['GL_DRAFT', 'GL_REVIEWED', 'GL_RETIRED'])) return fail(422, 42262, "statusId 非法: ${statusId}")
 
@@ -2207,7 +2212,9 @@ Map carpaiLiveRobotReply() {
         if (deniedReply != null) return deniedReply
         String question = parameters.content?.toString()?.trim()
         if (!question) return fail(400, 40001, '缺少 content')
-        // 阶段 2 契约化：观众 locale（策略 A 回复语言）。缺省跟随房间机器人配置；显式传入须在平台语种白名单内
+        // 阶段 2 契约化：观众 locale（策略 A 回复语言）。缺省跟随房间机器人配置；显式传入须在平台语种白名单内。
+        // toString() 兜底：dispatcher 会向子服务上下文注入 java.util.Locale 类型的 "locale" 键，
+        // 直接按 String 校验会误判类型并 422
         String requestLocale = parameters.locale?.toString()?.trim()
         if (requestLocale && !isValidLocale(requestLocale)) {
             return fail(422, 42262, "不支持的 locale: ${requestLocale}")
