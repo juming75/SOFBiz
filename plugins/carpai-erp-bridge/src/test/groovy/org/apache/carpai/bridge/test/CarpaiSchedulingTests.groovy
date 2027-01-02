@@ -264,8 +264,8 @@ class CarpaiSchedulingTests implements JupiterTestHelper {
         ])
         String weA = createPromisedWorkEffort("UT-PS-PUB-A-${suffix}", windowFrom)
         String weB = createPromisedWorkEffort("UT-PS-PUB-B-${suffix}", windowFrom)
-        // 未指派工序用「不存在的工位」表达：workstationId 实体字段可空，
-        // GenericValue 回读会把 null 折叠成缺省值，无法据空值判定未指派
+        // 未指派工序用「不存在的工位」表达：GenericValue 缺省值折叠使其不可按空值判定，
+        // 但 writePromisedDates 以工位主数据存在性判定未指派，"不存在的工位 id" 同样落入跳过分支
         String wsA = createActiveWorkstation("UT-PS-WS-A-${suffix}")
         createOpDetail(planId, weA, 'UT-PS-OPD-A', windowFrom, new BigDecimal('0'), new BigDecimal('8'), wsA)
         createOpDetail(planId, weB, 'UT-PS-OPD-B', windowFrom, new BigDecimal('0'), new BigDecimal('8'),
