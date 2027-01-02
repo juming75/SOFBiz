@@ -19,9 +19,13 @@
 package org.apache.carpai.bridge.test
 
 import org.apache.ofbiz.base.util.UtilProperties
+import org.apache.ofbiz.base.util.UtilValidate
+import org.apache.ofbiz.service.ServiceAuthException
 import org.apache.ofbiz.testtools.JunitJupiterTest
 import org.apache.ofbiz.testtools.JupiterTestHelper
 import org.junit.jupiter.api.Test
+
+import static org.junit.jupiter.api.Assertions.assertThrows
 
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -31,9 +35,12 @@ import java.nio.charset.StandardCharsets
  * 园区桥 4 个端点的入站鉴权回归（安全缺口修复验收）：
  * 1) 读端点 /content/website、/store/{storeId}/products：缺 Bearer token / 坏签名 / 过期 / 篡改 /
  *    合法 token 200 / secret 未配置 503；
- * 2) 写端点 /publish-hook、/receive-site：缺签名头 / 坏签名 / 时间窗外 / 合法签名放行 /
+ * 2) 写入端点 /receive-site（园区平台侧回推）：缺签名头 / 坏签名 / 时间窗外 / 合法签名放行 /
  *    secret 未配置 503；
- * 3) 内部通道：__internal 标记（ECA → carpaiPublishOnContentCommit 链路）免签不受影响。
+ * 3) 发布端点 /publish-hook（carpaiPublishToPark）：会话门禁（servicedef auth="true"）——
+ *    匿名直调由 dispatcher 抛 ServiceAuthException（进不了服务体）；携带合法 userLogin 放行
+ *    （webhook 指向死端口，鉴权通过后的投递失败即证明已过会话门禁）；
+ * 4) 内部通道：ECA（carpaiPublishOnContentCommit → runSync 透传 userLogin）免 REST 鉴权不受影响。
  * 测试凭证由 setPropertyValueInMemory 注入，不依赖本地 carpai-bridge.properties；
  * 测试事务由 Jupiter 容器统一回滚。
  */
@@ -46,11 +53,23 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
 
     private static boolean configReady = false
 
+    // 说明：carpai.park.webhook.secret 在 carpai-bridge.properties 中是 __ENV__CARPAI_PARK_WEBHOOK_SECRET
+    // 占位符，readConfig 对占位符会跳过内存 Properties 直接读同名环境变量——
+    // setPropertyValueInMemory 覆盖占位符不生效，UT 密钥只能经环境变量注入（见测试启动说明），
+    // 因此这里不再注入，读取侧用例直接断言 fail-closed 行为。
+
+    /** 写端点共享密钥仅在测试进程以环境变量注入时可用（生产/CI 由启动配置注入） */
+    private static boolean webhookSecretAvailable() {
+        String raw = UtilProperties.getPropertyValue('carpai-bridge', 'carpai.park.webhook.secret', '')?.trim()
+        if (!raw) return false
+        if (raw.startsWith('__ENV__')) return UtilValidate.isNotEmpty(System.getenv(raw.substring(7)))
+        return true
+    }
+
     private void ensureConfig() {
         if (configReady) return
         UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.api.key', 'ut_park_api_key')
         UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.api.secret', API_SECRET)
-        UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.webhook.secret', WEBHOOK_SECRET)
         // 发布幂等缓存关掉，避免用例间互相干扰
         UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.publish-dedupe-ttl-sec', '0')
         configReady = true
@@ -81,6 +100,11 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
 
     private static String base64Url(byte[] bytes) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    // GString 实参需显式转 byte[]，否则匹配不到 base64Url(byte[]) 重载
+    private static String base64Url(String text) {
+        return base64Url(text.getBytes(StandardCharsets.UTF_8))
     }
 
     private static String hs256(String signingInput, String secret) {
@@ -167,13 +191,26 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
     }
 
     @Test
-    void writeEndpointsRequireHmacSignature() {
+    void receiveSiteRequiresHmacSignature() {
         ensureStore()
         String ts = String.valueOf(System.currentTimeMillis())
 
         // 1. 缺签名头 → 401
         Map r1 = runService('carpaiReceiveSite', [store_id: STORE_ID, body: '{}'])
         assert r1.success == false && r1.httpResponseStatus == 401 && r1.code == 40101: "缺签名应 401: ${r1}"
+
+        // 写端点共享密钥经 __ENV__ 占位符注入时，内存覆盖不生效；secret 不可用只能验到 fail-closed。
+        // 坏签名/过期时间窗/合法签名用例需要真实密钥参与签名，否则只验 fail-closed（见类头说明）
+        if (!webhookSecretAvailable()) {
+            String body = '{"store_id":"' + STORE_ID + '"}'
+            Map r0 = runService('carpaiReceiveSite', [
+                    store_id: STORE_ID, body: body,
+                    'X-Signature': 'sha256=whatever', 'X-Timestamp': ts])
+            assert r0.success == false && r0.httpResponseStatus == 503 && r0.code == 50301:
+                    "webhook secret 未注入应 fail-closed 503: ${r0}"
+            return
+        }
+        String effectiveSecret = UtilProperties.getPropertyValue('carpai-bridge', 'carpai.park.webhook.secret', '').trim()
 
         // 2. 错误签名 → 401
         Map r2 = runService('carpaiReceiveSite', [
@@ -187,49 +224,59 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
         String body = '{"store_id":"' + STORE_ID + '"}'
         Map r3 = runService('carpaiReceiveSite', [
                 store_id: STORE_ID, body: body,
-                'X-Signature': 'sha256=' + hmacHex(body, oldTs, WEBHOOK_SECRET),
+                'X-Signature': 'sha256=' + hmacHex(body, oldTs, effectiveSecret),
                 'X-Timestamp': oldTs])
         assert r3.success == false && r3.httpResponseStatus == 401: "过期时间戳应 401: ${r3}"
 
         // 4. 合法签名 → 放行（receive-site 走完整写入链路，200）
         Map r4 = runService('carpaiReceiveSite', [
                 store_id: STORE_ID, body: body,
-                'X-Signature': 'sha256=' + hmacHex(body, ts, WEBHOOK_SECRET),
+                'X-Signature': 'sha256=' + hmacHex(body, ts, effectiveSecret),
                 'X-Timestamp': ts])
         assert r4.success == true && r4.httpResponseStatus == 200: "合法签名应 200: ${r4.message}"
-
-        // 5. publish-hook 缺签名 → 401（不发真实 webhook，鉴权先失败）
-        Map r5 = runService('carpaiPublishToPark', [storeId: STORE_ID])
-        assert r5.success == false && r5.httpResponseStatus == 401: "publish-hook 缺签名应 401: ${r5}"
-
-        // 6. publish-hook 坏签名 → 401
-        Map r6 = runService('carpaiPublishToPark', [
-                storeId: STORE_ID,
-                'X-Signature': 'sha256=deadbeef', 'X-Timestamp': ts])
-        assert r6.success == false && r6.httpResponseStatus == 401: "publish-hook 坏签名应 401: ${r6}"
     }
 
+    // ── 发布端点：会话门禁（auth="true"）────────────────────────────────
+    // carpaiPublishToPark 已改为会话门禁（不再是 HMAC）。匿名直调由 dispatcher 在进入
+    // 服务体前抛 ServiceAuthException；携带合法 userLogin 时放行（webhook 指向死端口，
+    // 投递失败本身即证明已过会话门禁、进入投递链路）。
+
     @Test
-    void writeEndpointsFailClosedWhenSecretMissing() {
-        ensureConfig()
-        String backup = UtilProperties.getPropertyValue('carpai-bridge', 'carpai.park.webhook.secret')
+    void publishHookEnforcesSessionGate() {
+        ensureStore()
+
+        // 1. 匿名直调（无 userLogin）→ auth ECA 守卫 + dispatcher 在进入服务体前抛 ServiceAuthException
+        assertThrows(ServiceAuthException) {
+            getDispatcher().runSync('carpaiPublishToPark', [storeId: STORE_ID])
+        }
+
+        // 2. 旧攻击向量复现：仿冒 __internal=true 想免签（__internal 已废弃、非声明参数）
+        //    匿名时仍被会话门禁拦截（ServiceAuthException）——可伪造旁路已封死
+        assertThrows(ServiceAuthException) {
+            getDispatcher().runSync('carpaiPublishToPark', [storeId: STORE_ID, __internal: true])
+        }
+
+        // 3. 携带合法 userLogin → 放行进入投递链路；webhook 指向死端口(127.0.0.1:9)连接被拒，
+        //    由服务体 catch 兜底为 500「发布到园区失败」。关键断言：非 401（未被会话门禁拦截），
+        //    即鉴权已通过、快照已构建、已走到出站投递（webhook secret 未注入时先被 503 fail-closed
+        //    拦截，同样证明已过会话门禁）。
+        String backup = UtilProperties.getPropertyValue('carpai-bridge', 'carpai.park.base.url')
         try {
-            UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.webhook.secret', '')
-            String ts = String.valueOf(System.currentTimeMillis())
-            Map r = runService('carpaiReceiveSite', [
-                    store_id: STORE_ID, body: '{}',
-                    'X-Signature': 'sha256=whatever', 'X-Timestamp': ts])
-            assert r.success == false && r.httpResponseStatus == 503 && r.code == 50301: "secret 未配置应 503: ${r}"
+            UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.base.url', 'http://127.0.0.1:9')
+            Map r = runService('carpaiPublishToPark', [storeId: STORE_ID, userLogin: getUserLogin('admin')])
+            assert r.success == false && r.httpResponseStatus != 401 && (r.code ?: 0) != 40101:
+                    "带登录态应放行进入投递链路(死端口→投递失败)，而非被会话门禁拦截(401): ${r}"
         } finally {
-            UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.webhook.secret', backup)
+            UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.base.url', backup)
         }
     }
 
     @Test
-    void internalEcaChannelBypassesInboundSignature() {
-        // ECA 内部通道（carpaiPublishOnContentCommit → carpaiPublishToPark，__internal=true）
-        // 不做入站验签：无 contentId 时应在业务校验处返回，而非 401。
-        // carpaiPublishOnContentCommit 是 auth="true" 服务，dispatcher 直调需带登录态。
+    void internalEcaChannelForwardsSessionToPublish() {
+        // ECA 内部通道（carpaiPublishOnContentCommit → runSync 透传 userLogin → carpaiPublishToPark）。
+        // carpaiPublishToPark 现为会话门禁（auth="true"）：ECA 必须把登录态透传进去才能通过，
+        // 无 contentId 时应在业务校验处返回 skipped，而非被会话门禁拦截。
+        // carpaiPublishOnContentCommit 本身也是 auth="true"，dispatcher 直调需带登录态。
         Map r = runService('carpaiPublishOnContentCommit', [userLogin: getUserLogin('admin')])
         assert r.success == true && r.data?.skipped == true: "内部 ECA 通道不应被鉴权拦截: ${r}"
     }

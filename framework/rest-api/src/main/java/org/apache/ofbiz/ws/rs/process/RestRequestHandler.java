@@ -181,9 +181,16 @@ public abstract class RestRequestHandler implements Inflector<ContainerRequestCo
             if (requestContext.hasEntity()) {
                 request.bufferEntity();
                 if (isJson(requestContext)) {
+                    // Read the raw JSON string first and expose it as "body" so
+                    // integrations that verify a signature over the exact request
+                    // bytes (e.g. HMAC-SHA256) can do so.
+                    String rawBody = request.readEntity(String.class);
                     Map<String, Object> entity = request.readEntity(Map.class);
                     if (entity == null) {
                         return Collections.emptyMap();
+                    }
+                    if (UtilValidate.isNotEmpty(rawBody)) {
+                        entity.put("body", rawBody);
                     }
                     return entity;
                 }

@@ -18,19 +18,22 @@
  * 4. carpaiSso            POST /rest/auth/carpai/sso
  *    园区平台生成的 JWT → SOFBiz 登录态 (自动登录企业管理员).
  *
- * 所有 SOFBiz → 园区平台的 webhook 请求使用 HMAC-SHA256 签名:
- *    Header: X-Signature: sha256=hex(hmac_sha256(body_utf8 + timestamp_ms, inbound_webhook_secret))
- *    Header: X-Timestamp: unix_ms (防重放 ±5min)
+ * 出站签名 (SOFBiz → 园区平台, 一律 HMAC-SHA256):
+ *    ① CMS "发布到园区" webhook (carpaiPublishToPark → 园区 /v1/integrations/sof-biz/webhook)
+ *    ② receive-site 写入的入站验签 (园区平台侧回推) 复用同一共享密钥 carpai.park.webhook.secret
+ *    Header: X-Signature: sha256=hex(hmac_sha256(body_utf8 + timestamp_ms, secret))
+ *    Header: X-Timestamp: unix_ms
  *
  * 入站鉴权 (fail-closed, 三套凭证各司其职):
  *    - 读端点 /content/website、/store/{storeId}/products:
  *      Authorization: Bearer <HS256 JWT>, 用 carpaiAuthToken 以 api_key/api_secret 换发,
  *      服务层验签 (alg=HS256 + 常量时间比较 + exp/iat 时间窗 60 秒)
- *    - 写端点 /publish-hook、/receive-site (园区平台侧发起):
+ *    - 发布端点 /publish-hook: 会话门禁 (servicedef auth="true", dispatcher 强制 userLogin)
+ *      CMS 自动链路 (bizac ECA → carpaiPublishOnContentCommit → carpaiPublishToPark) 由 ECA
+ *      携带 CMS 操作者 userLogin 透传；手动/运维 REST 调用需 SOFBiz 会话登录，匿名一律拒绝。
+ *    - 写入端点 /receive-site (园区平台侧回推):
  *      Header: X-Signature: sha256=hex(hmac_sha256(body_utf8 + timestamp_ms, carpai.park.webhook.secret))
  *      Header: X-Timestamp: unix_ms (正负 300s 时间窗)
- *      CMS "发布到园区" 自动链路 (bizac ECA → carpaiPublishOnContentCommit → carpaiPublishToPark)
- *      属内部调用, 不经过 HTTP, 不受影响; 内部调用约定见 carpaiPublishToPark。
  *
  * 配置位置:
  *    - SOFBiz 对园区平台的 HMAC secret: carpai.properties → carpai.park.webhook.secret
@@ -152,8 +155,20 @@ Map carpaiGetWebsite() {
         // 入站鉴权：园区平台须携带 carpaiAuthToken 换发的 HS256 Bearer token（fail-closed）
         Map auth = verifyParkReadToken()
         if (!auth.ok) return auth.fail
+        return _carpaiBuildWebsiteSnapshot(parameters.storeId)
+    } catch (Exception ex) {
+        Debug.logError(ex, 'CarpaiParkBridge')
+        return carpaiFail(500, 50001, "获取独立站内容失败: ${ex.message}")
+    }
+}
 
-        String storeId = parameters.storeId
+/**
+ * 构建店铺完整快照（website 视图）。纯读数据，无入站鉴权。
+ * 被 carpaiGetWebsite()（REST 拉取，JWT 已前置校验）与 carpaiPublishToPark()
+ * （CMS 发布，会话门禁已前置校验）复用，避免发布链路重复触发 read-token 校验。
+ */
+private Map _carpaiBuildWebsiteSnapshot(String storeId) {
+    try {
         if (!storeId) return carpaiFail(400, 40001, "缺少 storeId")
 
         GenericValue store = EntityQuery.use(delegator).from('ProductStore')
@@ -229,8 +244,20 @@ Map carpaiListStoreProducts() {
         // 入站鉴权：园区平台须携带 carpaiAuthToken 换发的 HS256 Bearer token（fail-closed）
         Map auth = verifyParkReadToken()
         if (!auth.ok) return auth.fail
+        return _carpaiListStoreProductsCore(parameters.storeId)
+    } catch (Exception ex) {
+        Debug.logError(ex, 'CarpaiParkBridge')
+        return carpaiFail(500, 50001, "获取店铺商品失败: ${ex.message}")
+    }
+}
 
-        String storeId = parameters.storeId
+/**
+ * 拉取店铺上架商品列表（含价格/库存）。纯读数据，无入站鉴权。
+ * 被 carpaiListStoreProducts()（REST 拉取，JWT 已前置校验）与 carpaiPublishToPark()
+ * （CMS 发布，会话门禁已前置校验）复用，避免发布链路重复触发 read-token 校验。
+ */
+private Map _carpaiListStoreProductsCore(String storeId) {
+    try {
         if (!storeId) return carpaiFail(400, 40001, "缺少 storeId")
 
         List<Map<String, Object>> products = []
@@ -320,20 +347,26 @@ Map carpaiListStoreProducts() {
  * 本服务读取 carpai.properties 中的园区平台 URL + HMAC secret,
  * 组装 webhook body, 签名后 POST 到园区平台 /v1/integrations/sof-biz/webhook.
  *
+ * 鉴权: 会话门禁（servicedef auth="true"，dispatcher 强制 userLogin；匿名直调抛 ServiceAuthException）。
+ *
  * 触发点: 两条路径都已接
  *   1. servicedef/bizac.xml 的 updateContent / createContent commit ECA → carpaiPublishOnContentCommit
  *      （Content 已发布且挂在 ProductStore 上时自动推送，按快照哈希幂等去重）
- *      —— 内部调用，不经 HTTP，不进入入站验签
+ *      —— 内部调用，不经 HTTP，由 ECA 携带 CMS 操作者 userLogin
  *   2. 手动/运维: REST POST /rest/carpai/publish-hook（参数 storeId 或 productId）
- *      —— 外部调用，须携带入站 HMAC 签名（X-Signature/X-Timestamp，见 verifyParkInboundHmac）
+ *      —— 需 SOFBiz 会话登录（auth=true），匿名/无 token 一律拒绝
  */
 Map carpaiPublishToPark() {
     try {
-        // 入站鉴权：内部触发（ECA → carpaiPublishOnContentCommit 经 dispatcher 注入）免验签；
-        // 其余（REST 外部调用）必须携带 HMAC 签名，密钥未配置一律拒绝（fail-closed）
-        if (parameters.__internal != true) {
-            Map auth = verifyParkInboundHmac()
-            if (!auth.ok) return auth.fail
+        // 会话门禁：本服务在 servicedef 声明 auth="true"，dispatcher 强制要求 userLogin
+        // （ServiceDispatcher#checkAuth），匿名直调会在进入服务体前抛 ServiceAuthException。
+        // 两条触发路径都带登录态：
+        //   1. CMS 发布 → bizac.xml ECA → carpaiPublishOnContentCommit → runSync（继承用户 userLogin）
+        //   2. 手动/运维 → REST POST /rest/carpai/publish-hook（auth=true，需 SOFBiz 会话登录）
+        // 不再接受外部 HMAC 旁路；原 __internal 标记可经 REST JSON body 伪造（makeValidContext
+        // 的 includeInternal=true 会拷贝已声明 IN 参数），故废弃。
+        if (parameters.userLogin == null) {
+            return carpaiFail(401, 40101, "publish-hook 需要登录态（userLogin）")
         }
 
         String storeId = parameters.storeId
@@ -357,15 +390,16 @@ Map carpaiPublishToPark() {
         }
         String webhookUrl = "${parkBaseUrl}/api/v1/integrations/sof-biz/webhook"
 
-        // 构造 site 快照 (复用 carpaiGetWebsite 的逻辑；同脚本内直接方法调用共享 binding 中的 parameters)
-        Map websiteResult = carpaiGetWebsite()
+        // 构造 site 快照 + 商品列表（直接调无鉴权的核心方法，跳过 read-token 校验）
+        // —— 不能调 carpaiGetWebsite()/carpaiListStoreProducts()：那二者内置 Bearer JWT
+        //    前置校验，而本服务是会话门禁（无园区 Bearer token），会误报 401 导致发布链路失败
+        Map websiteResult = _carpaiBuildWebsiteSnapshot(storeId)
         if (websiteResult?.success != true) {
             return carpaiFail(500, 50001, "拉取独立站快照失败: ${websiteResult?.message}")
         }
         Map site = websiteResult.data
 
-        // 拉店铺商品
-        Map productsResult = carpaiListStoreProducts()
+        Map productsResult = _carpaiListStoreProductsCore(storeId)
         List products = productsResult?.success == true ? (productsResult.data?.products ?: []) : []
 
         long nowMs = System.currentTimeMillis()
@@ -453,9 +487,9 @@ Map carpaiPublishOnContentCommit() {
         String storeId = safeField(content, 'productStoreId')
         if (!storeId) return carpaiOk([skipped: true, reason: 'content has no productStoreId'])
 
-        // __internal=true 标记内部触发，carpaiPublishToPark 据此跳过入站验签
-        // （该入口本身在 park-services.xml 声明 auth="true"，dispatcher 注入的 userLogin 即登录态凭证）
-        Map ctx = [storeId: storeId, partyId: safeField(content, 'partyId'), __internal: true]
+        // 本服务 auth="true"，dispatcher 强制 userLogin（即 CMS 操作者）；
+        // carpaiPublishToPark 同为 auth="true"，必须把 userLogin 透传进去才能通过其会话门禁
+        Map ctx = [storeId: storeId, partyId: safeField(content, 'partyId')]
         if (parameters.userLogin) ctx.userLogin = parameters.userLogin
         Map result = dispatcher.runSync('carpaiPublishToPark', ctx)
         Debug.logInfo("CMS commit → park publish store=${storeId} ok=${result?.success} ${result?.message ?: ''}", 'CarpaiParkBridge')

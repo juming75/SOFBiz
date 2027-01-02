@@ -75,20 +75,18 @@ under the License.
     </service>
 
     <!-- 3. 发布独立站到园区平台 webhook POST /rest/carpai/publish-hook
-         入站鉴权：X-Signature/X-Timestamp HMAC 签名（与出站 webhook 同一约定）；
-         __internal 仅供 bizac ECA → carpaiPublishOnContentCommit 内部调用免签（REST 层无法伪造未声明参数） -->
-    <service name="carpaiPublishToPark" engine="groovy" auth="false" use-transaction="false"
+         鉴权：会话门禁 auth="true"（dispatcher 强制 userLogin，匿名直调抛 ServiceAuthException）。
+         两条触发路径都带登录态：
+           - bizac ECA → carpaiPublishOnContentCommit（auth="true"）→ runSync 透传 CMS 操作者 userLogin
+           - 手动/运维 REST 调用需 SOFBiz 会话登录（APIAuthFilter 解析 Authorization Bearer / 会话）
+         说明：早期用 __internal 标记内部调用免签，但该 IN 参数可经 REST JSON body 伪造
+           （makeValidContext 的 includeInternal=true 会拷贝已声明 IN 参数），故废弃，统一走会话门禁 -->
+    <service name="carpaiPublishToPark" engine="groovy" auth="true" use-transaction="false"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiParkBridgeServices.groovy"
             invoke="carpaiPublishToPark">
         <attribute name="storeId" type="String" mode="IN" optional="true"/>
         <attribute name="partyId" type="String" mode="IN" optional="true"/>
         <attribute name="productId" type="String" mode="IN" optional="true"/>
-        <attribute name="body" type="String" mode="IN" optional="true"/>
-        <attribute name="X-Signature" type="String" mode="IN" optional="true"/>
-        <attribute name="x-signature" type="String" mode="IN" optional="true"/>
-        <attribute name="X-Timestamp" type="String" mode="IN" optional="true"/>
-        <attribute name="x-timestamp" type="String" mode="IN" optional="true"/>
-        <attribute name="__internal" type="Boolean" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>

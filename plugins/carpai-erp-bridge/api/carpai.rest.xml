@@ -296,11 +296,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
 
     <!-- 3. SOFBiz → 园区平台 Push: 发布到园区
          POST /rest/carpai/publish-hook
-         触发方: SOFBiz Content CMS 的 "发布" 按钮 / 自动 Publish 事件（ECA 内部链路，免签）；
-         REST 手动触发属外部调用，须带 X-Signature/X-Timestamp HMAC 签名（与出站 webhook 同一约定），
-         carpai.park.webhook.secret 未配置一律 503（fail-closed）。 -->
+         鉴权：auth=true（默认）—— APIAuthFilter 要求 SOFBiz 会话/服务 Bearer token，匿名返回 401；
+         服务层 carpaiPublishToPark 同为 auth="true"，dispatcher 二次强制 userLogin（双保险）。
+         触发方: SOFBiz Content CMS 的 "发布" 按钮 / 自动 Publish 事件
+         （ECA 内部链路 bizac → carpaiPublishOnContentCommit → runSync，不经 HTTP、不走本 REST 鉴权）；
+         手动/运维 REST 调用需先登录 SOFBiz。 -->
     <resource name="publish-hook" path="/publish-hook">
-        <operation verb="post" consumes="application/json" produces="application/json" auth="false">
+        <operation verb="post" consumes="application/json" produces="application/json">
             <service name="carpaiPublishToPark"/>
         </operation>
     </resource>
