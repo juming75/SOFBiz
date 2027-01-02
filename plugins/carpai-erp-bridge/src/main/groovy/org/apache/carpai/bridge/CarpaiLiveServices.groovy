@@ -688,7 +688,7 @@ Map carpaiLiveListCueI18n() {
                 .where('scriptCueId', parameters.scriptCueId).queryOne()
         if (cue == null) return fail(404, 40404, "讲解 cue 不存在: ${parameters.scriptCueId}")
         Map<String, Object> cond = [scriptCueId: parameters.scriptCueId]
-        String locale = parameters.locale?.toString()?.trim()
+        String locale = parameters.requestLocale?.toString()?.trim()
         if (locale) {
             if (!isValidLocale(locale)) return fail(422, 42262, "不支持的 locale: ${locale}")
             cond.locale = locale
@@ -717,7 +717,7 @@ Map carpaiLiveCreateCueI18n() {
         Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
         if (denied != null) return denied
 
-        String locale = parameters.locale?.toString()?.trim()
+        String locale = parameters.requestLocale?.toString()?.trim()
         if (!locale) return fail(400, 40001, '缺少 locale')
         if (!isValidLocale(locale)) return fail(422, 42262, "不支持的 locale: ${locale}")
         String cueText = parameters.cueText?.toString()?.trim()
@@ -768,7 +768,7 @@ Map carpaiLiveUpdateCueI18n() {
         Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
         if (denied != null) return denied
 
-        String locale = parameters.locale?.toString()?.trim()
+        String locale = parameters.requestLocale?.toString()?.trim()
         if (!locale) return fail(400, 40001, '缺少 locale')
         if (!isValidLocale(locale)) return fail(422, 42262, "不支持的 locale: ${locale}")
         GenericValue row = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
@@ -815,7 +815,7 @@ Map carpaiLiveDeleteCueI18n() {
         Map denied = checkStoreWritePermission(cueSession.getString('storeId'))
         if (denied != null) return denied
 
-        String locale = parameters.locale?.toString()?.trim()
+        String locale = parameters.requestLocale?.toString()?.trim()
         if (!locale) return fail(400, 40001, '缺少 locale')
         GenericValue row = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
                 .where('scriptCueId', parameters.scriptCueId, 'locale', locale).queryOne()
@@ -2232,9 +2232,9 @@ Map carpaiLiveRobotReply() {
         String question = parameters.content?.toString()?.trim()
         if (!question) return fail(400, 40001, '缺少 content')
         // 阶段 2 契约化：观众 locale（策略 A 回复语言）。缺省跟随房间机器人配置；显式传入须在平台语种白名单内。
-        // toString() 兜底：dispatcher 会向子服务上下文注入 java.util.Locale 类型的 "locale" 键，
-        // 直接按 String 校验会误判类型并 422
-        String requestLocale = parameters.locale?.toString()?.trim()
+        // 入参键为 requestLocale（servicedef 同步改名）：dispatcher 会向上下文注入 java.util.Locale 类型的 "locale" 键，
+        // 声明 String IN 同名入参会在 makeValid 处抛类型异常（CI carpailivesvc 实测）
+        String requestLocale = parameters.requestLocale?.toString()?.trim()
         if (requestLocale && !isValidLocale(requestLocale)) {
             return fail(422, 42262, "不支持的 locale: ${requestLocale}")
         }
@@ -2414,7 +2414,7 @@ Map carpaiLiveRunCue() {
 
         // 阶段 2 契约化：请求指定 locale 时必须提供该语种已审核（REVIEWED/PUBLISHED）译文，
         // 防止未审核机器初翻进入公共播报链路（方案 §6.5 错误码 42221）。缺省不带 locale 时维持源文行为。
-        String runLocale = parameters.locale?.toString()?.trim()
+        String runLocale = parameters.requestLocale?.toString()?.trim()
         String i18nText = null
         if (runLocale) {
             if (!isValidLocale(runLocale)) return fail(422, 42262, "不支持的 locale: ${runLocale}")
@@ -2608,9 +2608,12 @@ private List<Map> buildLiveCueFacts(String liveSessionId) {
 private List<Map> loadPublishedCueI18n(List<String> scriptCueIds, String locale) {
     if (!scriptCueIds || !locale) return []
     List<GenericValue> rows = EntityQuery.use(delegator).from('CarpaiLiveCueI18n')
-            .where('scriptCueId', EntityOperator.IN, scriptCueIds,
-                    'locale', locale,
-                    'translateStatusId', EntityOperator.IN, ['TRV_REVIEWED', 'TRV_PUBLISHED']).queryList()
+            .where(EntityCondition.makeCondition([
+                    EntityCondition.makeCondition('scriptCueId', EntityOperator.IN, scriptCueIds),
+                    EntityCondition.makeCondition('locale', locale),
+                    EntityCondition.makeCondition('translateStatusId', EntityOperator.IN,
+                            ['TRV_REVIEWED', 'TRV_PUBLISHED']),
+            ], EntityOperator.AND)).queryList()
     return rows.collect { GenericValue r ->
         [
                 scriptCueId       : r.getString('scriptCueId'),

@@ -487,7 +487,9 @@ under the License.
         <attribute name="guestToken" type="String" mode="IN" optional="true"/>
         <attribute name="partyId" type="String" mode="IN" optional="true"/>
         <attribute name="provider" type="String" mode="IN" optional="true"/>
-        <attribute name="locale" type="String" mode="IN" optional="true"/>
+        <!-- 业务入参命名 requestLocale：dispatcher 向服务上下文注入 "locale"=java.util.Locale（checkLocale），
+             与声明的 String IN 冲突会在 makeValid 处抛类型异常（CI carpailivesvc 实测） -->
+        <attribute name="requestLocale" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -503,7 +505,8 @@ under the License.
         <attribute name="force" type="String" mode="IN" optional="true"/>
         <attribute name="partyId" type="String" mode="IN" optional="true"/>
         <attribute name="content" type="String" mode="IN" optional="true"/>
-        <attribute name="locale" type="String" mode="IN" optional="true"/>
+        <!-- 同 carpaiLiveRobotReply：业务入参键 requestLocale，避开 dispatcher 注入的 "locale" -->
+        <attribute name="requestLocale" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -515,7 +518,8 @@ under the License.
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
             invoke="carpaiLiveListCueI18n">
         <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
-        <attribute name="locale" type="String" mode="IN" optional="true"/>
+        <!-- 同 carpaiLiveRobotReply：业务入参键 requestLocale，避开 dispatcher 注入的 "locale" -->
+        <attribute name="requestLocale" type="String" mode="IN" optional="true"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
@@ -526,7 +530,8 @@ under the License.
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
             invoke="carpaiLiveCreateCueI18n">
         <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
-        <attribute name="locale" type="String" mode="IN" optional="false"/>
+        <!-- 同 carpaiLiveRobotReply：业务入参键 requestLocale，避开 dispatcher 注入的 "locale" -->
+        <attribute name="requestLocale" type="String" mode="IN" optional="false"/>
         <attribute name="cueText" type="String" mode="IN" optional="false"/>
         <attribute name="translateStatusId" type="String" mode="IN" optional="true"/>
         <attribute name="ttsProvider" type="String" mode="IN" optional="true"/>
@@ -544,7 +549,8 @@ under the License.
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
             invoke="carpaiLiveUpdateCueI18n">
         <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
-        <attribute name="locale" type="String" mode="IN" optional="false"/>
+        <!-- 同 carpaiLiveRobotReply：业务入参键 requestLocale，避开 dispatcher 注入的 "locale" -->
+        <attribute name="requestLocale" type="String" mode="IN" optional="false"/>
         <attribute name="cueText" type="String" mode="IN" optional="true"/>
         <attribute name="translateStatusId" type="String" mode="IN" optional="true"/>
         <attribute name="ttsProvider" type="String" mode="IN" optional="true"/>
@@ -562,7 +568,8 @@ under the License.
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiLiveServices.groovy"
             invoke="carpaiLiveDeleteCueI18n">
         <attribute name="scriptCueId" type="String" mode="IN" optional="false"/>
-        <attribute name="locale" type="String" mode="IN" optional="false"/>
+        <!-- 同 carpaiLiveRobotReply：业务入参键 requestLocale，避开 dispatcher 注入的 "locale" -->
+        <attribute name="requestLocale" type="String" mode="IN" optional="false"/>
         <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
         <attribute name="code" type="Integer" mode="OUT" optional="true"/>
         <attribute name="message" type="String" mode="OUT" optional="true"/>
