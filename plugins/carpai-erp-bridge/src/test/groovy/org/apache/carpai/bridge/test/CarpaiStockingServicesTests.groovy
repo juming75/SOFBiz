@@ -218,9 +218,12 @@ class CarpaiStockingServicesTests implements JupiterTestHelper {
         Map history = getDispatcher().runSync('carpaiQueryStockingAdvice', [
                 userLogin: userLogin, warehouseId: warehouseId, productId: 'UTSTK01', latestOnly: 'false'])
         assert history.data.count == 2
-        int purchaseOrders = EntityQuery.use(getDelegator()).from('OrderHeader')
-                .where('orderTypeId', 'PURCHASE_ORDER').queryList().size()
-        assert purchaseOrders == 0: '备货确认不得创建采购单'
+        // 本用例不得创建采购单/写库存：按 UT 前缀限定（全表计数会误伤其他测试/演示数据产生的
+        // PURCHASE_ORDER，与断言语义不符）
+        List<GenericValue> purchaseOrders = EntityQuery.use(getDelegator()).from('OrderHeader')
+                .where('orderTypeId', 'PURCHASE_ORDER').queryList()
+                .findAll { it.getString('orderId')?.startsWith('UT') }
+        assert purchaseOrders.isEmpty(): '备货确认不得创建采购单'
         List<GenericValue> inventory = EntityQuery.use(getDelegator()).from('InventoryItem')
                 .where('facilityId', 'UTWHF03', 'productId', 'UTSTK01').queryList()
         assert inventory.isEmpty(): '备货确认不得写库存'
