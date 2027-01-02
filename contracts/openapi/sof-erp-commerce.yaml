@@ -2469,6 +2469,41 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /carpai/tenant/profiles/{tenantProfileId}:
+    get:
+      tags: [tenant]
+      operationId: getErpTenantProfile
+      summary: 按 tenantProfileId 查询单个租户模式档案（仅 FULLADMIN，否则 40306）
+      servers:
+        - url: http://localhost:8089/rest
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+        - name: tenantProfileId
+          in: path
+          required: true
+          schema:
+            type: string
+            example: UTP_DEALER_DEMO
+      responses:
+        '200':
+          description: 租户档案详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantProfileGetEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 租户模式档案不存在（40429）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   # ==================== ONB-1 平台商家入驻 /carpai/merchant/* ====================
   /carpai/merchant/onboarding/config:
     get:
@@ -4527,6 +4562,17 @@ components:
                   items:
                     $ref: '#/components/schemas/TenantProfile'
                 count: {type: integer}
+
+    TenantProfileGetEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                profile:
+                  $ref: '#/components/schemas/TenantProfile'
 
     # ==================== ONB-1 商家入驻 ====================
     MerchantApplicationStatus:

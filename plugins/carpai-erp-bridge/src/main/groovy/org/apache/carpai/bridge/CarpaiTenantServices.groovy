@@ -101,6 +101,31 @@ Map carpaiListTenantProfiles() {
 }
 
 /**
+ * 按 tenantProfileId 查询单个租户模式档案（仅 FULLADMIN，否则 40306；不存在返回 404/40429）。
+ */
+Map carpaiGetTenantProfile() {
+    String userLoginId = currentUserLoginId()
+    if (!isPlatformAdmin(userLoginId)) {
+        return fail(403, 40306, '仅平台管理员（FULLADMIN）可查询租户模式档案')
+    }
+    String tenantProfileId = CarpaiTenantModeSupport.trimToNull(parameters.tenantProfileId)
+    if (tenantProfileId == null) {
+        return fail(422, 42254, 'tenantProfileId 必填')
+    }
+    try {
+        GenericValue profile = EntityQuery.use(delegator).from('CarpaiTenantProfile')
+                .where('tenantProfileId', tenantProfileId).queryOne()
+        if (profile == null) {
+            return fail(404, 40429, "租户模式档案不存在: ${tenantProfileId}")
+        }
+        return ok([profile: CarpaiTenantModeSupport.profileView(profile)])
+    } catch (Exception e) {
+        Debug.logError(e, 'CarpaiTenantServices#getTenantProfile')
+        return fail(500, 50001, e.getMessage())
+    }
+}
+
+/**
  * 按 partyId upsert 租户模式档案（平台管理员专用，防经销商自行提权切换模式）。
  */
 Map carpaiUpsertTenantProfile() {

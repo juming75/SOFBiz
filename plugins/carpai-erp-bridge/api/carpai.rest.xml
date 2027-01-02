@@ -767,6 +767,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 按 tenantProfileId 查询单个档案（40429 档案不存在） -->
+    <resource name="tenant-profile-by-id" path="/tenant/profiles/{tenantProfileId}">
+        <operation verb="get" produces="application/json">
+            <service name="carpaiGetTenantProfile"/>
+        </operation>
+    </resource>
+
     <!-- ========== ONB-1 平台商家入驻：/merchant/* ========== -->
 
     <!-- 招商配置（公开只读：店型/材料/类目/协议占位） -->

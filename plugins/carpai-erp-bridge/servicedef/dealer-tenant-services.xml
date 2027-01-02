@@ -53,6 +53,17 @@
         <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
     </service>
 
+    <service name="carpaiGetTenantProfile" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiTenantServices.groovy"
+            invoke="carpaiGetTenantProfile">
+        <description>按 tenantProfileId 查询单个租户模式档案（仅 FULLADMIN，否则 40306；不存在返回 404/40429）。</description>
+        <attribute name="tenantProfileId" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
     <service name="carpaiUpsertTenantProfile" engine="groovy" auth="true" use-transaction="true"
             location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiTenantServices.groovy"
             invoke="carpaiUpsertTenantProfile">

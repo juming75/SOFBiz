@@ -54,6 +54,18 @@ class CarpaiTenantModeServicesTests implements JupiterTestHelper {
         assert list.code == 0
         assert list.data.profiles.any { it.partyId == 'UT_D1_DLR' && it.dealerDeployment == 'STANDALONE_TRIM' }
 
+        // 按 tenantProfileId 查询单档案（40429 不存在 / 40306 非管理员 / 200 正常）
+        String utProfileId = EntityQuery.use(getDelegator()).from('CarpaiTenantProfile')
+                .where('partyId', 'UT_D1_DLR').queryOne()?.getString('tenantProfileId')
+        Map got = callAs(admin, 'carpaiGetTenantProfile', [tenantProfileId: utProfileId])
+        assert got.code == 0: "按 id 查询失败: ${got}"
+        assert got.data.profile.partyId == 'UT_D1_DLR'
+        assert got.data.profile.dealerDeployment == 'STANDALONE_TRIM'
+        Map missing = callAs(admin, 'carpaiGetTenantProfile', [tenantProfileId: 'UT_D1_NO_SUCH'])
+        assert missing.code == 40429 && missing.httpResponseStatus == 404: "不存在档案应 40429: ${missing}"
+        assert callAs(dealer, 'carpaiGetTenantProfile', [tenantProfileId: utProfileId]).code == 40306
+        assert callAs(admin, 'carpaiGetTenantProfile', [:]).code == 42254
+
         List<GenericValue> upsertAudits = EntityQuery.use(getDelegator()).from('CarpaiAuthAudit')
                 .where('eventType', 'TENANT_UPSERT', 'userLoginId', 'admin').queryList()
         assert upsertAudits.size() >= 2
