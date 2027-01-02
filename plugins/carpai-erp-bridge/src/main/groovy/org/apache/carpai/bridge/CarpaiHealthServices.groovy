@@ -18,7 +18,6 @@
  */
 package org.apache.carpai.bridge
 
-import java.lang.management.ManagementFactory
 import java.text.SimpleDateFormat
 
 import org.apache.ofbiz.base.util.Debug
@@ -45,7 +44,7 @@ Map carpaiInstanceHealth() {
             service: 'ofbiz',
             status: 'UP',
             db: 'UP',
-            uptimeMs: ManagementFactory.getRuntimeMXBean().uptime(),
+            uptimeMs: 0L,
             jvmUsedMemoryMb: ((rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)),
             jvmMaxMemoryMb: (rt.maxMemory() / (1024L * 1024L)),
             checkedAt: new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(UtilDateTime.nowTimestamp())
