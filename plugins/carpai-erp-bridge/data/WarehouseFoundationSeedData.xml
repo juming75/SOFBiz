@@ -12,6 +12,10 @@
     <SecurityGroup groupId="CARPAI_FAC_ADMIN" groupName="SOFBiz Facility Admin" description="仓库/设施与主体-店铺-仓库映射管理员"/>
     <SecurityGroup groupId="CARPAI_INV_ADJUSTER" groupName="SOFBiz Inventory Adjuster" description="销售扣减人工冲销与库存更正管理员"/>
     <SecurityGroup groupId="CARPAI_LIVE_ADMIN" groupName="SOFBiz Live Admin" description="直播商品与库存软配额策略管理员"/>
+    <!-- 检验流程引擎角色：检验员（方案/检验单全流程）与处置决策员（处置审批/执行）；FULLADMIN 直通 -->
+    <SecurityGroup groupId="CARPAI_QC_INSPECTOR" groupName="SOFBiz QC Inspector" description="检验流程引擎：检验方案维护与 IQC/IPQC/OQC 检验执行"/>
+    <SecurityGroup groupId="CARPAI_QC_REVIEWER" groupName="SOFBiz QC Reviewer" description="检验流程引擎：不合格处置单审批与执行"/>
+    <SecurityGroup groupId="CARPAI_ORG_ADMIN" groupName="SOFBiz Org Admin" description="组织/人员管理：主体、角色与登录账号维护（Party 模型）"/>
 
     <!-- 核心演示 SKU 销售价种子；其余商品在显式允许时回退 PURCHASE 演示价并标记 priceFallback=true。 -->
     <ProductPrice productId="CTN-001" productPriceTypeId="DEFAULT_PRICE" productPricePurposeId="CARPAI_SALES" currencyUomId="CNY" productStoreGroupId="_NA_" fromDate="2026-12-28 00:00:00.0" price="4.8"/>

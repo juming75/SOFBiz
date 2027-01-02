@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+组织/人员管理切片回归（Party 主体/角色/登录账号/权限）。
+运行方式: gradle ofbiz 测试任务，component=carpai-erp-bridge，suitename=carpaiorg。
+前提: 已加载 seed/ext readers（标准 Party 模型 + admin 账号 + CARPAI_ORG_ADMIN 种子组）。
+测试事务由 Jupiter 容器统一回滚，不做独立 JDBC 清理。
+-->
+<test-suite suite-name="carpaiorg"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/test-suite.xsd">
+
+    <test-case case-name="orgServices">
+        <jupiter-test-suite class-name="org.apache.carpai.bridge.test.CarpaiOrgServicesTests"/>
+    </test-case>
+</test-suite>
