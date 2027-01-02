@@ -20,6 +20,8 @@ export type Capability =
   | "merchant.admin"
   | "carpai.tools"
   | "account.manage"
+  | "merchant.seller"
+  | "merchant.onboarding.review"
 
 export type PermissionLevel = "allow" | "conditional" | "deny"
 
@@ -31,6 +33,8 @@ export const ROLE_PERMISSION_MATRIX: Record<SofbizRole, Record<Capability, Permi
     "merchant.admin": "conditional",
     "carpai.tools": "conditional",
     "account.manage": "allow",
+    "merchant.seller": "conditional",
+    "merchant.onboarding.review": "conditional",
   },
   MERCHANT: {
     "erp.access": "conditional",
@@ -39,6 +43,8 @@ export const ROLE_PERMISSION_MATRIX: Record<SofbizRole, Record<Capability, Permi
     "merchant.admin": "allow",
     "carpai.tools": "conditional",
     "account.manage": "allow",
+    "merchant.seller": "allow",
+    "merchant.onboarding.review": "deny",
   },
   BUYER: {
     "erp.access": "deny",
@@ -47,6 +53,8 @@ export const ROLE_PERMISSION_MATRIX: Record<SofbizRole, Record<Capability, Permi
     "merchant.admin": "deny",
     "carpai.tools": "conditional",
     "account.manage": "allow",
+    "merchant.seller": "conditional",
+    "merchant.onboarding.review": "deny",
   },
 }
 
@@ -106,6 +114,11 @@ export function resolveAdminModuleRule(path: string | null | undefined): AdminMo
   if (BOOTSTRAP_ADMIN_PATHS.has(clean)) return null
   if (clean === "/admin/erp" || clean.startsWith("/admin/erp/")) {
     return { module: "erp", capability: "erp.access" }
+  }
+  // ONB-1 商家入驻审核台：平台审核能力（FACTORY 条件放行，MERCHANT/BUYER 拒绝）；
+  // OFBiz 侧另有 CARPAI_ONB_REVIEWER 组做服务端二次鉴权（BFF reviewer surface）。
+  if (clean === "/admin/onboarding" || clean.startsWith("/admin/onboarding/")) {
+    return { module: "merchant-onboarding", capability: "merchant.onboarding.review" }
   }
   if (clean === "/admin" || clean.startsWith("/admin/")) {
     return { module: "merchant-admin", capability: "merchant.admin" }
