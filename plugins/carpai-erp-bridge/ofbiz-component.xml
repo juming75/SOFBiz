@@ -64,6 +64,7 @@ under the License.
     <service-resource type="model" loader="main" location="servicedef/ie3-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/ie4-services.xml"/>
     <service-resource type="model" loader="main" location="servicedef/org-services.xml"/>
+    <service-resource type="model" loader="main" location="servicedef/health-services.xml"/>
     <service-resource type="eca" loader="main" location="servicedef/bizac.xml"/>
     <test-suite loader="main" location="testdef/push-e2e-tests.xml"/>
     <test-suite loader="main" location="testdef/live-services-tests.xml"/>

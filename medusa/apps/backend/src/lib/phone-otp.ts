@@ -121,8 +121,8 @@ async function getReadyOtpRedis(): Promise<Redis | null> {
   if (sharedClient && sharedUrl === url && sharedClient.status === "ready") {
     return sharedClient
   }
-  // URL 变化（或首次）：重建客户端并发起连接（并发首调共享同一 connect promise）
-  if (!sharedClient || sharedUrl !== url) {
+  // URL 变化（或首次，或上一客户端已断开/连接失败 end）：重建并重新连接，使 Redis 重启后 OTP 自愈
+  if (!sharedClient || sharedUrl !== url || sharedClient.status === "end") {
     sharedClient = new Redis(url, {
       lazyConnect: true,
       maxRetriesPerRequest: 1,

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OFBiz 实例级健康探针（可观测性 P3）。
+  REST 资源见 api/carpai.rest.xml 的 /health/instance（auth=false，供 LB/编排系统无鉴权探活）。
+  输出信封 {code, message, httpResponseStatus, data}；DB 不可用返回 httpResponseStatus=503。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+
+    <!-- 实例健康探针：公开只读，LB/编排系统无 JWT 探活（JVM + 主库可达性） -->
+    <service name="carpaiInstanceHealth" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiHealthServices.groovy"
+            invoke="carpaiInstanceHealth">
+        <description>OFBiz 实例健康探针：JVM 存活 + 主库可达性；DB 不可用返回 503。</description>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+</services>
