@@ -357,7 +357,9 @@ private GenericValue resolveReceipt(Map context) {
 /** ECA 上下文优先，其次 receipt 自带 inventoryItemId；查不到返回 null（facilityId 缺失走 markFailed 分支） */
 private GenericValue inventoryItemFor(GenericValue receipt, Map context) {
     String invId = text(context.inventoryItemId) ?: receipt?.getString('inventoryItemId')
-    if (!invId) return null
+    if (!invId) {
+        return null
+    }
     return EntityQuery.use(delegator).from('InventoryItem').where('inventoryItemId', invId).queryOne()
 }
 
