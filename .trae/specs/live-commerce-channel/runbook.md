@@ -152,6 +152,42 @@ POST /rest/carpai/live/robot-configs
 
 ## 7. 运营监控与对账
 
+- **可观测性接入（部署前置，可观测性 P3）**：
+  - 实例探针已就位：OFBiz `GET /rest/carpai/health/instance`（JVM+主库）、Medusa `GET /health-check`（DB+Redis），均为无鉴权端点，LB 健康检查/编排（k8s liveness/readiness、SLB）直接指向它们即可（见 §10）。
+  - **指标导出（Prometheus）**：当前无 `/metrics` 端点，属部署关注点，二选一接入——
+    1. OFBiz（JVM 指标最丰富）：在 `scripts/prod/start-ofbiz-prod.ps1` 的 `JvmArgs` 追加 `-javaagent:./prometheus-simpleclient_hotspot.jar -Dcom.sun.management.jmxremote`（micrometer-registry-prometheus 或 simpleclient_hotspot），并在 catalina 上暴露 `GET /metrics`；JVM 堆/GC/线程/类加载等 `java_*` 指标直接可抓。
+    2. Medusa（Node）：在 `apps/backend/package.json` 装 `@opentelemetry/exporter-metrics-otlp-http` + `@opentelemetry/resources`，启用 `instrumentation.ts`（现为全注释模板）注册 `registerOtel`，`OTEL_EXPORTER_METRICS_ENDPOINT` 指向 Prometheus/OTLP 收集器；`/health-check` 已给出 DB 查询耗时参考。
+    3. 兜底（无 agent 时）：定时抓取两个健康探针的 `dbLatencyMs`/`query ms` 字段写入时序库，作为最基础的依赖延迟指标。
+  - **看门狗**：对两个探针做周期轮询（如每 10s），连续 N 次非 200（OFBiz 主库 503 / Medusa DB 或 Redis DOWN）即触发值班告警（企业 IM/邮件），与 §8 依赖故障降级联动。探针本身轻量（OFBiz 单次 LIMIT 1 读、Medusa 单次 `take:1` + Redis PING），轮询对服务无显著负担。
+  - **APM/链路**：OTel trace 走 `instrumentation.ts`（Medusa）+ OFBiz sidecar（OTLP collector），与上条指标接入同批部署；`X-Trace-Id` 已在 REST 层透传（`RestApiUtil`），跨 Medusa→OFBiz 关联以该头串联。
+- **SLO 与容量基线（可观测性 P3 / 容量 P4，O-1 关闭标准）**：
+
+  | 指标 | SLO 目标 | 依据 / 已测基线 | 状态 |
+  |---|---|---|---|
+  | `/state` 首屏 P95（100 并发） | **< 500ms** | NFR-3 原文；T32 优化（1s 缓存 + SQL 分页）独立热态 p95 114–174ms / max 340–394ms | **待目标规格独立环境复测**（O-1） |
+  | `/state` P99 | < 800ms | 由 P95<500 外推 + GC 噪声轮 p95 731ms 兜底 | 待独立环境复测 |
+  | `/messages` P95（limit=50，100 并发） | < 800ms | T44 热态 p95 87ms（本机噪声下 3.0–16.2s） | 待独立环境复测 |
+  | `/cues` P95（100 并发） | < 800ms | P1 已加 SQL 分页（maxRows≤500）封顶，消除 T44 13–15s 长尾 | 待独立环境复测 |
+  | `/validate` 加购校验成功率 | 100% 非 5xx（业务 4xx 允许） | T30 基线 p95 2052ms（冷首轮），稳态更低 | 待独立环境复测 |
+  | 弹幕 `POST /messages` 成功率 | ≥ 80% 201（限流 429 允许） | T30 60 观众 60/60 201 / p95 496ms | 待独立环境复测 |
+  | 直播读接口错误率（4xx/5xx 之外） | < 0.1% | NFR-3 可用性 | 待独立环境复测 |
+  | 实例存活 | `/health/instance`（OFBiz）+ `/health-check`（Medusa）双探针 200 占比 ≥ 99.5%（1 月窗口） | P3 已实现两探针 | 探针已就位，需 LB/看门狗接入后计量 |
+  | SSE 实时通道 | 100 连接 0 丢失、扇出 p95 < 50ms | T27 实测 500/500 送达 / p95 26ms | 已达标（演示规模） |
+
+  **容量目标规格**（复测须在下列环境，否则不满足 O-1 关闭条件）：
+  - 独立主机/容器，无并行 Gradle/构建进程；OFBiz `JVM 2G/4G + G1`（`start-ofbiz-prod.ps1`）、DB 池 30/10/5 + `pool-sleeptime=5s`、Tomcat `maxThreads=200`（见 production-env-checklist §1.1）；PG/Redis 与 OFBiz 同机或分机均可，但**不得**有第二构建负载。
+  - 复测命令（一键，含 P1 分页冒烟 + P3 探针 + 容量段，输出 `REPORT_JSON` 证据）：
+
+    ```powershell
+    $env:OFBIZ_REST_USER="admin"; $env:OFBIZ_REST_PASSWORD="<目标规格口令>"; $env:SMOKE_ALLOW_WRITES="1"
+    $env:LIVE_SESSION_ID="<目标规格已种子场次>"
+    $env:CAPACITY_STRICT="1"; $env:REPORT_JSON="runtime/tmp/capacity-report.json"
+    node plugins/carpai-erp-bridge/smoke/live-capacity-load.cjs
+    ```
+
+  - **O-1 关闭判定**：上表 `/state` P95 < 500ms 且 P99 < 800ms、各读接口成功率 100%、无 5xx，且 `REPORT_JSON` 留存 ≥2 轮（避开 GC 噪声轮）→ 在 security-load-report.md §4 O-1 行标注「已关闭（T## 目标规格复测 p95=…ms）」并附报告路径。
+  - **长尾治理（若仍超限）**：`/state` 继续拆分读视图（cues/products 已 SQL 封顶，可再按 cueSeq 区间拉取）；JVM `-Xmx` 上调至 4G→6G 观察 GC；DB 池按分机余量上调（双实例合计仍 < PG `max_connections`）。
+
 - 数据看板：`/app/live/analytics`（多场次汇总、单场漏斗、商品转化榜、消息/券构成、统计口径与校准时间、CSV 导出）；接口 `GET /rest/carpai/live/sessions/{id}/analytics`、`GET /rest/carpai/live/analytics/overview?storeId=...`。
 - 归因对账：
   1. 管理端 `/admin/live/attributions` 查看 pending/synced/failed；`POST /admin/live/attributions reconcile` 或 OFBiz `POST /rest/carpai/live/sessions/{id}/reconcile` 重算 `orderCount/stockSold/gmvAmount`（幂等）。
@@ -215,7 +251,8 @@ POST /rest/carpai/live/robot-configs
 
 | 场景 | 命令/入口 |
 |---|---|
-| 健康检查 | `GET http://<ofbiz>:8089/accounting`（302/200）；`GET http://<medusa>:9000/health`；`GET http://<storefront>:8123/live` |
+| 实例健康探针（LB/编排） | OFBiz `GET http://<ofbiz>:8089/rest/carpai/health/instance`（无鉴权；DB 可达 200 / 主库不可用 503，含 JVM 堆与 `dbLatencyMs`）；Medusa `GET http://<medusa>:9000/health-check`（无鉴权；DB+Redis 就绪 200 / 任一 DOWN 503） |
+| 静态存活（仅确认进程在跑） | `GET http://<ofbiz>:8089/accounting`（302/200）；`GET http://<medusa>:9000/health`（框架硬编码静态 OK，**不做依赖探测**）；`GET http://<storefront>:8123/live` |
 | 契约一致性 | `python .trae/skills/ofbiz-contract-check/scripts/check_consistency.py` |
 | 冒烟回归 | 见 [security-load-report.md](file:///d:/studying/Carpfamily/SOFBiz/.trae/specs/live-commerce-channel/security-load-report.md) §5 |
 | 管理端 | `/app/live`（运营台）、`/app/live/analytics`（看板） |

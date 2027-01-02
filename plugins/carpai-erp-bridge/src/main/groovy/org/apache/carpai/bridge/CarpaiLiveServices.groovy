@@ -81,9 +81,12 @@ Map carpaiLiveListRooms() {
         if (parameters.storeId) cond.storeId = parameters.storeId
         if (parameters.statusId) cond.statusId = parameters.statusId
 
+        int total = EntityQuery.use(delegator).from('CarpaiLiveRoom').where(cond).queryCount()
+        int limit = Math.min(Math.max((parameters.limit ?: 100) as int, 1), 500)
+        int offset = Math.max((parameters.offset ?: 0) as int, 0)
         List<GenericValue> rooms = EntityQuery.use(delegator).from('CarpaiLiveRoom')
-                .where(cond).orderBy('-createdDate').queryList()
-        return ok([items: rooms.collect { roomMap(it) }, count: rooms.size()])
+                .where(cond).orderBy('-createdDate').offset(offset).maxRows(limit).queryList()
+        return ok([items: rooms.collect { roomMap(it) }, count: rooms.size(), total: total])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "查询直播间列表失败: ${e.message}")
@@ -238,9 +241,12 @@ Map carpaiLiveListSessions() {
         if (!parameters.liveRoomId) return fail(400, 40001, "缺少 liveRoomId")
         Map<String, Object> cond = [liveRoomId: parameters.liveRoomId]
         if (parameters.statusId) cond.statusId = parameters.statusId
+        int total = EntityQuery.use(delegator).from('CarpaiLiveSession').where(cond).queryCount()
+        int limit = Math.min(Math.max((parameters.limit ?: 100) as int, 1), 500)
+        int offset = Math.max((parameters.offset ?: 0) as int, 0)
         List<GenericValue> sessions = EntityQuery.use(delegator).from('CarpaiLiveSession')
-                .where(cond).orderBy('scheduledStartDate').queryList()
-        return ok([items: sessions.collect { sessionMap(it) }, count: sessions.size()])
+                .where(cond).orderBy('scheduledStartDate').offset(offset).maxRows(limit).queryList()
+        return ok([items: sessions.collect { sessionMap(it) }, count: sessions.size(), total: total])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "查询直播场次失败: ${e.message}")
@@ -484,10 +490,11 @@ Map carpaiLiveSessionState() {
         Object cached = stateCache.get(cacheKey)
         if (cached instanceof Map) return ok(cached)
 
+        // 首屏聚合按 SQL 级上限保护（与 messages 的 maxRows(100) 同口径），全量管理视图走 /cues、/products 端点
         List<GenericValue> cues = EntityQuery.use(delegator).from('CarpaiLiveScript')
-                .where('liveSessionId', sessionId).orderBy('cueSeq').queryList()
+                .where('liveSessionId', sessionId).orderBy('cueSeq').maxRows(100).queryList()
         List<GenericValue> products = EntityQuery.use(delegator).from('CarpaiLiveProduct')
-                .where('liveSessionId', sessionId).orderBy('displaySeq').queryList()
+                .where('liveSessionId', sessionId).orderBy('displaySeq').maxRows(100).queryList()
         // P2-1 / O-1：消息按 SQL 级分页（最新 100 条 + 单独计数），不再全量加载
         int messageTotal = EntityQuery.use(delegator).from('CarpaiLiveMessage')
                 .where('liveSessionId', sessionId, 'auditStatusId', 'MSG_VISIBLE').queryCount()
@@ -522,9 +529,13 @@ Map carpaiLiveSessionState() {
 Map carpaiLiveListCues() {
     try {
         if (!parameters.liveSessionId) return fail(400, 40001, "缺少 liveSessionId")
+        String liveSessionId = parameters.liveSessionId
+        int total = EntityQuery.use(delegator).from('CarpaiLiveScript').where('liveSessionId', liveSessionId).queryCount()
+        int limit = Math.min(Math.max((parameters.limit ?: 100) as int, 1), 500)
+        int offset = Math.max((parameters.offset ?: 0) as int, 0)
         List<GenericValue> cues = EntityQuery.use(delegator).from('CarpaiLiveScript')
-                .where('liveSessionId', parameters.liveSessionId).orderBy('cueSeq').queryList()
-        return ok([items: cues.collect { cueMap(it) }, count: cues.size()])
+                .where('liveSessionId', liveSessionId).orderBy('cueSeq').offset(offset).maxRows(limit).queryList()
+        return ok([items: cues.collect { cueMap(it) }, count: cues.size(), total: total])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "查询讲解脚本失败: ${e.message}")
@@ -979,9 +990,13 @@ private String sha256Hex(String text) {
 Map carpaiLiveListProducts() {
     try {
         if (!parameters.liveSessionId) return fail(400, 40001, "缺少 liveSessionId")
+        String liveSessionId = parameters.liveSessionId
+        int total = EntityQuery.use(delegator).from('CarpaiLiveProduct').where('liveSessionId', liveSessionId).queryCount()
+        int limit = Math.min(Math.max((parameters.limit ?: 100) as int, 1), 500)
+        int offset = Math.max((parameters.offset ?: 0) as int, 0)
         List<GenericValue> items = EntityQuery.use(delegator).from('CarpaiLiveProduct')
-                .where('liveSessionId', parameters.liveSessionId).orderBy('displaySeq').queryList()
-        return ok([items: items.collect { liveProductMap(it) }, count: items.size()])
+                .where('liveSessionId', liveSessionId).orderBy('displaySeq').offset(offset).maxRows(limit).queryList()
+        return ok([items: items.collect { liveProductMap(it) }, count: items.size(), total: total])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "查询小黄车失败: ${e.message}")
@@ -1577,9 +1592,13 @@ Map carpaiLiveModerateMessage() {
 Map carpaiLiveListCouponGrants() {
     try {
         if (!parameters.liveSessionId) return fail(400, 40001, "缺少 liveSessionId")
+        String liveSessionId = parameters.liveSessionId
+        int total = EntityQuery.use(delegator).from('CarpaiLiveCouponGrant').where('liveSessionId', liveSessionId).queryCount()
+        int limit = Math.min(Math.max((parameters.limit ?: 100) as int, 1), 500)
+        int offset = Math.max((parameters.offset ?: 0) as int, 0)
         List<GenericValue> grants = EntityQuery.use(delegator).from('CarpaiLiveCouponGrant')
-                .where('liveSessionId', parameters.liveSessionId).orderBy('-grantedDate').queryList()
-        return ok([items: grants.collect { couponGrantMap(it) }, count: grants.size()])
+                .where('liveSessionId', liveSessionId).orderBy('-grantedDate').offset(offset).maxRows(limit).queryList()
+        return ok([items: grants.collect { couponGrantMap(it) }, count: grants.size(), total: total])
     } catch (Exception e) {
         Debug.logError(e, 'CarpaiLiveServices')
         return fail(500, 50001, "查询直播券失败: ${e.message}")

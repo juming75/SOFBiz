@@ -105,9 +105,15 @@ access. For a detailed description see the core/docs/entityconfig.html file.
                 jdbc-password="@OFBIZ_PASSWORD@"
                 isolation-level="ReadCommitted"
                 pool-minsize="2"
-                pool-maxsize="250"
+                pool-maxsize="30"
+                pool-sleeptime="5000"
+                test-on-borrow="true"
+                pool-jdbc-test-stmt="SELECT 1"
                 time-between-eviction-runs-millis="600000"/><!-- Be warned that at this date (2009-09-20) the max_connections parameters in postgresql.conf
-                is set by default to 100 by the initdb process see http://www.postgresql.org/docs/8.4/static/runtime-config-connection.html#GUC-MAX-CONNECTIONS-->
+                is set by default to 100 by the initdb process see http://www.postgresql.org/docs/8.4/static/runtime-config-connection.html#GUC-MAX-CONNECTIONS
+                SOFBiz 生产口径：pool-maxsize=30 / pool-sleeptime=5000 与 docs/deployment/production-env-checklist.md §1.1 对齐（双实例 90 < max_connections=100）；
+                原模板 250/250/250=750 会击穿 PG max_connections=100，且无借出超时导致池耗尽时线程挂起 5 分钟默认值。
+                生产走远端 PG（经反代/负载均衡），test-on-borrow+SELECT 1 与同文件 h2 池同款，防止把被代理断开的空闲连接借出后 500。-->
     </datasource>
 
     <datasource name="localpostgresolap"
@@ -137,7 +143,10 @@ access. For a detailed description see the core/docs/entityconfig.html file.
                 jdbc-password="@OLAP_PASSWORD@"
                 isolation-level="ReadCommitted"
                 pool-minsize="2"
-                pool-maxsize="250"
+                pool-maxsize="10"
+                pool-sleeptime="5000"
+                test-on-borrow="true"
+                pool-jdbc-test-stmt="SELECT 1"
                 time-between-eviction-runs-millis="600000"/><!-- Be warned that at this date (2009-09-20) the max_connections parameters in postgresql.conf
                     is set by default to 100 by the initdb process see http://www.postgresql.org/docs/8.4/static/runtime-config-connection.html#GUC-MAX-CONNECTIONS-->
     </datasource>
@@ -169,7 +178,10 @@ access. For a detailed description see the core/docs/entityconfig.html file.
                 jdbc-password="@TENANT_PASSWORD@"
                 isolation-level="ReadCommitted"
                 pool-minsize="2"
-                pool-maxsize="250"
+                pool-maxsize="5"
+                pool-sleeptime="5000"
+                test-on-borrow="true"
+                pool-jdbc-test-stmt="SELECT 1"
                 time-between-eviction-runs-millis="600000"/><!-- Be warned that at this date (2009-09-20) the max_connections parameters in postgresql.conf
                     is set by default to 100 by the initdb process see http://www.postgresql.org/docs/8.4/static/runtime-config-connection.html#GUC-MAX-CONNECTIONS-->
     </datasource>

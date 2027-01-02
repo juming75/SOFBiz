@@ -776,6 +776,13 @@ auth="true" 的服务需要 JWT：先用 HTTP Basic 调用 /rest/auth/carpai/tok
         </operation>
     </resource>
 
+    <!-- 实例健康探针（公开只读：LB/编排系统无 JWT 探活，JVM+主库；DB 不可用返回 503） -->
+    <resource name="instance-health" path="/health/instance">
+        <operation verb="get" produces="application/json" auth="false">
+            <service name="carpaiInstanceHealth"/>
+        </operation>
+    </resource>
+
     <!-- 我的申请列表（字面量路径优先于 /merchant/applications/{applicationNo}） -->
     <resource name="merchant-applications-mine" path="/merchant/applications/mine">
         <operation verb="get" produces="application/json">

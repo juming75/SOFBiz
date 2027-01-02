@@ -38,8 +38,8 @@
 | 反序列化防护 | 同上（脚本显式携带） | `-Djdk.serialFilter=maxarray=100000;maxdepth=20;maxrefs=1000;maxbytes=500000` | 与 build.gradle 默认一致；`-PjvmArgs` 会整体覆盖默认值，脚本必须带上 |
 | Java 17 强封装 | 同上 | 6 个 `--add-opens` + `--enable-native-access=ALL-UNNAMED` | 内嵌 Tomcat 10.1 / Groovy 5 / Spring 6 必需，缺一启动报错 |
 | Tomcat 工作线程 | `framework/catalina/ofbiz-component.xml` connector | `maxThreads=200`、`acceptCount=100`、`minSpareThreads=10`（Tomcat 默认值，仓库未改） | 双实例合计 400 工作线程；压测按此口径验证 |
-| DB 连接池（主库） | `framework/entity/config/entityengine.xml` `localpostgres` | `pool-minsize=2`、`pool-maxsize=30`、`idle-maxsize` 缺省=15（maxsize/2） | `blockWhenExhausted=true`，池耗尽时请求线程等待 `pool-sleeptime` |
-| DB 连接池（OLAP/租户） | 同上 `localpostgresolap` / `localpostgrestenant` | 10 / 5 | 三池合计 45；**双实例合计 90 < PostgreSQL `max_connections=100`**，余量给运维/监控 |
+| DB 连接池（主库） | `framework/entity/config/entityengine.xml` `localpostgres`（生产模板 `docker/templates/postgres-entityengine.xml` 同口径） | `pool-minsize=2`、`pool-maxsize=30`、`idle-maxsize` 缺省=15（maxsize/2）、`pool-sleeptime=5000`、`test-on-borrow=true` + `pool-jdbc-test-stmt=SELECT 1` | `blockWhenExhausted=true`，池耗尽时请求线程等待 `pool-sleeptime=5000ms` 后抛异常快速失败（原缺省 300000ms=5min 会拖死请求线程）；5s 即池耗尽信号，须先扩池/排查慢事务而非调大。`test-on-borrow` 防止远端 PG 经反代/LB 断开的空闲连接被借出后 500（与同文件 h2 池同款） |
+| DB 连接池（OLAP/租户） | 同上 `localpostgresolap` / `localpostgrestenant` | 10 / 5，`pool-sleeptime=5000`、`test-on-borrow=true` + `SELECT 1` | 三池合计 45；**双实例合计 90 < PostgreSQL `max_connections=100`**，余量给运维/监控。**生产 docker 模板原为 250/250/250=750，会击穿 `max_connections=100`，已对齐为 30/10/5**（docker-entrypoint.sh:345 渲染该模板为生产 config/entityengine.xml） |
 | 服务引擎线程池 | `framework/service/config/serviceengine.xml` | 默认 `min-threads=2`、`max-threads=5`（JobPoller 异步任务） | REST 同步请求不占该池；如需提高异步任务并发再评估 |
 | 端口偏移 | `start-ofbiz-prod.ps1`（`OFBIZ_PORT_OFFSET`） | 单实例 `0`；双实例第二实例 `200` | 8089/8443 随之偏移，避免端口冲突。**必须走 `ofbiz --portoffset=N` 任务名参数**；`gradlew -PportOffset=` 属性只被 `testIntegration` 读取，直接传会被静默忽略导致第二实例抢占 8443 假死（2027-01-02 双实例复测实证，脚本已修正） |
 
