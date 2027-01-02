@@ -1,5 +1,6 @@
 import java.net.URLEncoder
 import org.apache.ofbiz.base.util.Debug
+import org.apache.ofbiz.webapp.control.ExternalLoginKeysManager
 import org.apache.ofbiz.webapp.control.LoginWorker
 
 /**
@@ -54,6 +55,25 @@ String login() {
     // 只允许站内相对路径，避免开放重定向。
     if (!next || !next.startsWith('/') || next.startsWith('//')) {
         next = '/webtools/control/main'
+    }
+    // /sso 与 /webtools 等是独立 Tomcat context，JSESSIONID 不跨 context 共享（原生跨 webapp 跳转靠
+    // RequestHandler 附加 externalLoginKey 实现跨 context 建会话）。这里按同一机制给目标 context
+    // 授权并附加 externalLoginKey，目标 webapp 兑换后建立自己的已登录会话。
+    // 注意 getExternalLoginKey 读 request 属性的 userLogin，而 LoginWorker 登录只写 session 属性，
+    // 需先把 session 里的 userLogin 补到 request 上才能铸造 key。
+    try {
+        if (session.getAttribute('userLogin') != null && request.getAttribute('userLogin') == null) {
+            request.setAttribute('userLogin', session.getAttribute('userLogin'))
+        }
+        String externalKey = ExternalLoginKeysManager.getExternalLoginKey(request)
+        if (externalKey) {
+            ExternalLoginKeysManager.registerInterAppDestination(externalKey, next)
+            next = next + (next.contains('?') ? '&' : '?') + 'externalLoginKey=' + URLEncoder.encode(externalKey, 'UTF-8')
+        } else {
+            Debug.logWarning('externalLoginKey 铸造为空（userLogin 缺失？），跳转将按游客处理', 'SOFBizSsoLogin')
+        }
+    } catch (Exception e) {
+        Debug.logError(e, 'SOFBizSsoLogin')
     }
     response.sendRedirect(next)
     return 'success'

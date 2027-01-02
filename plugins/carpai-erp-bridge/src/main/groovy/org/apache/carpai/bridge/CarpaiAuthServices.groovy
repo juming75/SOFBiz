@@ -57,7 +57,9 @@ Map carpaiUnifiedLogin() {
         Map loginResult = dispatcher.runSync('userLogin', [
                 ('login.username'): userLoginId,
                 ('login.password'): password,
-                locale: new Locale('zh', 'CN')
+                // String 而非 java.util.Locale：dispatcher 会向子服务上下文注入 Locale 类型 "locale"，
+                // 下游声明 String IN 的服务（如 carpaiLiveRobotReply）做类型校验时会 500
+                locale: 'zh_CN'
         ])
         if (ServiceUtil.isError(loginResult) || loginResult.get('userLogin') == null) {
             recordAuthAudit('LOGIN_FAILED', userLoginId, null, masked, 'failure', 'bad_credentials')
@@ -75,6 +77,8 @@ Map carpaiUnifiedLogin() {
             return fail(403, 40303, '账号未分配 SOFBiz 业务角色（FACTORY/MERCHANT/BUYER）')
         }
 
+        // Phase 4 彻底版：返回 FACTORY 员工的全量岗位组，前端按组选 ERP 模块落点。
+        List<String> securityGroups = resolveSecurityGroupIds(userLoginId)
         String partyId = userLogin.getString('partyId')
         String identityId = upsertIdentityMap(userLoginId, partyId, roleTypeId, identifier)
         String ticket = issueSsoTicket(userLoginId, roleTypeId, partyId)
@@ -85,6 +89,7 @@ Map carpaiUnifiedLogin() {
                 partyId: partyId,
                 displayName: userLogin.getString('userFullName') ?: userLoginId,
                 roleTypeId: roleTypeId,
+                securityGroups: securityGroups,
                 identityId: identityId,
                 ssoTicket: ticket,
                 expiresIn: 60
@@ -396,6 +401,19 @@ String resolveBusinessRole(String userLoginId) {
         return 'FACTORY'
     }
     return groupIds.contains('CARPAI_BUYER') ? 'BUYER' : null
+}
+
+/** Phase 4 彻底版：返回用户当前生效的全部 SecurityGroup groupId 列表（用于 FACTORY 选 ERP 模块落点）。 */
+List<String> resolveSecurityGroupIds(String userLoginId) {
+    if (!userLoginId) {
+        return Collections.emptyList()
+    }
+    Timestamp now = UtilDateTime.nowTimestamp()
+    List<GenericValue> groups = EntityQuery.use(delegator).from('UserLoginSecurityGroup')
+            .where('userLoginId', userLoginId)
+            .filterByDate(now, 'fromDate', 'thruDate')
+            .queryList()
+    return groups*.getString('groupId').findAll { it != null }.sort().toList()
 }
 
 String upsertIdentityMap(String userLoginId, String partyId, String roleTypeId, String identifier,

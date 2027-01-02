@@ -126,12 +126,16 @@ export async function login(formData: FormData) {
   // Phase 1：统一入口优先按 OFBiz 账号认证（FACTORY/MERCHANT/BUYER 角色由 SecurityGroup 决定）
   const unified = await ofbizUnifiedLogin(email, password)
   if (unified.ok) {
-    const fallback = landingPathForRole(unified.data.roleTypeId)
+    const securityGroups = unified.data.securityGroups ?? []
+    // Phase 4 彻底版：FACTORY/MERCHANT 的 ERP 落点按 SecurityGroup 岗位组细分
+    // （仓库→/facility、生产→/manufacturing、财务→/accounting、人力→/humanres、默认→/webtools），
+    // 不再硬编码 /webtools/control/main。
+    const fallback = landingPathForRole(unified.data.roleTypeId, securityGroups)
     // Phase 2：FACTORY/MERCHANT 登录后直接换票进入 ERP（/sso/control/login），
     // 换票只可使用一次，因此不再先调 sso-exchange 消耗它；BUYER 仍换取 REST 令牌。
     const erpEntry =
       unified.data.roleTypeId !== "BUYER"
-        ? ofbizSsoEntryUrl(unified.data.ssoTicket, "/webtools/control/main")
+        ? ofbizSsoEntryUrl(unified.data.ssoTicket, fallback)
         : null
     const ofbizToken = erpEntry ? null : await ofbizSsoExchange(unified.data.ssoTicket)
     const target =

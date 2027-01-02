@@ -21,6 +21,8 @@ export interface OfbizUnifiedLoginData {
   partyId?: string
   displayName?: string
   roleTypeId: SofbizRole
+  /** Phase 4 彻底版：用户当前生效的全部 SecurityGroup groupId 列表（用于 FACTORY 选 ERP 模块落点）。 */
+  securityGroups?: string[]
   identityId?: string
   ssoTicket: string
   expiresIn: number

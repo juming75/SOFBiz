@@ -74,12 +74,15 @@ under the License.
     <request-map uri="login">
         <security https="true" auth="false"/>
         <!-- 统一登录收敛：配置 SOFBIZ_UNIFIED_LOGIN_URL 后未登录 GET 跳 SOFBiz 统一入口，
-             POST 账号口令仍委托原生 LoginWorker.login（break-glass）；未配置时行为不变。 -->
+             POST 账号口令仍委托原生 LoginWorker.login（break-glass）；未配置时行为不变。
+             Phase 4 彻底版：ERP 独立入口（erp.local / erp.sofbiz.com）GET 无凭据渲染 ERP 风格登录页（erp-login view），
+             POST 成功后按 SecurityGroup 岗位组 302 到对应 ERP 模块工作台（unified response）。 -->
         <event type="groovy" path="component://carpai-erp-bridge/webapp/sso/WEB-INF/actions/unified_login.groovy" invoke="login"/>
         <response name="success" type="view" value="main"/>
         <response name="requirePasswordChange" type="view" value="requirePasswordChange"/>
         <response name="error" type="view" value="login"/>
         <response name="unified" type="none"/>
+        <response name="erp-login" type="view" value="erp-login"/>
     </request-map>
     <request-map uri="logout">
         <security https="true" auth="true" csrf-token="false"/>
@@ -358,6 +361,8 @@ under the License.
     <view-map name="error" type="ftl" page="component://common/webcommon/error/Error.ftl" auth="false"/>
     <view-map name="main" type="none" auth="false"/>
     <view-map name="login" type="screen" page="component://common/widget/CommonScreens.xml#login" auth="false"/>
+    <!-- Phase 4 彻底版：ERP 独立入口（erp.local / erp.sofbiz.com）员工登录页 -->
+    <view-map name="erp-login" type="ftl" page="component://carpai-erp-bridge/webapp/sso/erp-login.ftl" auth="false"/>
     <view-map name="impersonated" type="screen" page="component://common/widget/CommonScreens.xml#impersonated"/>
     <view-map name="ajaxLogin" type="screen" page="component://common/widget/CommonScreens.xml#ajaxNotLoggedIn" auth="false"/>
     <view-map name="requirePasswordChange" type="screen" page="component://common/widget/CommonScreens.xml#requirePasswordChange"/>

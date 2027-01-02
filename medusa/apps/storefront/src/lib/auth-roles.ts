@@ -70,17 +70,49 @@ export function canAccessMerchantAdmin(role: SofbizRole): boolean {
   return hasCapability(role, "merchant.admin")
 }
 
-/** 登录后的默认落点：工厂/企业 -> ERP 工作台；商户 -> 商户后台；采购商 -> 商城账户中心。 */
-export function landingPathForRole(role: SofbizRole): string {
+/**
+ * 登录后的默认落点：工厂/企业 -> ERP 工作台（按 SecurityGroup 岗位组细分）；商户 -> 商户后台；采购商 -> 商城账户中心。
+ *
+ * Phase 4 彻底版：FACTORY 不再统一落到 /webtools（系统管理），而是按员工的 SecurityGroup 岗位组
+ * 选对应 ERP 模块工作台，多组并存按 FACILITY > MANUFACTURING > ACCOUNTING > HUMANRES > WEBTOOLS 优先级。
+ */
+export function landingPathForRole(
+  role: SofbizRole,
+  securityGroups: readonly string[] = []
+): string {
   if (role === "FACTORY") {
-    const erpUrl = process.env.OFBIZ_WEBTOOLS_URL?.trim()
-    return erpUrl || "/account"
+    return erpLandingForGroups(securityGroups)
   }
   if (role === "MERCHANT") {
     const adminUrl = process.env.MEDUSA_ADMIN_URL?.trim()
     return adminUrl || "/account"
   }
   return "/account"
+}
+
+/**
+ * FACTORY 员工按 SecurityGroup 岗位组选 ERP 模块工作台路径。
+ * - FACILITY / CARPAI_FAC_ADMIN → /facility/control/main（仓库工作台）
+ * - MANUFACTURING               → /manufacturing/control/main（生产/工单）
+ * - ACCOUNTING                  → /accounting/control/main（财务/发票）
+ * - HUMANRES                    → /humanres/control/main（人力）
+ * - 仅 FULLADMIN / CARPAI_FACTORY 无岗位组 → /webtools/control/main（系统管理默认）
+ */
+export function erpLandingForGroups(securityGroups: readonly string[]): string {
+  const set = new Set(securityGroups)
+  if (set.has("FACILITY") || set.has("CARPAI_FAC_ADMIN")) {
+    return "/facility/control/main"
+  }
+  if (set.has("MANUFACTURING")) {
+    return "/manufacturing/control/main"
+  }
+  if (set.has("ACCOUNTING")) {
+    return "/accounting/control/main"
+  }
+  if (set.has("HUMANRES")) {
+    return "/humanres/control/main"
+  }
+  return "/webtools/control/main"
 }
 
 /** 角色切换/多角色提示：当账号同时命中多个业务组时按 MERCHANT > FACTORY > BUYER 取最高业务权限。 */
