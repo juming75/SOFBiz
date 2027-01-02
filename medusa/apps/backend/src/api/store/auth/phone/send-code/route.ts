@@ -19,12 +19,12 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     return res.status(400).json({ message: "请输入有效的中国大陆手机号" })
   }
 
-  const gate = canSend(phone)
+  const gate = await canSend(phone)
   if (!gate.ok) {
     return res.status(429).json({ message: gate.message })
   }
 
-  const code = issueOtp(phone)
+  const code = await issueOtp(phone)
 
   try {
     const result = await sendOtpSms(phone, code, logger)

@@ -39,9 +39,9 @@ const RISK_TONE: Record<string, "positive" | "warning" | "error"> = {
   ERGO_RISK_CRITICAL: "error",
 }
 
-const RISK_BADGE_COLOR: Record<string, "green" | "yellow" | "orange" | "red"> = {
+const RISK_BADGE_COLOR: Record<string, "green" | "grey" | "orange" | "red"> = {
   ERGO_RISK_LOW: "green",
-  ERGO_RISK_MODERATE: "yellow",
+  ERGO_RISK_MODERATE: "grey",
   ERGO_RISK_HIGH: "orange",
   ERGO_RISK_CRITICAL: "red",
 }
@@ -134,7 +134,7 @@ export const ErgoSection = () => {
                   key={lv}
                   label={ERGO_RISK_LABEL[lv]}
                   value={cell ? `${cell.count}（${formatQty(cell.pct)}%）` : "0"}
-                  tone={cell?.count ? RISK_TONE[lv] : "default"}
+                  tone={cell?.count ? RISK_TONE[lv] : undefined}
                 />
               )
             })}
@@ -214,14 +214,14 @@ export const ErgoSection = () => {
                     <Table.Cell>{ERGO_METHOD_LABEL[item.method] ?? item.method}</Table.Cell>
                     <Table.Cell>{formatQty(item.score)}</Table.Cell>
                     <Table.Cell>
-                      <Badge size="2xsmall" color={RISK_BADGE_COLOR[item.riskLevel] ?? "gray"}>
+                      <Badge size="2xsmall" color={RISK_BADGE_COLOR[item.riskLevel] ?? "grey"}>
                         {ERGO_RISK_LABEL[item.riskLevel] ?? item.riskLevel}
                       </Badge>
                     </Table.Cell>
                     <Table.Cell className="text-xs">{item.bodyRegions ?? "-"}</Table.Cell>
                     <Table.Cell>
                       {item.statusId === "ERGO_ASSESS_CLOSED" ? (
-                        <Badge size="2xsmall" color="gray">
+                        <Badge size="2xsmall" color="grey">
                           {ERGO_ASSESS_STATUS_LABEL[item.statusId]}
                         </Badge>
                       ) : (

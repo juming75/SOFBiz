@@ -46,7 +46,7 @@ class PhoneOtpAuthService extends AbstractAuthModuleProvider {
       return { success: false, error: "请输入短信验证码" }
     }
 
-    const result = verifyOtp(phone, code)
+    const result = await verifyOtp(phone, code)
     if (!result.ok) {
       return { success: false, error: result.message }
     }
