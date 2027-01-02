@@ -2495,10 +2495,10 @@ components:
         liveSessionId: { type: string }
         productId: { type: string }
         stockSourceTypeId: { type: string, enum: [INDEPENDENT, FACILITY_ATP] }
-        facilityId: { type: string, nullable: true }
+        facilityId: { type: [string, "null"] }
         safetyStock: { type: integer, minimum: 0 }
         activeFlag: { type: string, enum: [Y, N] }
-        note: { type: string, nullable: true }
+        note: { type: [string, "null"] }
         hardDeductionAuthority: { type: string, example: OFBIZ_ORDER_TRANSACTION }
     LiveStockPolicyEnvelope:
       allOf:
