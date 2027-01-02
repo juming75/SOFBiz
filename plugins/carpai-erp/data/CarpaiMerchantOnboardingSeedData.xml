@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ONB-1 平台商家入驻种子（reader=seed：生产纯 seed 也装载）。
+  - 申请状态机/店型/资质类型枚举
+  - 卖家、入驻审核员、入驻经办人三个安全组
+  - MARKET_SELLER 角色、USCC 主体标识类型
+  演示账号与样例申请见 ext reader 的 CarpaiMerchantOnboardingDemoData.xml。
+-->
+<entity-engine-xml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entity-datamodel.xsd">
+
+    <!-- ========== 安全组 ========== -->
+    <SecurityGroup groupId="CARPAI_SELLER" groupName="SOFBiz Marketplace Seller"
+                   description="平台入驻卖家：本企业店铺/商品/订单/库存/结算作用域，不可访问入驻审核台"/>
+    <SecurityGroup groupId="CARPAI_ONB_REVIEWER" groupName="SOFBiz Onboarding Reviewer"
+                   description="商家入驻审核员：审核队列、查看申请资质、受理/补正/通过/驳回"/>
+    <SecurityGroup groupId="CARPAI_ONB_APPLICANT" groupName="SOFBiz Onboarding Applicant"
+                   description="入驻经办人：仅可创建/查看/补正自己的入驻申请（ONB-1 本地演示账号组）"/>
+
+    <!-- ========== 角色与标识类型 ========== -->
+    <RoleType roleTypeId="MARKET_SELLER" description="Platform Marketplace Seller (ONB)"/>
+    <PartyIdentificationType partyIdentificationTypeId="USCC"
+                             description="统一社会信用代码（Unified Social Credit Code, China）"/>
+
+    <!-- ========== 申请状态机枚举 CARPAI_MA_STATUS ========== -->
+    <EnumerationType enumTypeId="CARPAI_MA_STATUS" description="商家入驻申请状态" hasTable="N"/>
+    <Enumeration enumId="MAS_DRAFT" enumTypeId="CARPAI_MA_STATUS" enumCode="DRAFT" sequenceId="01" description="草稿"/>
+    <Enumeration enumId="MAS_SUBMITTED" enumTypeId="CARPAI_MA_STATUS" enumCode="SUBMITTED" sequenceId="02" description="已提交待受理"/>
+    <Enumeration enumId="MAS_REVIEWING" enumTypeId="CARPAI_MA_STATUS" enumCode="REVIEWING" sequenceId="03" description="平台审核中"/>
+    <Enumeration enumId="MAS_SUPPLEMENT" enumTypeId="CARPAI_MA_STATUS" enumCode="SUPPLEMENT" sequenceId="04" description="待商家补正"/>
+    <Enumeration enumId="MAS_APPROVED" enumTypeId="CARPAI_MA_STATUS" enumCode="APPROVED" sequenceId="05" description="审核通过待开店"/>
+    <Enumeration enumId="MAS_REJECTED" enumTypeId="CARPAI_MA_STATUS" enumCode="REJECTED" sequenceId="06" description="审核驳回（终态）"/>
+    <Enumeration enumId="MAS_PROVISIONING" enumTypeId="CARPAI_MA_STATUS" enumCode="PROVISIONING" sequenceId="07" description="开店编排中"/>
+    <Enumeration enumId="MAS_ACTIVE" enumTypeId="CARPAI_MA_STATUS" enumCode="ACTIVE" sequenceId="08" description="已开店（终态）"/>
+    <Enumeration enumId="MAS_PROV_FAILED" enumTypeId="CARPAI_MA_STATUS" enumCode="PROV_FAILED" sequenceId="09" description="开店失败可重试"/>
+
+    <!-- ========== 店铺类型 CARPAI_MA_STORETYPE（天猫四型的 B2B 简化） ========== -->
+    <EnumerationType enumTypeId="CARPAI_MA_STORETYPE" description="入驻店铺类型（B2B 简化）" hasTable="N"/>
+    <Enumeration enumId="MST_FACTORY" enumTypeId="CARPAI_MA_STORETYPE" enumCode="FACTORY" sequenceId="01" description="工厂/品牌店（对应旗舰店：自产或自有品牌）"/>
+    <Enumeration enumId="MST_DEALER" enumTypeId="CARPAI_MA_STORETYPE" enumCode="DEALER" sequenceId="02" description="授权经销店（对应专卖店：品牌授权，授权书必填）"/>
+    <Enumeration enumId="MST_CATEGORY" enumTypeId="CARPAI_MA_STORETYPE" enumCode="CATEGORY" sequenceId="03" description="工业品专营店（对应专营店/卖场：多品牌类目经营）"/>
+
+    <!-- ========== 资质类型 CARPAI_MA_QUALTYPE ========== -->
+    <EnumerationType enumTypeId="CARPAI_MA_QUALTYPE" description="入驻资质件类型" hasTable="N"/>
+    <Enumeration enumId="MQT_BUSINESS_LICENSE" enumTypeId="CARPAI_MA_QUALTYPE" enumCode="BUSINESS_LICENSE" sequenceId="01" description="营业执照（必填）"/>
+    <Enumeration enumId="MQT_LEGAL_ID" enumTypeId="CARPAI_MA_QUALTYPE" enumCode="LEGAL_ID" sequenceId="02" description="法定代表人身份证"/>
+    <Enumeration enumId="MQT_BANK_PERMIT" enumTypeId="CARPAI_MA_QUALTYPE" enumCode="BANK_PERMIT" sequenceId="03" description="开户许可/对公账户证明"/>
+    <Enumeration enumId="MQT_BRAND_AUTH" enumTypeId="CARPAI_MA_QUALTYPE" enumCode="BRAND_AUTH" sequenceId="04" description="品牌授权书（授权经销店必填）"/>
+    <Enumeration enumId="MQT_INDUSTRY_LICENSE" enumTypeId="CARPAI_MA_QUALTYPE" enumCode="INDUSTRY_LICENSE" sequenceId="05" description="行业生产/经营许可证"/>
+    <Enumeration enumId="MQT_OTHER" enumTypeId="CARPAI_MA_QUALTYPE" enumCode="OTHER" sequenceId="09" description="其他资质材料"/>
+
+</entity-engine-xml>

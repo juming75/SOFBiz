@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ONB-1 入驻演示数据（ext reader：仅本地 readers=seed,seed-initial,ext 装载，生产纯 seed 不装载）。
+  - carpai_applicant / ofbiz：入驻经办人（CARPAI_ONB_APPLICANT + REST-API）
+  - carpai_reviewer  / ofbiz：入驻审核员（CARPAI_ONB_REVIEWER + REST-API）
+  - 一条 SUBMITTED 样例申请 MA20261230000001（工业品专营店，含营业执照资质元数据与两条类目）
+  口令哈希与 OFBiz 官方 demo 同款（ofbiz），仅本地演示；Jupiter 测试在事务内自建账号，不依赖本文件。
+-->
+<entity-engine-xml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entity-datamodel.xsd">
+
+    <!-- 经办人人员主体与账号 -->
+    <Party partyId="CARPAI_MA_APPL_PRS" partyTypeId="PERSON" statusId="PARTY_ENABLED"/>
+    <Person partyId="CARPAI_MA_APPL_PRS" firstName="入驻" lastName="经办人"/>
+    <UserLogin userLoginId="carpai_applicant"
+               currentPassword="{SHA}47b56994cbc2b6d10aa1be30f70165adb305a41a"
+               userFullName="Onboarding Applicant Demo"
+               partyId="CARPAI_MA_APPL_PRS"
+               enabled="Y" hasLoggedOut="N" requirePasswordChange="N"/>
+    <UserLoginSecurityGroup userLoginId="carpai_applicant" groupId="REST-API" fromDate="2026-12-30 00:00:00"/>
+    <UserLoginSecurityGroup userLoginId="carpai_applicant" groupId="CARPAI_ONB_APPLICANT" fromDate="2026-12-30 00:00:00"/>
+
+    <!-- 审核员账号 -->
+    <Party partyId="CARPAI_MA_REV_PRS" partyTypeId="PERSON" statusId="PARTY_ENABLED"/>
+    <Person partyId="CARPAI_MA_REV_PRS" firstName="入驻" lastName="审核员"/>
+    <UserLogin userLoginId="carpai_reviewer"
+               currentPassword="{SHA}47b56994cbc2b6d10aa1be30f70165adb305a41a"
+               userFullName="Onboarding Reviewer Demo"
+               partyId="CARPAI_MA_REV_PRS"
+               enabled="Y" hasLoggedOut="N" requirePasswordChange="N"/>
+    <UserLoginSecurityGroup userLoginId="carpai_reviewer" groupId="REST-API" fromDate="2026-12-30 00:00:00"/>
+    <UserLoginSecurityGroup userLoginId="carpai_reviewer" groupId="CARPAI_ONB_REVIEWER" fromDate="2026-12-30 00:00:00"/>
+
+    <!-- 待审核样例申请 -->
+    <CarpaiMerchantApplication applicationId="MA_DEMO_0001"
+            applicationNo="MA20261230000001"
+            applicantUserLoginId="carpai_applicant"
+            contactPartyId="CARPAI_MA_APPL_PRS"
+            shopName="沪工工业品专营店（演示）"
+            storeType="CATEGORY"
+            uscc="91310120MA1FL3XY2K"
+            businessLicenseNo="91310120MA1FL3XY2K"
+            enterpriseName="上海沪工工业品供应链有限公司（演示）"
+            legalPersonName="王示范"
+            registeredAddress="上海市奉贤区庄行镇示范路 88 号"
+            contactName="李招商"
+            contactPhone="13800000001"
+            contactEmail="onb-demo@sofbiz.local"
+            brandNames="沪工, 示牌"
+            categoryCodes="SEN,CBL"
+            agreementAccepted="Y"
+            statusId="SUBMITTED"
+            submittedAt="2026-12-30 09:00:00"
+            createdByUserLogin="carpai_applicant"
+            createdDate="2026-12-30 08:50:00"
+            lastUpdatedByUserLogin="carpai_applicant"
+            lastUpdatedStamp="2026-12-30 09:00:00"/>
+
+    <CarpaiMerchantAppCategory categoryRowId="MAC_DEMO_0001_1" applicationId="MA_DEMO_0001"
+            categoryCode="SEN" categoryName="传感器" createdDate="2026-12-30 08:55:00"/>
+    <CarpaiMerchantAppCategory categoryRowId="MAC_DEMO_0001_2" applicationId="MA_DEMO_0001"
+            categoryCode="CBL" categoryName="工业线缆" createdDate="2026-12-30 08:55:00"/>
+
+    <CarpaiMerchantQualification qualificationId="MQ_DEMO_0001_1" applicationId="MA_DEMO_0001"
+            qualType="MQT_BUSINESS_LICENSE"
+            fileName="business-license-demo.pdf" mimeType="application/pdf" fileSize="204800"
+            contentLocation="runtime/uploads/onboarding/demo/business-license-demo.pdf"
+            fileHashSha256="0000000000000000000000000000000000000000000000000000000000000000"
+            statusId="VALID" createdByUserLogin="carpai_applicant" createdDate="2026-12-30 08:56:00"/>
+
+    <CarpaiMerchantReviewLog reviewLogId="MRL_DEMO_0001_1" applicationId="MA_DEMO_0001"
+            action="SUBMIT" fromStatusId="DRAFT" toStatusId="SUBMITTED"
+            operatorUserLoginId="carpai_applicant" operatorRole="APPLICANT"
+            comment="演示提交" createdStamp="2026-12-30 09:00:00"/>
+
+</entity-engine-xml>

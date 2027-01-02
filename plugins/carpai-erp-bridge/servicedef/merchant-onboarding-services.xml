@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ONB-1 平台商家入驻：申请/资质/审核/开店编排服务注册。
+  REST 资源见 api/carpai.rest.xml 的 /merchant/*。
+  所有 IN 属性 optional=true，校验在 Groovy 内完成并返回业务信封（40311/40433/40916/42259），
+  避免 OFBiz ServiceValidationException 泄漏为 500。
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/services.xsd">
+
+    <!-- 招商配置为公开只读（店型/材料/类目/协议占位），供 /sell 首页匿名读取 -->
+    <service name="carpaiGetOnboardingConfig" engine="groovy" auth="false" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiGetOnboardingConfig">
+        <description>入驻招商配置：3 类店铺、资质清单、类目预设、协议与费用说明。</description>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSaveMerchantApplication" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiSaveMerchantApplication">
+        <description>创建入驻申请（默认 DRAFT；submit=true 直接提交）。</description>
+        <attribute name="shopName" type="String" mode="IN" optional="true"/>
+        <attribute name="storeType" type="String" mode="IN" optional="true"/>
+        <attribute name="uscc" type="String" mode="IN" optional="true"/>
+        <attribute name="businessLicenseNo" type="String" mode="IN" optional="true"/>
+        <attribute name="enterpriseName" type="String" mode="IN" optional="true"/>
+        <attribute name="legalPersonName" type="String" mode="IN" optional="true"/>
+        <attribute name="registeredAddress" type="String" mode="IN" optional="true"/>
+        <attribute name="contactName" type="String" mode="IN" optional="true"/>
+        <attribute name="contactPhone" type="String" mode="IN" optional="true"/>
+        <attribute name="contactEmail" type="String" mode="IN" optional="true"/>
+        <attribute name="brandNames" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCodes" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryNames" type="String" mode="IN" optional="true"/>
+        <attribute name="agreementAccepted" type="String" mode="IN" optional="true"/>
+        <attribute name="submit" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiUpdateMerchantApplication" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiUpdateMerchantApplication">
+        <description>保存草稿或补正内容（仅本人 DRAFT/SUPPLEMENT）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="shopName" type="String" mode="IN" optional="true"/>
+        <attribute name="storeType" type="String" mode="IN" optional="true"/>
+        <attribute name="uscc" type="String" mode="IN" optional="true"/>
+        <attribute name="businessLicenseNo" type="String" mode="IN" optional="true"/>
+        <attribute name="enterpriseName" type="String" mode="IN" optional="true"/>
+        <attribute name="legalPersonName" type="String" mode="IN" optional="true"/>
+        <attribute name="registeredAddress" type="String" mode="IN" optional="true"/>
+        <attribute name="contactName" type="String" mode="IN" optional="true"/>
+        <attribute name="contactPhone" type="String" mode="IN" optional="true"/>
+        <attribute name="contactEmail" type="String" mode="IN" optional="true"/>
+        <attribute name="brandNames" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCodes" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryNames" type="String" mode="IN" optional="true"/>
+        <attribute name="agreementAccepted" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiSubmitMerchantApplication" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiSubmitMerchantApplication">
+        <description>草稿提交（DRAFT -&gt; SUBMITTED，提交级材料/USCC/在途冲突校验）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiResubmitMerchantSupplement" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiResubmitMerchantSupplement">
+        <description>补正后重新提交（SUPPLEMENT -&gt; SUBMITTED，可携带修改字段）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="shopName" type="String" mode="IN" optional="true"/>
+        <attribute name="storeType" type="String" mode="IN" optional="true"/>
+        <attribute name="uscc" type="String" mode="IN" optional="true"/>
+        <attribute name="businessLicenseNo" type="String" mode="IN" optional="true"/>
+        <attribute name="enterpriseName" type="String" mode="IN" optional="true"/>
+        <attribute name="legalPersonName" type="String" mode="IN" optional="true"/>
+        <attribute name="registeredAddress" type="String" mode="IN" optional="true"/>
+        <attribute name="contactName" type="String" mode="IN" optional="true"/>
+        <attribute name="contactPhone" type="String" mode="IN" optional="true"/>
+        <attribute name="contactEmail" type="String" mode="IN" optional="true"/>
+        <attribute name="brandNames" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryCodes" type="String" mode="IN" optional="true"/>
+        <attribute name="categoryNames" type="String" mode="IN" optional="true"/>
+        <attribute name="agreementAccepted" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListMyMerchantApplications" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiListMyMerchantApplications">
+        <description>当前经办人的入驻申请列表（PII 掩码）。</description>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiGetMerchantApplication" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiGetMerchantApplication">
+        <description>申请详情（本人返回掩码视图；审核员返回明文与资质/流水）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiRegisterMerchantQualification" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiRegisterMerchantQualification">
+        <description>登记资质件元数据（类型白名单、pdf/jpg/png、≤10MB；ONB-1 不含文件流）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="qualType" type="String" mode="IN" optional="true"/>
+        <attribute name="fileName" type="String" mode="IN" optional="true"/>
+        <attribute name="mimeType" type="String" mode="IN" optional="true"/>
+        <attribute name="fileSize" type="Long" mode="IN" optional="true"/>
+        <attribute name="contentLocation" type="String" mode="IN" optional="true"/>
+        <attribute name="fileHashSha256" type="String" mode="IN" optional="true"/>
+        <attribute name="expireDate" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListMerchantQualifications" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiListMerchantQualifications">
+        <description>列出申请的资质件元数据（归属/审核员可见）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiListMerchantReviewQueue" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiListMerchantReviewQueue">
+        <description>审核队列：status/storeType/keyword 过滤 + 分页（仅 CARPAI_ONB_REVIEWER/FULLADMIN）。</description>
+        <attribute name="status" type="String" mode="IN" optional="true"/>
+        <attribute name="storeType" type="String" mode="IN" optional="true"/>
+        <attribute name="keyword" type="String" mode="IN" optional="true"/>
+        <attribute name="page" type="Integer" mode="IN" optional="true"/>
+        <attribute name="pageSize" type="Integer" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiGetMerchantReviewDetail" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiGetMerchantReviewDetail">
+        <description>审核详情：明文申请 + 资质 + 状态流水（仅审核员）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiAcceptMerchantApplication" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiAcceptMerchantApplication">
+        <description>受理：SUBMITTED -&gt; REVIEWING（仅审核员）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="comment" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiRequestMerchantSupplement" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiRequestMerchantSupplement">
+        <description>要求补正：REVIEWING -&gt; SUPPLEMENT，comment 必填（仅审核员）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="comment" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiApproveMerchantApplication" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiApproveMerchantApplication">
+        <description>审核通过并执行幂等开店编排：REVIEWING/PROV_FAILED -&gt; APPROVED -&gt; ACTIVE/PROV_FAILED。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="comment" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiRejectMerchantApplication" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiRejectMerchantApplication">
+        <description>驳回：SUBMITTED/REVIEWING/SUPPLEMENT -&gt; REJECTED，comment 必填（仅审核员）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="comment" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+    <service name="carpaiRetryMerchantProvision" engine="groovy" auth="true" use-transaction="false"
+            location="component://carpai-erp-bridge/src/main/groovy/org/apache/carpai/bridge/CarpaiMerchantOnboardingServices.groovy"
+            invoke="carpaiRetryMerchantProvision">
+        <description>开店编排失败重试（APPROVED/PROVISIONING/PROV_FAILED -&gt; ACTIVE，幂等）。</description>
+        <attribute name="applicationNo" type="String" mode="IN" optional="true"/>
+        <attribute name="data" type="java.util.Map" mode="OUT" optional="true"/>
+        <attribute name="code" type="Integer" mode="OUT" optional="true"/>
+        <attribute name="message" type="String" mode="OUT" optional="true"/>
+        <attribute name="httpResponseStatus" type="Integer" mode="OUT" optional="true"/>
+    </service>
+
+</services>

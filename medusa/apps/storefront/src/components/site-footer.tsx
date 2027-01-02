@@ -19,6 +19,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-accent" href="/products">全部商品</Link></li>
             <li><Link className="hover:text-accent" href="/cart">购物车</Link></li>
             <li><Link className="hover:text-accent" href="/orders">订单查询</Link></li>
+            <li><Link className="hover:text-accent" href="/sell">商家入驻</Link></li>
           </ul>
         </div>
         <div className="text-sm">

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ONB-1 平台商家入驻：申请主单 / 申请经营类目 / 资质件 / 审核流转流水。
+  权威在 OFBiz；Medusa store_profile 仅保存开店投影。
+  独立模型文件并在 carpai-erp/ofbiz-component.xml 注册，避免与并行切片共改 entitymodel.xml。
+-->
+<entitymodel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://ofbiz.apache.org/dtds/entitymodel.xsd">
+    <title>CARPAI Merchant Onboarding Entities (ONB-1)</title>
+    <description>天猫式 B2B 简化入驻：企业资质申请、平台审核、幂等开店编排产物引用。</description>
+
+    <entity entity-name="CarpaiMerchantApplication" package-name="carpai.erp"
+            title="商家入驻申请主单">
+        <field name="applicationId" type="id-vlong"><description>主键</description></field>
+        <field name="applicationNo" type="id"><description>业务单号 MA+yyyyMMdd+6 位序列，对外幂等/查询键</description></field>
+        <field name="applicantUserLoginId" type="id"><description>提交经办人 UserLogin（登录模式）</description></field>
+        <field name="contactPartyId" type="id"><description>经办人人员 Party（可空）</description></field>
+        <field name="merchantPartyId" type="id"><description>审核通过后创建/绑定的企业 PartyGroup，回写</description></field>
+        <field name="shopName" type="name"><description>拟开店铺名称</description></field>
+        <field name="storeType" type="id"><description>店型：MST_FACTORY/MST_DEALER/MST_CATEGORY（枚举 CARPAI_MA_STORETYPE）</description></field>
+        <field name="uscc" type="id"><description>统一社会信用代码（18 位）</description></field>
+        <field name="businessLicenseNo" type="id-long"><description>营业执照注册号（可与 USCC 相同）</description></field>
+        <field name="enterpriseName" type="name"><description>企业名称（与营业执照一致）</description></field>
+        <field name="legalPersonName" type="name"><description>法定代表人姓名</description></field>
+        <field name="registeredAddress" type="long-varchar"><description>注册地址</description></field>
+        <field name="contactName" type="name"><description>联系人姓名</description></field>
+        <field name="contactPhone" type="id-long"><description>联系人手机或座机</description></field>
+        <field name="contactEmail" type="id-vlong"><description>联系人邮箱</description></field>
+        <field name="brandNames" type="long-varchar"><description>意向/经营品牌（多值文本，首期不建 Brand 实体）</description></field>
+        <field name="categoryCodes" type="long-varchar"><description>经营类目编码逗号分隔（冗余主单，规范明细见 CarpaiMerchantAppCategory）</description></field>
+        <field name="agreementAccepted" type="indicator"><description>是否勾选入驻协议 Y/N（提交必须 Y）</description></field>
+        <field name="statusId" type="id"><description>MAS_DRAFT/SUBMITTED/REVIEWING/SUPPLEMENT/APPROVED/REJECTED/PROVISIONING/ACTIVE/PROV_FAILED（枚举 CARPAI_MA_STATUS）</description></field>
+        <field name="submittedAt" type="date-time"><description>首次提交时间</description></field>
+        <field name="reviewedAt" type="date-time"><description>最近受理/审核时间</description></field>
+        <field name="decidedAt" type="date-time"><description>通过/驳回决定时间</description></field>
+        <field name="activatedAt" type="date-time"><description>开店成功（ACTIVE）时间</description></field>
+        <field name="reviewerUserLoginId" type="id"><description>最近审核员</description></field>
+        <field name="reviewComment" type="very-long"><description>最近审核意见/驳回原因</description></field>
+        <field name="supplementNote" type="very-long"><description>最近一次补正要求</description></field>
+        <field name="provisionRef" type="very-long"><description>开店产物 JSON：partyId/userLoginId/productStoreId/tenantProfileId/storeProfileId</description></field>
+        <field name="provisionError" type="very-long"><description>开店失败原因（脱敏，截断 1000）</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>创建人</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <field name="lastUpdatedByUserLogin" type="id-vlong"><description>最近更新人</description></field>
+        <field name="lastUpdatedStamp" type="date-time"><description>最近更新时间</description></field>
+        <prim-key field="applicationId"/>
+        <index name="CARPAI_MA_NO_UQ" unique="true">
+            <index-field name="applicationNo"/>
+        </index>
+        <index name="CARPAI_MA_STATUS" unique="false">
+            <index-field name="statusId"/>
+        </index>
+        <index name="CARPAI_MA_USCC" unique="false">
+            <index-field name="uscc"/>
+        </index>
+        <index name="CARPAI_MA_APPLICANT" unique="false">
+            <index-field name="applicantUserLoginId"/>
+        </index>
+        <index name="CARPAI_MA_PARTY" unique="false">
+            <index-field name="merchantPartyId"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiMerchantAppCategory" package-name="carpai.erp"
+            title="入驻申请经营类目明细">
+        <field name="categoryRowId" type="id-vlong"><description>主键</description></field>
+        <field name="applicationId" type="id-vlong"><description>所属入驻申请</description></field>
+        <field name="categoryCode" type="id"><description>类目编码（首期平台招商类目/ProductCategory 编码）</description></field>
+        <field name="categoryName" type="name"><description>类目名称快照</description></field>
+        <field name="createdDate" type="date-time"><description>创建时间</description></field>
+        <prim-key field="categoryRowId"/>
+        <index name="CARPAI_MAC_APP" unique="false">
+            <index-field name="applicationId"/>
+        </index>
+        <index name="CARPAI_MAC_UQ" unique="true">
+            <index-field name="applicationId"/>
+            <index-field name="categoryCode"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiMerchantQualification" package-name="carpai.erp"
+            title="入驻申请资质件">
+        <field name="qualificationId" type="id-vlong"><description>主键</description></field>
+        <field name="applicationId" type="id-vlong"><description>所属入驻申请</description></field>
+        <field name="qualType" type="id"><description>MQT_BUSINESS_LICENSE/LEGAL_ID/BANK_PERMIT/BRAND_AUTH/INDUSTRY_LICENSE/OTHER（枚举 CARPAI_MA_QUALTYPE）</description></field>
+        <field name="fileName" type="name"><description>原始文件名（消毒后）</description></field>
+        <field name="mimeType" type="id"><description>MIME 类型（pdf/jpg/png 白名单）</description></field>
+        <field name="fileSize" type="numeric"><description>文件字节数（≤10MB）</description></field>
+        <field name="contentLocation" type="long-varchar"><description>受控存储 key 或 OFBiz Content/DataResource ID；不放公开静态目录</description></field>
+        <field name="fileHashSha256" type="id-vlong"><description>文件 SHA-256（64 位十六进制；完整性/重复检测预留）</description></field>
+        <field name="statusId" type="id"><description>资质状态：VALID/REJECTED/EXPIRED（首期默认 VALID）</description></field>
+        <field name="expireDate" type="date-time"><description>证照有效期截止（手填，可空）</description></field>
+        <field name="reviewNote" type="very-long"><description>审核备注（如授权书不清晰）</description></field>
+        <field name="createdByUserLogin" type="id-vlong"><description>上传人</description></field>
+        <field name="createdDate" type="date-time"><description>上传时间</description></field>
+        <prim-key field="qualificationId"/>
+        <index name="CARPAI_MQ_APP" unique="false">
+            <index-field name="applicationId"/>
+        </index>
+        <index name="CARPAI_MQ_TYPE" unique="false">
+            <index-field name="applicationId"/>
+            <index-field name="qualType"/>
+        </index>
+    </entity>
+
+    <entity entity-name="CarpaiMerchantReviewLog" package-name="carpai.erp"
+            title="入驻申请审核流转流水（append-only）">
+        <field name="reviewLogId" type="id-vlong"><description>主键</description></field>
+        <field name="applicationId" type="id-vlong"><description>所属入驻申请</description></field>
+        <field name="action" type="id"><description>SUBMIT/ACCEPT/SUPPLEMENT_REQUEST/RESUBMIT/APPROVE/REJECT/PROVISION/PROVISION_RETRY/DRAFT_SAVE</description></field>
+        <field name="fromStatusId" type="id"><description>迁移前状态</description></field>
+        <field name="toStatusId" type="id"><description>迁移后状态</description></field>
+        <field name="operatorUserLoginId" type="id"><description>操作人</description></field>
+        <field name="operatorRole" type="id"><description>操作人角色：APPLICANT/REVIEWER/ADMIN/SYSTEM</description></field>
+        <field name="comment" type="very-long"><description>意见/补正要求/原因（脱敏，截断 1000）</description></field>
+        <field name="createdStamp" type="date-time"><description>发生时间</description></field>
+        <prim-key field="reviewLogId"/>
+        <index name="CARPAI_MRL_APP" unique="false">
+            <index-field name="applicationId"/>
+        </index>
+    </entity>
+
+</entitymodel>
