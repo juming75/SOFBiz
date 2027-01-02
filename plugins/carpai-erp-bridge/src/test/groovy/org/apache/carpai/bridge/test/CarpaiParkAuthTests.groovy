@@ -57,6 +57,29 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
     // setPropertyValueInMemory 覆盖占位符不生效，UT 密钥只能经环境变量注入（见测试启动说明），
     // 因此这里不再注入，读取侧用例直接断言 fail-closed 行为。
 
+    /** 写端点共享密钥仅在测试进程以环境变量注入时可用（生产/CI 由启动配置注入） */
+    private static boolean webhookSecretAvailable() {
+        String raw = UtilProperties.getPropertyValue('carpai-bridge', 'carpai.park.webhook.secret', '')?.trim()
+        if (!raw) {
+            return false
+        }
+        if (raw.startsWith('__ENV__')) {
+            return UtilValidate.isNotEmpty(System.getenv(raw.substring(7)))
+        }
+        return true
+    }
+
+    private static void ensureConfig() {
+        if (configReady) {
+            return
+        }
+        UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.api.key', 'ut_park_api_key')
+        UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.api.secret', API_SECRET)
+        // 发布幂等缓存关掉，避免用例间互相干扰
+        UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.publish-dedupe-ttl-sec', '0')
+        configReady = true
+    }
+
     // ── 静态工具方法（base64Url / hs256 / hmac / makeToken）──────────────
 
     private static String base64Url(byte[] bytes) {
@@ -77,11 +100,11 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
     /** 构造与 carpaiAuthToken 同构的 HS256 JWT（exp 可偏移，用于过期用例） */
     private static String makeToken(String secret, long expOffsetSec = 3600L, String alg = 'HS256') {
         long now = System.currentTimeMillis() / 1000L
-        Map payload = [iss : 'ut-test', sub: 'park-platform', iat: now, exp: now + expOffsetSec,
-                       jti : UUID.randomUUID().toString()]
+        Map payload = [iss: 'ut-test', sub: 'park-platform', iat: now, exp: now + expOffsetSec,
+                       jti: UUID.randomUUID().toString()]
         String headerB64 = base64Url(('{"alg":"' + alg + '","typ":"JWT"}').getBytes(java.nio.charset.StandardCharsets.UTF_8))
         String payloadB64 = base64Url(new groovy.json.JsonBuilder(payload).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))
-        return "${headerB64}.${payloadB64}.${hs256(\"${headerB64}.${payloadB64}\", secret)}"
+        return "${headerB64}.${payloadB64}.${hs256("${headerB64}.${payloadB64}", secret)}"
     }
 
     private static String hmacHex(String body, String ts, String secret) {
@@ -90,52 +113,6 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
         mac.update(body.getBytes(java.nio.charset.StandardCharsets.UTF_8))
         mac.update(ts.getBytes(java.nio.charset.StandardCharsets.UTF_8))
         return mac.doFinal().encodeHex().toString()
-    }
-
-    // ── 实例辅助方法 ────────────────────────────────────────────────────
-
-    /** 写端点共享密钥仅在测试进程以环境变量注入时可用（生产/CI 由启动配置注入） */
-    private static boolean webhookSecretAvailable() {
-        String raw = UtilProperties.getPropertyValue('carpai-bridge', 'carpai.park.webhook.secret', '')?.trim()
-        if (!raw) {
-            return false
-        }
-        if (raw.startsWith('__ENV__')) {
-            return UtilValidate.isNotEmpty(System.getenv(raw.substring(7)))
-        }
-        return true
-    }
-
-    private void ensureConfig() {
-        if (configReady) {
-            return
-        }
-        UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.api.key', 'ut_park_api_key')
-        UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.api.secret', API_SECRET)
-        // 发布幂等缓存关掉，避免用例间互相干扰
-        UtilProperties.setPropertyValueInMemory('carpai-bridge', 'carpai.park.publish-dedupe-ttl-sec', '0')
-        configReady = true
-    }
-
-    private void ensureStore() {
-        if (EntityQuery.use(getDelegator())
-                .from('ProductStore').where('productStoreId', STORE_ID).queryOne() == null) {
-            // payToPartyId 有外键到 Party，先保障主体存在
-            if (EntityQuery.use(getDelegator())
-                    .from('Party').where('partyId', 'UT_PARK_PARTY').queryOne() == null) {
-                getDelegator().create('Party', [partyId: 'UT_PARK_PARTY', partyTypeId: 'PARTY_GROUP'])
-            }
-            getDelegator().create('ProductStore', [
-                    productStoreId: STORE_ID,
-                    storeName     : 'UT 园区鉴权店铺',
-                    payToPartyId  : 'UT_PARK_PARTY',
-            ])
-        }
-    }
-
-    private Map runService(String name, Map fields) {
-        ensureConfig()
-        return getDispatcher().runSync(name, new HashMap(fields))
     }
 
     // ── 读端点：HS256 Bearer token ──────────────────────────────────────
@@ -213,7 +190,7 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
         if (!webhookSecretAvailable()) {
             String body = '{"store_id":"' + STORE_ID + '"}'
             Map r0 = runService('carpaiReceiveSite', [
-                    store_id    : STORE_ID, body: body,
+                    store_id: STORE_ID, body: body,
                     'X-Signature': 'sha256=whatever', 'X-Timestamp': ts])
             assert r0.success == false && r0.httpResponseStatus == 503 && r0.code == 50301:
                     "webhook secret 未注入应 fail-closed 503: ${r0}"
@@ -223,7 +200,7 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
 
         // 2. 错误签名 → 401
         Map r2 = runService('carpaiReceiveSite', [
-                store_id    : STORE_ID, body: '{"store_id":"' + STORE_ID + '"}',
+                store_id: STORE_ID, body: '{"store_id":"' + STORE_ID + '"}',
                 'X-Signature': 'sha256=' + hmacHex('{"store_id":"' + STORE_ID + '"}', ts, 'wrong_secret_1234567890'),
                 'X-Timestamp': ts])
         assert r2.success == false && r2.httpResponseStatus == 401: "坏签名应 401: ${r2}"
@@ -232,14 +209,14 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
         String oldTs = String.valueOf(System.currentTimeMillis() - 600_000L)
         String body = '{"store_id":"' + STORE_ID + '"}'
         Map r3 = runService('carpaiReceiveSite', [
-                store_id    : STORE_ID, body: body,
+                store_id: STORE_ID, body: body,
                 'X-Signature': 'sha256=' + hmacHex(body, oldTs, effectiveSecret),
                 'X-Timestamp': oldTs])
         assert r3.success == false && r3.httpResponseStatus == 401: "过期时间戳应 401: ${r3}"
 
         // 4. 合法签名 → 放行（receive-site 走完整写入链路，200）
         Map r4 = runService('carpaiReceiveSite', [
-                store_id    : STORE_ID, body: body,
+                store_id: STORE_ID, body: body,
                 'X-Signature': 'sha256=' + hmacHex(body, ts, effectiveSecret),
                 'X-Timestamp': ts])
         assert r4.success == true && r4.httpResponseStatus == 200: "合法签名应 200: ${r4.message}"
@@ -289,4 +266,28 @@ class CarpaiParkAuthTests implements JupiterTestHelper {
         Map r = runService('carpaiPublishOnContentCommit', [userLogin: getUserLogin('admin')])
         assert r.success == true && r.data?.skipped == true: "内部 ECA 通道不应被鉴权拦截: ${r}"
     }
+
+    // ── 实例辅助方法（置于公开 @Test 之后，满足 PublicMethodsBeforeNonPublicMethods）──
+
+    private void ensureStore() {
+        if (EntityQuery.use(getDelegator())
+                .from('ProductStore').where('productStoreId', STORE_ID).queryOne() == null) {
+            // payToPartyId 有外键到 Party，先保障主体存在
+            if (EntityQuery.use(getDelegator())
+                    .from('Party').where('partyId', 'UT_PARK_PARTY').queryOne() == null) {
+                getDelegator().create('Party', [partyId: 'UT_PARK_PARTY', partyTypeId: 'PARTY_GROUP'])
+            }
+            getDelegator().create('ProductStore', [
+                    productStoreId: STORE_ID,
+                    storeName: 'UT 园区鉴权店铺',
+                    payToPartyId: 'UT_PARK_PARTY',
+            ])
+        }
+    }
+
+    private Map runService(String name, Map fields) {
+        ensureConfig()
+        return getDispatcher().runSync(name, new HashMap(fields))
+    }
 }
+
